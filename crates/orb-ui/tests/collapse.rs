@@ -1,4 +1,4 @@
-//! The modular rack's collapse (Module 5, Passo 3): a right-click menu item
+//! The modular rack's collapse (Module 5, Step 3): a right-click menu item
 //! turns a fixed row or a module into its 24 px bar, and the bar's button (or
 //! the menu's Expand) turns it back. Session-only: it never marks the song
 //! modified, and a new song starts expanded. The classic skin keeps the fixed

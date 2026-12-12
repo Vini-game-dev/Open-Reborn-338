@@ -162,7 +162,7 @@ fn default_bend_range() -> u8 {
     2
 }
 
-/// The live-playing settings (Options > MIDI ao vivo), kept in the state.
+/// The live-playing settings (Options > Live MIDI), kept in the state.
 /// Every default is the behavior a session saved before they existed had,
 /// except where a fresh instance chooses otherwise in its document (a
 /// single's omni): continuous velocity off (the binary accent), omni off
@@ -242,7 +242,7 @@ pub struct Doc {
     /// Options > Output Routing (task-300): what goes to Mix-L/R and to the drum machines'
     /// buses; everything by default.
     pub routing: OutputRouting,
-    /// Options > MIDI ao vivo: the live-playing settings.
+    /// Options > Live MIDI: the live-playing settings.
     pub live: LiveSettings,
 }
 
@@ -333,7 +333,7 @@ pub struct Shared {
     /// (`u32::MAX`: not a module single). Read live by the process side, like
     /// `single_channel`: a module single has no section channel.
     single_module: AtomicU32,
-    /// The live MIDI output ("Enviar notas p/ faixa") is on. Read live by the process
+    /// The live MIDI output ("Send notes to track") is on. Read live by the process
     /// side, so the button takes effect at once.
     midi_out: AtomicBool,
     /// The host transport played in the last process call: the editor's live-output
@@ -625,7 +625,7 @@ struct Saved {
     /// absent: checked.
     #[serde(default)]
     routing: BTreeMap<String, bool>,
-    /// Options > MIDI ao vivo; absent in a state of the released build,
+    /// Options > Live MIDI; absent in a state of the released build,
     /// which loads with the defaults (and its remote switch as saved).
     #[serde(default)]
     live: LiveSettings,
@@ -1084,7 +1084,7 @@ fn set_value(e: &mut Engine, s: &Spec, v: i32) {
     }
 }
 
-/// What the editor shows of the live MIDI output ("Enviar notas p/ faixa"): enough to
+/// What the editor shows of the live MIDI output ("Send notes to track"): enough to
 /// tell sending from each silent reason it sends nothing (no song, the panel preview,
 /// the host stopped, the host refusing the events).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1627,7 +1627,7 @@ impl OrbParams {
         self.main().doc.patterns.clone()
     }
 
-    /// Whether the live MIDI output ("Enviar notas p/ faixa") is on (default off).
+    /// Whether the live MIDI output ("Send notes to track") is on (default off).
     pub fn midi_out(&self) -> bool {
         self.shared.midi_out()
     }
@@ -1811,7 +1811,7 @@ impl OrbParams {
         Ok(())
     }
 
-    /// Options > MIDI ao vivo, kept in the state.
+    /// Options > Live MIDI, kept in the state.
     pub fn live_settings(&self) -> LiveSettings {
         self.main().doc.live
     }

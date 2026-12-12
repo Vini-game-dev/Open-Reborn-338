@@ -4,7 +4,8 @@
 The catalog (`research_notes/rbs-catalogo-estilos/catalogo.json`) classifies every
 `.rbs` of esaaraujo-lab/rb-songs by style (rule v2, 2026-12-06: style only from
 the song's USRI title/text plus its file name; BPM assigns no style; no keyword
-means `sem estilo` — see `catalogo.md` for the taxonomy). This script reduces
+means `sem estilo`, "no style" — see `catalogo.md` for the taxonomy; this
+script renames that catalog value to `no style` in the output). This script reduces
 it to what `orb web-index` needs: one style per path in the repository, so the
 deploy's `index.json` can carry the style of each song without reclassifying.
 
@@ -26,17 +27,17 @@ deploy's `index.json` can carry the style of each song without reclassifying.
   batch): without an entry here their style is null in the index and the radio
   only reaches them under `All styles`.
 - Files the catalog found to be MIDI with an `.rbs` extension keep their style
-  string (`midi (não é .rbs)`): `orb web-index` reads that value and leaves them
+  string (`midi (not .rbs)`): `orb web-index` reads that value and leaves them
   out of the index, so they never reach the browser's song list.
 - A file the catalog does not list (added to the repository after the catalog)
   is not in this file: `orb web-index` writes its style as null.
 - Rule v3 overrides (Elton, 2026-12-11: the approved radio proposal, then
-  "buscar mais por estilo e catalogar completamente") live in the overrides
+  "search more by style and catalog completely") live in the overrides
   file: path to style, applied after the extra file and only ever over
-  `sem estilo` — an explicit style from USRI+name always wins, and this
+  `no style` — an explicit style from USRI+name always wins, and this
   script refuses an override of anything else. The 2,196 entries, in
   precedence order: the `songs/Hard Techno Schranz/` folder signal (535
-  songs the catalog left `sem estilo` become `hard techno`; the folder is
+  songs the catalog left `no style` become `hard techno`; the folder is
   declared curation), the keyword `schranz` in USRI+name (3 more, also
   `hard techno`, ordered by Elton the same day; in the v2 keyword order it
   sits with `hard techno`, after `acid`), the wider keyword vocabulary
@@ -51,7 +52,7 @@ deploy's `index.json` can carry the style of each song without reclassifying.
   built with), and the mod signal (341 songs whose mod is style-specific
   in the mod catalog: Trancer, Red Stripe - Drum & Bass, TechnoBox,
   HouseMOD, Electrolyte and kin). BPM still assigns no style. What stays
-  `sem estilo` after all of that is the residue with no defensible signal
+  `no style` after all of that is the residue with no defensible signal
   (generic USRI text, a Standard or unstyled mod, no style folder).
 
 Usage (from the repository root):
@@ -63,7 +64,7 @@ Defaults: `--catalog ../../research_notes/rbs-catalogo-estilos/catalogo.json`
 `--out assets/rbs-styles.json` `--renames assets/rbs-styles-renames.json` (applied
 when the file exists) `--extra assets/rbs-styles-extra.json` (merged when the file
 exists) `--overrides assets/rbs-styles-overrides.json` (applied when the file
-exists, only over `sem estilo`). The output is deterministic (sorted keys,
+exists, only over `no style`). The output is deterministic (sorted keys,
 compact JSON, one trailing newline).
 """
 
@@ -73,7 +74,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-MIDI_STYLE = "midi (não é .rbs)"
+MIDI_STYLE = "midi (not .rbs)"
 
 
 def main() -> int:
@@ -116,8 +117,10 @@ def main() -> int:
         if path in styles:
             print(f"duplicate path: {path}", file=sys.stderr)
             return 1
-        styles[path] = rec["estilo"]
-        counts[rec["estilo"]] += 1
+        # the catalog stores "sem estilo"; the output value is "no style"
+        style = "no style" if rec["estilo"] == "sem estilo" else rec["estilo"]
+        styles[path] = style
+        counts[style] += 1
     renames_path = Path(args.renames)
     if renames_path.exists():
         renames = json.loads(renames_path.read_text(encoding="utf-8"))
@@ -143,8 +146,8 @@ def main() -> int:
     if overrides_path.exists():
         overrides = json.loads(overrides_path.read_text(encoding="utf-8"))
         for path, style in sorted(overrides.items()):
-            if styles.get(path) != "sem estilo":
-                print(f"override of a song that is not sem estilo: {path}",
+            if styles.get(path) != "no style":
+                print(f"override of a song that is not 'no style': {path}",
                       file=sys.stderr)
                 return 1
             styles[path] = style

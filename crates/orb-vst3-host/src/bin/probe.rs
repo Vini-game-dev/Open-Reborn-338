@@ -1,34 +1,36 @@
-//! O probe do scan seguro: o processo filho descartável que introspecta um
-//! `.vst3` fora do processo do app.
+//! The safe scan's probe: the disposable child process that introspects a
+//! `.vst3` outside the app process.
 //!
-//! É o mesmo nome e protocolo do `vst3-host-probe` do `vst3-host` 0.11.2, e a
-//! mesma introspecção (`vst3_host::get_detailed_plugin_info`): argv[1] é o
-//! caminho do plugin, o resultado sai como uma linha de JSON no stdout e
-//! qualquer falha sai com código não-zero. O `discover_plugins_safe` do
-//! `vst3-host` procura este binário ao lado do executável (ou em
-//! `target/{debug,release}` sob o cargo) ou em `VST3_HOST_PROBE_PATH`.
+//! It is the same name and protocol as `vst3-host` 0.11.2's
+//! `vst3-host-probe`, and the same introspection
+//! (`vst3_host::get_detailed_plugin_info`): argv[1] is the plugin's path,
+//! the result comes out as one line of JSON on stdout and any failure exits
+//! with a non-zero code. `vst3-host`'s `discover_plugins_safe` looks for
+//! this binary next to the executable (or in `target/{debug,release}`
+//! under cargo) or in `VST3_HOST_PROBE_PATH`.
 //!
-//! Um plugin que aborte na inicialização mata este processo, não o app: o
-//! pai vê a morte por sinal e salta o plugin em vez de morrer com ele.
+//! A plugin that aborts on startup kills this process, not the app: the
+//! parent sees the death by signal and skips the plugin instead of dying
+//! with it.
 //!
-//! Desvio do stdout (a diferença para o probe do `vst3-host`): o pai lê só a
-//! PRIMEIRA linha do stdout à espera do JSON, e há plugins faladores — o
-//! Dexed imprime um banner ASCII no stdout ao carregar — o que quebra o
-//! protocolo de duas maneiras: a primeira linha lida é o banner, não o JSON,
-//! e quando o pai larga o pipe o `println!` do JSON rebenta com EPIPE (o
-//! `println!` entra em pânico quando a escrita falha; exit 101). Por isso,
-//! no Unix, o probe guarda o stdout, desvia o fd 1 para `/dev/null` durante
-//! a introspecção (o banner do plugin vai para o lixo) e escreve o JSON no
-//! fd guardado. Sem o desvio o `discover_plugins_safe` do `vst3-host`
-//! 0.11.2 falha em qualquer plugin que escreva no stdout ao carregar —
-//! provado no spike com o Dexed (ver `tests/spike.rs`).
+//! Stdout diversion (the difference from the `vst3-host` probe): the parent
+//! reads only the FIRST line of stdout expecting the JSON, and some plugins
+//! are chatty — Dexed prints an ASCII banner on stdout when loading — which
+//! breaks the protocol two ways: the first line read is the banner, not the
+//! JSON, and when the parent drops the pipe the JSON's `println!` blows up
+//! with EPIPE (`println!` panics when the write fails; exit 101). So, on
+//! Unix, the probe saves stdout, diverts fd 1 to `/dev/null` during the
+//! introspection (the plugin's banner goes to the trash) and writes the
+//! JSON to the saved fd. Without the diversion, `vst3-host` 0.11.2's
+//! `discover_plugins_safe` fails on any plugin that writes to stdout when
+//! loading — proven in the spike with Dexed (see `tests/spike.rs`).
 
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-/// O sítio onde o JSON sai: o stdout guardado (Unix, com o desvio) ou o
-/// stdout normal.
+/// Where the JSON comes out: the saved stdout (Unix, with the diversion)
+/// or the normal stdout.
 enum JsonOut {
     #[cfg(unix)]
     Saved(std::fs::File),
@@ -53,9 +55,9 @@ impl Write for JsonOut {
     }
 }
 
-/// No Unix, guarda o stdout e desvia o fd 1 para `/dev/null` até ao fim do
-/// processo. Devolve o ficheiro do stdout guardado, para onde o JSON sai.
-/// Fora do Unix não há desvio (o Windows precisa do `SetStdHandle`; Fase 1).
+/// On Unix, saves stdout and diverts fd 1 to `/dev/null` until the process
+/// ends. Returns the saved stdout's file, where the JSON comes out.
+/// Off Unix there is no diversion (Windows needs `SetStdHandle`; Phase 1).
 #[cfg(unix)]
 fn silence_plugin_stdout() -> Option<std::fs::File> {
     use std::os::unix::io::FromRawFd;
@@ -87,8 +89,8 @@ fn main() -> ExitCode {
     };
     let path = PathBuf::from(path);
 
-    // O desvio é instalado ANTES de carregar o plugin: o banner (e qualquer
-    // outra escrita do plugin no stdout) vai para /dev/null.
+    // The diversion is installed BEFORE loading the plugin: the banner
+    // (and any other plugin write to stdout) goes to /dev/null.
     #[cfg(unix)]
     let mut out = match silence_plugin_stdout() {
         Some(f) => JsonOut::Saved(f),
@@ -99,9 +101,9 @@ fn main() -> ExitCode {
 
     match vst3_host::get_detailed_plugin_info(&path) {
         Ok(info) => match serde_json::to_string(&info) {
-            // `writeln!`, não `println!`: uma escrita falhada é um código de
-            // saída, nunca um pânico (o `println!` entra em pânico com EPIPE
-            // e o pai regista-o como crash do plugin).
+            // `writeln!`, not `println!`: a failed write is an exit code,
+            // never a panic (`println!` panics on EPIPE and the parent
+            // records it as a plugin crash).
             Ok(json) => match writeln!(out, "{json}").and_then(|_| out.flush()) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {

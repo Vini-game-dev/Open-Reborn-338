@@ -1992,7 +1992,7 @@ mod tests {
     /// row at the 808's, the top strip's effects at the cream faces and the
     /// transport at the cream faces, and every part it names exists.
     /// The 707's row is already the 707's in the modern table (the
-    /// 707-padrão merge builds it natively in `layout()`), so the unified
+    /// standard-707 merge builds it natively in `layout()`), so the unified
     /// table repoints nothing there — `swapped[0]` must be 0, and the 707
     /// parts are still asserted present below.
     /// The 303's body keeps its six big knobs and its piano (its plate is the

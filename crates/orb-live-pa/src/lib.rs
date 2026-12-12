@@ -19,7 +19,7 @@
 //! output of both instances to a WAV file, native only).
 //!
 //! The old two-deck DJ app (`/live-pa/`) is gone (D-LIVE-1, Elton,
-//! 10/12/2026: "Substitui o antigo pelo Live PA novo") — its route
+//! 10/12/2026: "Replace the old one with the new Live PA") — its route
 //! redirects to `/live/`.
 //!
 //! What the old DJ app taught this library (kept here as design):

@@ -1104,15 +1104,15 @@ does not have it.
 - **The style is the catalog's** (the decision of 2026-12-07): the filter reads the song's
   style in the catalog (`Song.style`, the `assets/rbs-styles.json` string), so the radio and
   the Open song filter agree. The catalog rule is v3 since 2026-12-11 (Elton: the approved
-  radio proposal, then "buscar mais por estilo e catalogar completamente"): USRI+name
+  radio proposal, then "search more by style and catalog completely"): USRI+name
   keywords (the v2 vocabulary plus schranz, progressive/uplifting, disco/funk/euro, chill,
   dub, detroit, melodic, tribal, psy, breaks), the `Hard Techno Schranz` folder and the
   named style packs as folder signal, SHA-256 copies inheriting the styled copy's style,
-  and the style-specific mod — every signal only ever fills "Sem Estilo", an explicit
+  and the style-specific mod — every signal only ever fills "No Style", an explicit
   USRI+name style always wins, and BPM assigns no style. The overrides are versioned in
   `assets/rbs-styles-overrides.json` and applied by `tools/rbs_styles.py`, which refuses
-  an override of anything but "Sem Estilo". A song with no catalog style (none, or the
-  catalog's "Sem Estilo") plays only under `All styles`. Goa/Psytrance and Hip-Hop have
+  an override of anything but "No Style". A song with no catalog style (none, or the
+  catalog's "No Style") plays only under `All styles`. Goa/Psytrance and Hip-Hop have
   their own selector options since 2026-12-11; a catalog style with no radio counterpart
   (downtempo) plays only under `All styles`, and a radio style with no catalog counterpart
   (Acid Techno, Other) matches no song and is not offered. The inference of task-340
@@ -1141,7 +1141,7 @@ does not have it.
   cataloging, unique songs by SHA-256, Elton Matic out): All styles 3786, Techno family
   691 (Hard Techno 395, Minimal 86, Dub 12, Detroit 3, Melodic 1), Trance 386, Acid 235,
   House 158, Drum & Bass 114, Electro 72, Goa/Psytrance 59, Ambient 33, Hardcore 30,
-  Hip-Hop 7; Acid Techno and Other have no song and are not offered. The "Sem Estilo"
+  Hip-Hop 7; Acid Techno and Other have no song and are not offered. The "No Style"
   residue is 6043 index rows (4032 playable rows) with no defensible signal left.
 - **A song edited while radio mode is on** is not replaced unasked: at its loop end the status
   line says "Radio Mode keeps this song: it is modified. Save it, or turn Radio Mode off and on,

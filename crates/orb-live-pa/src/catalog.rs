@@ -36,7 +36,7 @@ pub struct CatalogSong {
     pub title: Option<String>,
     /// The mod the song names (`None`: the built-in Standard kit).
     pub mod_name: Option<String>,
-    /// The style (`None`: "Sem Estilo").
+    /// The style (`None`: "No Style").
     pub style: Option<String>,
     /// The BPM, when the index knows it.
     pub bpm: Option<f32>,

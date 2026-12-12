@@ -1,20 +1,21 @@
-//! Fase 0 (spike) — o Reborn 338 como host VST3, fora do app.
+//! Phase 0 (spike) — Reborn 338 as a VST3 host, outside the app.
 //!
-//! Base: o crate `vst3-host` 0.11.2 (MIT), sobre o `vst3` 0.3.0, como decide o
-//! plano (`memory/vst3-plano.md` §5, Fase 0). O spike prova, sem tocar no rack:
+//! Base: the `vst3-host` crate 0.11.2 (MIT), over `vst3` 0.3.0, as the plan
+//! decides (`memory/vst3-plano.md` §5, Phase 0). The spike proves, without
+//! touching the rack:
 //!
-//! 1. scan sem carregar o DSP (`discover`, só o `moduleinfo.json`);
-//! 2. scan seguro fora do processo (`discover_safe`, o `vst3-host-probe`);
-//! 3. carregar um instrumento e renderizar offline a 44,1 kHz em blocos de 64 (`HostedVsti`), com
-//!    MIDI e `sampleOffset`;
-//! 4. o caminho realtime (`RealtimeVsti`, o `play_realtime` do `vst3-host`);
-//! 5. estado (`save_state` / `load_state`) e latência.
+//! 1. scan without loading the DSP (`discover`, only `moduleinfo.json`);
+//! 2. safe out-of-process scan (`discover_safe`, the `vst3-host-probe`);
+//! 3. load an instrument and render offline at 44.1 kHz in blocks of 64 (`HostedVsti`), with MIDI
+//!    and `sampleOffset`;
+//! 4. the realtime path (`RealtimeVsti`, `vst3-host`'s `play_realtime`);
+//! 5. state (`save_state` / `load_state`) and latency.
 //!
-//! O que este crate NÃO faz (Fases 1–4): UI, slot do rack, persistência no
-//! `.rbse`, automação. O editor embutido só é provado aqui até
-//! `has_editor` / `editor_size` (o `createView` sem anexar); abrir o editor
-//! numa janela precisa de display e é trabalho da Fase 2, no Windows e no
-//! macOS — nesta VM Linux sem display não há como provar a abertura.
+//! What this crate does NOT do (Phases 1–4): UI, rack slot, persistence in
+//! the `.rbse`, automation. The embedded editor is only proven here up to
+//! `has_editor` / `editor_size` (the unattached `createView`); opening the
+//! editor in a window needs a display and is Phase 2 work, on Windows and
+//! macOS — on this display-less Linux VM there is no way to prove opening.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -30,24 +31,24 @@ use vst3_host::realtime::{RealtimePluginRunner, RtControl};
 pub use vst3_host::midi::MidiChannel as Channel;
 pub use vst3_host::midi::NoteId;
 
-/// A taxa do motor (`docs/plugin.md` §4): o host roda o VSTi a 44,1 kHz, sem
-/// resample.
+/// The engine's rate (`docs/plugin.md` §4): the host runs the VSTi at
+/// 44.1 kHz, with no resampling.
 pub const SAMPLE_RATE: f64 = 44100.0;
 
-/// O bloco do motor (`frame/mod.rs`): `[f32; 64]`.
+/// The engine's block (`frame/mod.rs`): `[f32; 64]`.
 pub const BLOCK_FRAMES: usize = 64;
 
-/// O erro do host. O `vst3-host` já tipa os seus; aqui só se acrescenta o
-/// scan sem metadados e o instrumento que não é instrumento.
+/// The host error. `vst3-host` already types its own; here only the scan
+/// without metadata and the instrument that is not an instrument are added.
 #[derive(Debug)]
 pub enum Error {
-    /// O `vst3-host` recusou a operação (load, process, estado, editor).
+    /// `vst3-host` refused the operation (load, process, state, editor).
     Host(vst3_host::Error),
-    /// E/S ao ler pastas ou o `moduleinfo.json`.
+    /// I/O reading folders or `moduleinfo.json`.
     Io(std::io::Error),
-    /// O bundle não traz `moduleinfo.json`, então não há metadados sem carregar.
+    /// The bundle carries no `moduleinfo.json`, so there is no metadata without loading.
     NoModuleInfo(PathBuf),
-    /// O bundle não declara nenhuma classe `Audio Module Class` instrumento.
+    /// The bundle declares no instrument `Audio Module Class` class.
     NotAnInstrument(PathBuf),
 }
 
@@ -57,10 +58,10 @@ impl fmt::Display for Error {
             Error::Host(e) => write!(f, "vst3-host: {e}"),
             Error::Io(e) => write!(f, "io: {e}"),
             Error::NoModuleInfo(p) => {
-                write!(f, "{}: sem moduleinfo.json", p.display())
+                write!(f, "{}: no moduleinfo.json", p.display())
             }
             Error::NotAnInstrument(p) => {
-                write!(f, "{}: sem classe instrumento", p.display())
+                write!(f, "{}: no instrument class", p.display())
             }
         }
     }
@@ -88,32 +89,32 @@ impl From<std::io::Error> for Error {
     }
 }
 
-/// O resultado das funções deste crate.
+/// The result of this crate's functions.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Os metadados de um instrumento, lidos do `moduleinfo.json` sem carregar a
-/// biblioteca (checklist 1 da Fase 0). `controller_class_id` é `Some` nos
-/// plugins de componente duplo (JUCE e a maioria dos comerciais): o
-/// controlador vive noutra classe e o host tem de o resolver por
-/// `getControllerClassId` + factory + `IConnectionPoint` — nunca assumir que
-/// ele está no componente.
+/// An instrument's metadata, read from `moduleinfo.json` without loading
+/// the library (Phase 0 checklist 1). `controller_class_id` is `Some` for
+/// dual-component plugins (JUCE and most commercial ones): the controller
+/// lives in another class and the host must resolve it through
+/// `getControllerClassId` + factory + `IConnectionPoint` — never assume it
+/// is in the component.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PluginMeta {
-    /// O caminho do bundle `.vst3`.
+    /// The `.vst3` bundle's path.
     pub path: PathBuf,
-    /// O nome da classe instrumento.
+    /// The instrument class's name.
     pub name: String,
-    /// O vendedor da factory.
+    /// The factory's vendor.
     pub vendor: String,
-    /// A versão da classe instrumento.
+    /// The instrument class's version.
     pub version: String,
-    /// O class ID da classe instrumento (32 hex, maiúsculas).
+    /// The instrument class's class ID (32 hex, uppercase).
     pub class_id: String,
-    /// As subcategorias declaradas (`Instrument`, `Synth`, ...).
+    /// The declared subcategories (`Instrument`, `Synth`, ...).
     pub sub_categories: Vec<String>,
-    /// `true` quando `Instrument` está nas subcategorias.
+    /// `true` when `Instrument` is among the subcategories.
     pub is_instrument: bool,
-    /// O class ID da classe `Component Controller Class`, quando há uma.
+    /// The `Component Controller Class` class's class ID, when there is one.
     pub controller_class_id: Option<String>,
 }
 
@@ -141,7 +142,7 @@ impl PluginMeta {
     }
 }
 
-/// As pastas padrão de VST3 por plataforma (plano §5, Fase 0).
+/// The default VST3 folders per platform (plan §5, Phase 0).
 pub fn default_scan_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
@@ -164,9 +165,9 @@ pub fn default_scan_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// Lê os metadados de um bundle `.vst3` sem carregar a biblioteca: só o
-/// `moduleinfo.json` (SDK 3.7.9+). Sem ele, `Err(NoModuleInfo)` — o scan
-/// nunca carrega código desconhecido para descobrir o que ele é.
+/// Reads a `.vst3` bundle's metadata without loading the library: only
+/// `moduleinfo.json` (SDK 3.7.9+). Without it, `Err(NoModuleInfo)` — the
+/// scan never loads unknown code to find out what it is.
 pub fn read_meta(path: &Path) -> Result<PluginMeta> {
     let info = vst3_host::discovery::read_module_info(path)?
         .ok_or_else(|| Error::NoModuleInfo(path.to_path_buf()))?;
@@ -174,9 +175,9 @@ pub fn read_meta(path: &Path) -> Result<PluginMeta> {
         .ok_or_else(|| Error::NotAnInstrument(path.to_path_buf()))
 }
 
-/// Descobre os instrumentos de uma pasta, só pelo `moduleinfo.json`.
-/// Bundles sem `moduleinfo.json` ou sem classe instrumento são ignorados —
-/// o scan lista o que conhece sem executar nada.
+/// Discovers a folder's instruments, from `moduleinfo.json` alone.
+/// Bundles without `moduleinfo.json` or without an instrument class are
+/// skipped — the scan lists what it knows without running anything.
 pub fn discover_in(dir: &Path) -> Result<Vec<PluginMeta>> {
     let mut metas = Vec::new();
     for bundle in vst3_host::discovery::scan_directories(&[dir.to_path_buf()])? {
@@ -187,7 +188,7 @@ pub fn discover_in(dir: &Path) -> Result<Vec<PluginMeta>> {
     Ok(metas)
 }
 
-/// Descobre os instrumentos de várias pastas, só pelo `moduleinfo.json`.
+/// Discovers several folders' instruments, from `moduleinfo.json` alone.
 pub fn discover(dirs: &[PathBuf]) -> Result<Vec<PluginMeta>> {
     let mut metas = Vec::new();
     for dir in dirs {
@@ -196,62 +197,62 @@ pub fn discover(dirs: &[PathBuf]) -> Result<Vec<PluginMeta>> {
     Ok(metas)
 }
 
-/// O scan seguro: cada `.vst3` é introspectado num processo filho descartável
-/// (`vst3-host-probe`), então um plugin que aborte na inicialização mata o
-/// filho, não o app — e o relatório regista-o em `skipped` em vez de falhar
-/// o scan inteiro.
+/// The safe scan: each `.vst3` is introspected in a disposable child
+/// process (`vst3-host-probe`), so a plugin that aborts on startup kills
+/// the child, not the app — and the report records it in `skipped` instead
+/// of failing the whole scan.
 ///
-/// O binário do probe é procurado ao lado do executável corrente (ou em
-/// `target/{debug,release}` quando corre sob o cargo) ou em
-/// `VST3_HOST_PROBE_PATH`; é o binário deste crate
-/// (`cargo build -p orb-vst3-host --bin vst3-host-probe`), com o protocolo do
-/// probe do `vst3-host`. Sem ele o scan não corre e o relatório traz
-/// `error: Some(..)` com `scan_ran() == false` — "não correu" não é "não há
-/// plugins".
+/// The probe binary is looked for next to the current executable (or in
+/// `target/{debug,release}` when running under cargo) or in
+/// `VST3_HOST_PROBE_PATH`; it is this crate's binary
+/// (`cargo build -p orb-vst3-host --bin vst3-host-probe`), with the
+/// `vst3-host` probe's protocol. Without it the scan does not run and the
+/// report carries `error: Some(..)` with `scan_ran() == false` — "did not
+/// run" is not "there are no plugins".
 pub fn discover_safe(dirs: &[PathBuf], timeout: Duration) -> SafeDiscoveryReport {
     vst3_host::discover_plugins_safe(dirs, timeout)
 }
 
-/// Um parâmetro do plugin, na escala 0..1 do controlador.
+/// A plugin parameter, on the controller's 0..1 scale.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParamInfo {
-    /// O id do parâmetro no controlador.
+    /// The parameter's id on the controller.
     pub id: u32,
-    /// O nome de exibição.
+    /// The display name.
     pub name: String,
-    /// O valor normalizado actual (0..1).
+    /// The current normalized value (0..1).
     pub value: f64,
 }
 
-/// O resultado do render offline de uma nota.
+/// The result of rendering one note offline.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderStats {
-    /// As amostras renderizadas (os blocos de 64, aparados ao segundo pedido).
+    /// The rendered samples (the blocks of 64, trimmed to the requested second).
     pub samples: usize,
-    /// Os blocos de 64 processados.
+    /// The blocks of 64 processed.
     pub blocks: usize,
-    /// O pico absoluto (0..1+) nos dois canais.
+    /// The absolute peak (0..1+) across both channels.
     pub peak: f32,
-    /// O RMS dos dois canais.
+    /// The RMS of both channels.
     pub rms: f32,
-    /// O índice da primeira amostra não silenciosa, se alguma soou.
+    /// The index of the first non-silent sample, if any sounded.
     pub first_nonzero: Option<usize>,
 }
 
-/// Um instrumento VST3 carregado, a 44,1 kHz em blocos de 64.
+/// A loaded VST3 instrument, at 44.1 kHz in blocks of 64.
 ///
-/// O `load` já deixa o processamento a correr (`start_processing`); o
-/// `Drop` do `vst3-host` desliga o plugin. Os buffers de áudio são
-/// reutilizados entre blocos: o `process_block` não aloca.
+/// `load` already leaves processing running (`start_processing`);
+/// `vst3-host`'s `Drop` shuts the plugin down. The audio buffers are
+/// reused between blocks: `process_block` does not allocate.
 pub struct HostedVsti {
     plugin: Plugin,
     buffers: AudioBuffers,
 }
 
 impl HostedVsti {
-    /// Carrega o instrumento de `path` e deixa-o a processar a 44,1 kHz em
-    /// blocos de 64, com 0 entradas e 2 saídas de áudio. O controlador é o
-    /// que o `vst3-host` resolve (componente único ou duplo, por
+    /// Loads the instrument at `path` and leaves it processing at 44.1 kHz
+    /// in blocks of 64, with 0 audio inputs and 2 outputs. The controller
+    /// is the one `vst3-host` resolves (single or dual component, through
     /// `getControllerClassId` + factory + `IConnectionPoint`).
     pub fn load(path: &Path) -> Result<HostedVsti> {
         let mut host = vst3_host::Vst3Host::builder()
@@ -268,14 +269,14 @@ impl HostedVsti {
         })
     }
 
-    /// A identidade do plugin carregado (nome, vendedor, versão, class ID).
+    /// The loaded plugin's identity (name, vendor, version, class ID).
     pub fn info(&self) -> &PluginInfo {
         self.plugin.info()
     }
 
-    /// Os parâmetros do controlador (nome + valor 0..1). Vazio aqui seria o
-    /// sintoma do bug do controlador de componente duplo — o teste do spike
-    /// exige lista não vazia num plugin real.
+    /// The controller's parameters (name + value 0..1). Empty here would be
+    /// the symptom of the dual-component controller bug — the spike test
+    /// requires a non-empty list on a real plugin.
     pub fn parameters(&self) -> Result<Vec<ParamInfo>> {
         Ok(self
             .plugin
@@ -289,13 +290,13 @@ impl HostedVsti {
             .collect())
     }
 
-    /// Um parâmetro pelo id, na escala 0..1.
+    /// One parameter by id, on the 0..1 scale.
     pub fn set_parameter(&mut self, id: u32, value: f64) -> Result<()> {
         Ok(self.plugin.set_parameter(id, value)?)
     }
 
-    /// Uma nota, no canal dado, a soar no `sample_offset` do próximo bloco
-    /// de 64 (0..64). Devolve o id da nota, para o `note_off`.
+    /// A note, on the given channel, sounding at the next block of 64's
+    /// `sample_offset` (0..64). Returns the note's id, for `note_off`.
     pub fn note_on(
         &mut self,
         channel: MidiChannel,
@@ -308,12 +309,12 @@ impl HostedVsti {
             .note_on_at(channel, note, velocity, sample_offset)?)
     }
 
-    /// Solta a nota do `note_on`, no `sample_offset` do próximo bloco.
+    /// Releases the `note_on` note, at the next block's `sample_offset`.
     pub fn note_off(&mut self, id: NoteId, sample_offset: i32) -> Result<()> {
         Ok(self.plugin.note_off_at(id, sample_offset)?)
     }
 
-    /// Um bloco de 64 frames a 44,1 kHz: estéreo para fora, em `left`/`right`.
+    /// One block of 64 frames at 44.1 kHz: stereo out, in `left`/`right`.
     pub fn process_block(
         &mut self,
         left: &mut [f32; BLOCK_FRAMES],
@@ -326,9 +327,9 @@ impl HostedVsti {
         Ok(())
     }
 
-    /// Renderiza `seconds` segundos offline com uma nota ligada no início e
-    /// desligada a meio. A nota soa a partir do `sample_offset` do primeiro
-    /// bloco, o que prova o `sampleOffset` dentro do bloco de 64.
+    /// Renders `seconds` seconds offline with a note on at the start and
+    /// off halfway. The note sounds from the first block's `sample_offset`,
+    /// which proves the `sampleOffset` inside the block of 64.
     pub fn render_note(
         &mut self,
         note: u8,
@@ -382,25 +383,26 @@ impl HostedVsti {
         })
     }
 
-    /// O blob de estado opaco (`IComponent::getState`) — o que a Fase 3
-    /// guarda no `.rbse`.
+    /// The opaque state blob (`IComponent::getState`) — what Phase 3 stores
+    /// in the `.rbse`.
     pub fn save_state(&self) -> Result<Vec<u8>> {
         Ok(self.plugin.save_state()?)
     }
 
-    /// Repõe o blob guardado (`IComponent::setState`).
+    /// Restores the stored blob (`IComponent::setState`).
     pub fn load_state(&mut self, data: &[u8]) -> Result<()> {
         Ok(self.plugin.load_state(data)?)
     }
 
-    /// A latência declarada pelo plugin, em amostras (Fase 4 compensa-a).
+    /// The plugin's declared latency, in samples (Phase 4 compensates it).
     pub fn latency_samples(&self) -> u32 {
         self.plugin.latency_samples()
     }
 
-    /// Os picos de saída que a UI lê (o medidor que `process_audio` trava em
-    /// cada bloco — a contenção que o teste da Fase 1 mede). Não existe no
-    /// caminho realtime, cujo medidor lê atômicos sem travar a thread de áudio.
+    /// The output peaks the UI reads (the meter `process_audio` locks on
+    /// every block — the contention the Phase 1 test measures). It does not
+    /// exist on the realtime path, whose meter reads atomics without
+    /// locking the audio thread.
     pub fn output_levels(&self) -> (f32, f32) {
         let levels = self.plugin.get_output_levels();
         let peak = |index: usize| {
@@ -413,21 +415,22 @@ impl HostedVsti {
         (peak(0), peak(1))
     }
 
-    /// Se o controlador expõe um editor (`createView` devolve uma vista).
+    /// Whether the controller exposes an editor (`createView` returns a view).
     pub fn has_editor(&self) -> bool {
         self.plugin.has_editor()
     }
 
-    /// O tamanho preferido do editor, sem o anexar a nenhuma janela (cria e
-    /// liberta uma vista temporária). É o tamanho que a Fase 2 dá ao slot.
+    /// The editor's preferred size, without attaching it to any window
+    /// (creates and releases a temporary view). It is the size Phase 2
+    /// gives the slot.
     pub fn editor_size(&self) -> Result<(i32, i32)> {
         Ok(self.plugin.get_editor_size()?)
     }
 
-    /// Passa o plugin para o caminho realtime (`play_realtime`): o runner
-    /// vive na thread de áudio e o `RtControl` recebe o MIDI da thread de
-    /// controlo sem travar. O processamento é parado aqui e recomeçado pelo
-    /// `RealtimeVsti::start`.
+    /// Moves the plugin to the realtime path (`play_realtime`): the runner
+    /// lives on the audio thread and `RtControl` receives MIDI from the
+    /// control thread without locking. Processing is stopped here and
+    /// restarted by `RealtimeVsti::start`.
     pub fn into_realtime(mut self) -> (RealtimeVsti, RtControl) {
         let _ = self.plugin.stop_processing();
         let HostedVsti { plugin, .. } = self;
@@ -442,29 +445,30 @@ impl HostedVsti {
     }
 }
 
-/// O instrumento no caminho realtime do `vst3-host` (`play_realtime`).
+/// The instrument on `vst3-host`'s realtime path (`play_realtime`).
 ///
-/// Ressalva registada pelo próprio crate (a sua doc do `RealtimePluginRunner`):
-/// o caminho ainda não é totalmente lock-free — o `process` toma alguns
-/// mutexes curtos e sem contenção por bloco (as filas de parâmetros/eventos e
-/// o medidor de nível; o `Plugin::process_audio` trava o `audio_levels` em
-/// cada bloco). Nenhum deles é tomado por outra thread enquanto o runner é
-/// dono do plugin, fora o `get_output_levels` da UI, que só lê o medidor.
-/// A Fase 1 tem de medir a contenção no pior caso antes de pôr isto no
-/// callback de áudio do app; o teste do spike mede as alocações e o tempo
-/// por bloco, e regista os mutexes como ressalva, não como prova de ausência.
+/// Caveat recorded by the crate itself (its `RealtimePluginRunner` doc):
+/// the path is not yet fully lock-free — `process` takes a few short,
+/// uncontended mutexes per block (the parameter/event queues and the level
+/// meter; `Plugin::process_audio` locks `audio_levels` on every block).
+/// None of them is taken by another thread while the runner owns the
+/// plugin, except the UI's `get_output_levels`, which only reads the
+/// meter. Phase 1 must measure the worst-case contention before putting
+/// this in the app's audio callback; the spike test measures allocations
+/// and time per block, and records the mutexes as a caveat, not as proof
+/// of absence.
 pub struct RealtimeVsti {
     runner: RealtimePluginRunner,
     buffers: AudioBuffers,
 }
 
 impl RealtimeVsti {
-    /// Começa o processamento na thread que chama o `process_block`.
+    /// Starts processing on the thread that calls `process_block`.
     pub fn start(&mut self) -> Result<()> {
         Ok(self.runner.start()?)
     }
 
-    /// Um bloco de 64 frames no caminho realtime.
+    /// One block of 64 frames on the realtime path.
     pub fn process_block(
         &mut self,
         left: &mut [f32; BLOCK_FRAMES],
@@ -477,7 +481,7 @@ impl RealtimeVsti {
         Ok(())
     }
 
-    /// Devolve o plugin subjacente (pára o runner).
+    /// Returns the underlying plugin (stops the runner).
     pub fn into_plugin(self) -> Plugin {
         self.runner.into_plugin()
     }

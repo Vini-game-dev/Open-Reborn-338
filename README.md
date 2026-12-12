@@ -1,157 +1,155 @@
 <p align="center">
-  <img src="assets/readme/logo.webp" alt="Reborn 338" width="378">
+  <img src="assets/readme/logo.webp" alt="Open Reborn 338" width="378">
 </p>
 
 <div align="center">
 
-# Reborn 338
+# Open Reborn 338
+
+**The open continuation of [OpenRB-338](https://github.com/pingw33n/OpenRB-338)**
+
+[Project page](https://esaaraujo-lab.github.io/Open-Reborn-338/) ·
+[Web app](https://esaaraujo-lab.github.io/Open-Reborn-338/web/) ·
+[Live PA](https://esaaraujo-lab.github.io/Open-Reborn-338/live/) ·
+[Download](https://github.com/esaaraujo-lab/Open-Reborn-338/releases)
 
 </div>
 
-<p align="center">
-  <a href="https://github.com/esaaraujo-lab/Reborn-338/releases"><b>Download</b></a>
-</p>
+Open Reborn 338 is a reimplementation and continuation of ReBirth RB-338, the 1997 software
+synth with two TB-303 bass lines, a TR-808 and a TR-909 — rebuilt for today's macOS, Windows
+and Linux, in the browser, and as a VST3 instrument suite for your DAW. The continuation is
+developed by **Black Tie (Elton Matic)** on top of the original OpenRB-338 by **pingw33n**,
+to which it owes its audio engine, UI and file formats (see [Credits](#credits)).
 
-Reborn 338 is a rebranded fork of OpenRB-338 (by pingw33n) — a reimplementation of
-[ReBirth RB-338](https://en.wikipedia.org/wiki/ReBirth_RB-338), the 1997 software synth of two
-303 bass lines, an 808 and a 909, for today's macOS, Linux and Windows — with MIDI Clock sync
-(master/slave) and the Standard Mapping (MIDI control of the panel) added to the standalone app
-by Black Tie.
+This repository is the public, English-language home of the project: the complete source,
+the project and engineering manuals, and the branched skill library the project is developed
+with.
 
-## Features
+## The machines
 
-- **Sounds exactly like the original.** The audio engine was rebuilt from ReBirth 2.01 to the
-  bit. A song's exported loop equals the original's "Export Loop as Audio File" byte for byte. This
-  is tested on over 5,000 songs, 3,054 of them on 135 third-party mods.
-- **The whole machine on screen:** the two 303s, the 808 and the 909, the mixer, the delay,
-  distortion, PCF and compressor, with pattern and song mode, the loop, shuffle and recording.
-- **A scalable vector-graphics panel** in the original's layout and look, drawn from scratch,
-  that stays sharp at any window size and pixel density.
-- **A classic theme:** View > Classic / Modern switches the standalone's panel to the loaded
-  mod's original panel art, fully playable, with a short crossfade between the two.
-- **Songs:** opens ReBirth 2.x songs (`.rbs`, RBS 4.0 to 4.2) and ReBirth 1.x songs, and saves
-  RBS 4.2 files that the original opens. File > Info shows and edits the song's title, text, web
-  page and copyright.
-- **Mods:** plays the drum samples of ReBirth mods (`.rbm`), chosen per song, with the mod's
-  startup sound. The standard kit is built in, so no file of the original is needed.
-- **Audio export** of the loop to WAV, FLAC or Ogg Vorbis.
-- **Plays from the computer keyboard:** program the synths and select patterns without a mouse
-  (Help > Keyboard Shortcuts).
-- **Pattern commands:** cut, copy, paste and duplicate a pattern, with one level of undo (the
-  Edit menu).
-- **MIDI Clock sync and the Standard Mapping** (added by Black Tie): the standalone follows an
-  external MIDI Clock (slave) or sends one (master), and CC 7-127 plus notes drive the whole
-  panel — the two 303s, the 808, the 909, the mixer and the effects — exactly as ReBirth's
-  Standard MIDI Mapping (see [docs/standard_midi_mapping.md](docs/standard_midi_mapping.md)). Two
-  Reborn 338 instances sync over MIDI: one sends clock, the other follows.
-- **A VST 3 instrument plugin** with the same engine and panel (see The plugin below).
-  Besides the Mix it has outputs for the 303-1, 303-2, 808 and 909, tapped like ReBirth's
-  ReWire channels, after each channel's effects and before its level and pan.
-- **`orb`, a command-line tool,** to work with songs and mods from the terminal:
-  - `orb render`: render a song's loop to WAV, FLAC or Ogg, far faster than real time (a
-    five-minute song takes about a second and a half);
-  - `orb-play` (also `orb play`, which runs it from the folder of `orb`): play a song without
-    the UI. `orb` itself uses no audio output, so it runs on a server or in a container;
-  - `orb info`: print a song's facts (format, title, mod, tempo, loop), also as JSON;
-  - `orb to-json` and `orb from-json`: a song as readable, editable JSON and back
-    (`orb help song-json`);
-  - `orb mod`: recrypt mods, and unpack a mod to a folder or pack one from it.
-- **Packages** for macOS (Apple silicon and Intel), Windows (x64 and ARM64) and Linux (x86_64 and
-  ARM64).
+- **RBR 303** ×2 — the two bass lines, with accent, slide and the original filter behaviour.
+- **RBR 808** and **RBR 909** — the drum machines, with per-voice level, pan and tuning.
+- **RBR 707** — a PCM-style drum machine row with loadable samples per lane. In the Classic
+  skin there is no 707 row and no horizontal FX strip; in Classic Modern the 707 sits between
+  the second 303 and the 808; in Modern it sits below the 909. The sampler also ships as its
+  own single plugin, **Reborn 3-M4T1C**.
+- Mixer, delay, distortion, PCF and compressor, pattern and song mode, shuffle, recording,
+  and audio export of the loop to WAV, FLAC or Ogg Vorbis.
 
-## Not implemented
+The engine was rebuilt from ReBirth 2.01 to the bit: a song's exported loop equals the
+original's "Export Loop as Audio File" byte for byte, tested on thousands of songs and mods.
+Songs open from ReBirth 2.x (`.rbs` 4.0–4.2) and 1.x, and saved RBS 4.2 files open in the
+original. Mods (`.rbm`) play with their drum samples and startup sound; the standard kit is
+built in, so no file of the original program is needed.
 
-- ReWire.
-- Mod themes other than the classic panel: a mod's panel art is drawn as it is, with no
-  higher-resolution sets.
-- The original's other Edit menu functions on patterns (clear, shift, randomize and the like).
-- The original's preferences and its Windows menu.
-- Export to AIFF (use WAV, FLAC or Ogg).
+## The apps
 
-## The plugin
+- **Standalone** for macOS, Windows and Linux, with a scalable vector panel in three skins
+  (Classic, Classic Modern, Modern), MIDI Clock master/slave, the Standard MIDI Mapping,
+  MIDI Learn, and live playing (below).
+- **Live PA** — a live-performance app with two complete instances side by side, each side a
+  full instrument, locked to the same tempo and sync. There is no DJ mode: it is built for
+  playing the instruments live, together with the running patterns. In the browser it runs
+  without MIDI (Web MIDI is not available there); the native app is where controllers and
+  keyboards connect.
+- **Web app** — the full instrument in the browser, with the song/mod catalog and radio.
+- **VST3 suite** — the full rack plus focused one-machine singles (303, 808, 909, sampler),
+  same engine, one installer. The rack has the Mix plus 26 aux outputs besides it (4
+  per-device and 22 drum outputs). Singles are the way to give each machine its own DAW track.
+- **`orb` CLI** — render a song's loop to audio far faster than real time, inspect songs
+  (also as JSON), convert songs to/from editable JSON, and recrypt/unpack/pack mods.
 
-Reborn 338 also comes as an instrument plugin in the VST 3 format (`OpenRB-338.vst3`), with the
-same engine and panel inside a DAW. Quick start step 2 installs it;
-[docs/plugin_usage.md](docs/plugin_usage.md) is the guide to its modes and MIDI mappings (also
-in the plugin: Help > Plugin Usage), and docs/plugin.md describes how it works.
+## Playing live
 
-## Quick start
+The plugin, standalone and Live PA share the same live-playing behaviour, where it fits each
+app:
 
-1. **Download** the standalone archive for your system from
-   [Releases](https://github.com/esaaraujo-lab/Reborn-338/releases):
+- A new single plugin is born ready for the keyboard: Note mode, omni channel.
+- Section channels accept the standard knobs of that machine plus the usual aliases
+  (CC 71 resonance, CC 74 cutoff, CC 75 decay on a 303 section; CC 7 level, CC 10 pan on the
+  mixer section), sustain pedal (CC 64), mod wheel and aftertouch assignable (cutoff by
+  default), pitch bend (±2 semitones by default, ±12 optional).
+- While a song plays, a held note on a 303 section transposes its pattern (±24 semitones);
+  release returns to the written pitch. Drums and the other 303 are untouched.
+- **Send notes to track** streams the playing song's notes out of the plugin into your DAW
+  while the host transport runs, with a visible status line. It covers 303-1, 303-2, 808 and
+  909; the 707/sampler send no notes. In Ableton, use one single per track — the rack
+  collapses to one clip; Reaper separates by channel. MIDI export writes a type-1 `.mid`
+  with notes, velocities, CC automation, tempo and markers per machine (the sampler track
+  in the export is empty).
 
-   | System | File |
-   |---|---|
-   | Windows, x64 | `Rebirth-<version>-x86_64-pc-windows-msvc.zip` |
-   | macOS, Apple silicon | `Rebirth-<version>-aarch64-apple-darwin.tar.gz` |
-   | macOS, Intel | `Rebirth-<version>-x86_64-apple-darwin.tar.gz` |
+## Catalog and radio
 
-   Each archive holds Reborn 338 (the app — `OpenRB-338.exe` on Windows, `Rebirth.app` on macOS),
-   `orb` (the command line) and `orb-play` (its player), plus `LICENSE` and `README.txt`. It is
-   the standalone-only build — no VST3 plugin. The standard drum kit is built in, so no file of
-   the original program is needed.
+The web app and Live PA browse a catalog of **11,508 songs** and **845 mods** from the
+community collections (forks of pingw33n's originals: [rb-songs](https://github.com/esaaraujo-lab/rb-songs)
+and [rb-mods](https://github.com/esaaraujo-lab/rb-mods)), classified by style. Radio mode
+draws songs by style — Hard Techno (including schranz), Trance, Acid, House, Drum & Bass,
+Electro, Goa/Psytrance, Hip-Hop, Dub, Detroit, Melodic and more — deduplicated so copies of
+the same song don't weigh double. If a song's mod can't load, radio falls back to the
+standard kit and keeps playing.
 
-2. **Run it.** The binaries are not signed, so the first start needs your permission:
-   - **macOS:** open the `.tar.gz` and drag `Rebirth.app` to Applications (or run it in place).
-     macOS refuses the unsigned app the first time: System Settings > Privacy & Security > Open
-     Anyway, or `xattr -dr com.apple.quarantine /path/to/Rebirth.app`.
-   - **Windows:** unzip and run `OpenRB-338.exe`. SmartScreen says "Windows protected your PC" —
-     More info > Run anyway. If it exits silently on a PC with an Intel GPU (a crash in Intel's
-     Vulkan driver), set `WGPU_BACKEND=dx12` (e.g. `set WGPU_BACKEND=dx12` in `cmd`, then start
-     `OpenRB-338.exe`); the build uses DX12 on Windows by default.
+## Download
 
-3. **Point it at your songs and mods.** ReBirth songs (`.rbs`) and mods (`.rbm`) from the
-   community work as they are. File > Open... opens the file browser; Mods > Choose File...
-   picks a mod. Mods must be recrypted to load (see `orb mod recrypt` below); the mods of the
-   community collections already are.
+Installers and archives are on the [Releases](https://github.com/esaaraujo-lab/Open-Reborn-338/releases)
+page: macOS `.dmg` (Apple silicon and Intel), Windows NSIS installer (x64 and ARM64), Linux
+tarballs/AppImages and the Linux plugin tarball — standalone, Live PA and the five VST3
+plugins together. The binaries are not notarized (macOS) / not signed (Windows), so the
+first start needs your permission: macOS System Settings > Privacy & Security > Open Anyway;
+Windows SmartScreen > More info > Run anyway.
 
-6. **Play:** press Play, or Space.
+Mods from the community collections work as they are. Other mods need one step first:
+`orb mod recrypt` re-encrypts a mod's samples with the part of the key Reborn carries, so you
+don't need the original CD file around (see `orb help mod`).
 
-## Making mods work in Reborn 338
+## Documentation
 
-The mods of the [mod collection](https://github.com/pingw33n/rb-mods) already work: open them
-as they are.
+- [Project manual](docs/project-manual.md) — what it is, the apps, live MIDI, Send notes,
+  radio, compatibility, known issues.
+- [Engineering manual](docs/engineering-manual.md) — architecture, crates, engine rules,
+  gates, building and testing on Linux/macOS/Windows, contributing.
+- [Skill library](skills/README.md) — the branched skills this project is developed with:
+  master, development/engineering, QC, Reborn AI, music creation, Roland references.
+- [Building](docs/building.md), [plugin guide](docs/plugin_usage.md),
+  [Standard MIDI Mapping](docs/standard_midi_mapping.md), [web](docs/web.md).
 
-Other mods need one step first. A ReBirth mod's samples are encrypted with a key that ReBirth
-reads from `RB20FUL.DAT`, a file on the ReBirth CD. Instead of making you keep that file around,
-Reborn 338 carries the small part of the key that mods use, and needs mods re-encrypted with that
-part. `orb mod recrypt` does this:
+## Known issues
 
-```sh
-# one mod
-orb mod recrypt --rb20ful RB20FUL.DAT MyMod.rbm -o MyMod-recrypted.rbm
+- The plugin editor can intermittently panic in some headless hosts (a texture-lifetime bug
+  in the editor stack); in a DAW, reopening the editor recovers.
+- The 707/sampler send no live or exported notes yet (see Playing live).
+- macOS builds are ad-hoc signed, not notarized; Windows builds are unsigned.
+- No ReWire, no AU/AAX/LV2 — VST3 only. No AIFF export (use WAV, FLAC or Ogg).
 
-# every mod of a folder, into another folder
-orb mod recrypt --rb20ful RB20FUL.DAT ~/Mods -o ~/Mods-recrypted
+## Credits
 
-# the key read straight from the ReBirth CD image
-orb mod recrypt --iso "ReBirth.iso" ~/Mods -o ~/Mods-recrypted
-```
+- **[OpenRB-338](https://github.com/pingw33n/OpenRB-338) by pingw33n** — the original
+  project this is a direct fork and continuation of: the audio engine, the UI, the file
+  formats, and the original site. Collections [rb-songs](https://github.com/pingw33n/rb-songs)
+  and [rb-mods](https://github.com/pingw33n/rb-mods) are also pingw33n's; this project uses
+  forks of them with added Black Tie mods and demos.
+- **Black Tie (Elton Matic)** — the continuation: RBR 707 and sampler, three skins, Live PA,
+  the VST3 suite and singles, live playing, Send notes/MIDI export, catalog and radio,
+  installers, and this documentation/skill library.
+- **[nice-plug](https://github.com/robbert-vdh/nice-plug)** (and nice-plug-egui) — the plugin
+  framework. **[egui](https://github.com/emilk/egui)** / eframe / egui-wgpu — the UI.
+  [egui-baseview](https://github.com/pingw33n/egui-baseview) fork by pingw33n and vendored
+  [raw-window-metal](vendor/raw-window-metal) (rust-windowing) carry small fixes documented
+  in [docs/plugin.md](docs/plugin.md).
+- **Mixxx** — behavioural reference only for live-performance ideas (sync, learn, library);
+  reimplemented in Rust, no Mixxx code copied.
+- **DW-303 by mo0kid** — audited as a circuit-modelled 303 reference; not part of the
+  current engine.
+- Rust ecosystem: cpal, midir, clap, serde, resvg, symphonia, rubato, rtrb, ureq, flacenc,
+  vorbis_rs, wasm-bindgen and the rest of `Cargo.lock`, each under its own license.
+- Steinberg's ASIO SDK under the GPLv3 option of its license
+  ([third_party/asiosdk](third_party/asiosdk/README.md)); ASIO is a trademark of Steinberg.
+- Panel labels are outlines of the Inter typeface (SIL Open Font License 1.1).
 
-Recrypting changes nothing else in the mod: its samples, panel pictures and text stay as they
-were. The recrypted file is still a complete mod, and the original ReBirth opens it as before.
-`RB20FUL.DAT` must be the one of the 2001 reissue CD (its checksum is checked). A mod that is
-already recrypted is only checked and copied.
-
-## Building
-
-See [docs/building.md](docs/building.md).
+ReBirth RB-338 is a trademark of Propellerhead Software (now Reason Studios). This project
+is not affiliated with or endorsed by them, nor by Roland. The built-in standard kit holds
+ReBirth's own drum samples and panel pictures (see [assets/README.md](assets/README.md)).
 
 ## License
 
-Reborn 338 is free software under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
-
-Copyright (C) 2026 Black Tie. Reborn 338 is a rebranded fork of OpenRB-338, Copyright (C) 2026 the
-OpenRB-338 authors (pingw33n), on which it is based and to which it owes its audio engine, UI and
-file formats. The MIDI Clock sync (master/slave) and the Standard Mapping in the standalone app
-are © 2026 Black Tie.
-
-The Windows x86_64 build can play through ASIO drivers, with Steinberg's ASIO SDK under the GPL
-Version 3 option of its license ([third_party/asiosdk](third_party/asiosdk/README.md)).
-ASIO is a trademark and software of Steinberg Media Technologies GmbH.
-
-ReBirth RB-338 is a trademark of Propellerhead Software (now Reason Studios). “Reason” is a
-trademark of Reason Studios. Reborn 338 is not affiliated with or endorsed by them. The built-in standard kit (`assets/Standard.rbm`) holds
-ReBirth's own drum samples and panel pictures. See [assets/README.md](assets/README.md). The
-panel's labels are outlines of the Inter typeface (SIL Open Font License 1.1,
-[crates/orb-ui-art/fonts/LICENSE.txt](crates/orb-ui-art/fonts/LICENSE.txt)).
+Free software under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
+Copyright (C) 2026 Black Tie and the OpenRB-338 authors (pingw33n).

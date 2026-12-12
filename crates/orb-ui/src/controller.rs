@@ -265,7 +265,7 @@ impl App {
             }
             if let Some(r) = layout.row_at(p) {
                 // a collapsed row takes no focus: its bar has no plate to edit
-                // (Module 5, Passo 3; without the flag no row collapses)
+                // (Module 5, Step 3; without the flag no row collapses)
                 #[cfg(feature = "rack-modular")]
                 if self.is_collapsed_row(r) {
                     return;
@@ -314,7 +314,7 @@ impl App {
                 self.fader(ui, view, p);
                 false
             }
-            // A collapsed bar's button (Module 5, Passo 3): a primary click expands
+            // A collapsed bar's button (Module 5, Step 3): a primary click expands
             // the row or module again (the menu's Collapse toggles the same way).
             // Never `Panel::press`: the button is not a machine control, and the
             // press would have nowhere to go (the row's controls are not in the

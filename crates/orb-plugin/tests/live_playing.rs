@@ -1,4 +1,4 @@
-//! Tocar ao vivo (P0+P1): a fresh single plays notes on any channel, the
+//! Playing live (P0+P1): a fresh single plays notes on any channel, the
 //! section channels take the General MIDI CC aliases, a held note
 //! transposes a 303's pattern in Song Mode, the wheels and the pedal act,
 //! and the omni keyboard reaches the focused section of the rack.

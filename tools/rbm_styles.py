@@ -8,7 +8,7 @@ the style of each mod in `index.json` (like the songs carry theirs from
 
 Style rule (adapted from the songs, Elton 06/12/2026 21:28 — the style comes
 ONLY from the mod's INFO name + file name, normalized; mods have no BPM and
-no USRI, so there is no BPM fallback; no keyword -> "sem estilo"):
+no USRI, so there is no BPM fallback; no keyword -> "no style"):
 - Known group first (origin beats the name): the 200 Elton Matic mods
   (the files the "Add Elton Matic drum mods" commits added, now at the top
   level of `mods/`) were built from hard-techno samples, so they are
@@ -23,7 +23,7 @@ no USRI, so there is no BPM fallback; no keyword -> "sem estilo"):
   / tb303 -> acid; hard techno / hardtechno / hard-techno -> hard techno;
   techno; hip-hop / hiphop / hip hop / whole-word rap -> hip-hop;
   downtempo / down tempo -> downtempo.
-- No keyword and no known group -> "sem estilo" (the songs' string).
+- No keyword and no known group -> "no style" (the songs' string).
 
 The 250 Drum and Bass mods ("DnB - Black Tie ...", merged 2026-12-09) are
 already in the repository; they are "drum & bass" by the `dnb` keyword in
@@ -69,14 +69,14 @@ def has(hay, *words):
     return any(w in hay for w in words)
 
 
-def palavra(hay, word):
+def has_word(hay, word):
     """Whole word (a non-letter on both sides)."""
     return re.search(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])", hay) is not None
 
 
 def tem_goa(hay):
-    palavras = set(re.findall(r"[a-z]+", hay))
-    goa_words = [w for w in palavras if "goa" in w]
+    words = set(re.findall(r"[a-z]+", hay))
+    goa_words = [w for w in words if "goa" in w]
     return bool(goa_words) and not all(w in GOA_FALSOS for w in goa_words)
 
 
@@ -84,33 +84,33 @@ def classify(name, fname):
     """The style of a mod from its INFO name + file name. No known group."""
     hay = norm((name or "") + " " + (fname or ""))
     if has(hay, "hardcore", "gabber", "thunderdome", "terror"):
-        return "hardcore", "palavra-chave hardcore/gabber"
+        return "hardcore", "keyword hardcore/gabber"
     if has(hay, "jungle", "drum'n'bass", "drum & bass", "drum and bass",
            "dnb", "breakbeat"):
-        return "drum & bass", "palavra-chave jungle/dnb/breakbeat"
+        return "drum & bass", "keyword jungle/dnb/breakbeat"
     if tem_goa(hay) or has(hay, "psytrance", "psychedelic"):
-        return "goa/psytrance", "palavra-chave goa/psytrance"
+        return "goa/psytrance", "keyword goa/psytrance"
     if has(hay, "trance"):
-        return "trance", "palavra-chave trance"
+        return "trance", "keyword trance"
     if has(hay, "house"):
-        return "house", "palavra-chave house"
+        return "house", "keyword house"
     if has(hay, "electro"):
-        return "electro", "palavra-chave electro"
+        return "electro", "keyword electro"
     if has(hay, "ambient"):
-        return "ambient", "palavra-chave ambient"
+        return "ambient", "keyword ambient"
     if has(hay, "minimal"):
-        return "minimal techno", "palavra-chave minimal"
+        return "minimal techno", "keyword minimal"
     if has(hay, "acid", "tb-303", "tb303"):
-        return "acid", "palavra-chave acid/303"
+        return "acid", "keyword acid/303"
     if has(hay, "hard techno", "hardtechno", "hard-techno"):
-        return "hard techno", "palavra-chave hard techno"
+        return "hard techno", "keyword hard techno"
     if has(hay, "techno"):
-        return "techno", "palavra-chave techno"
-    if has(hay, "hip-hop", "hiphop", "hip hop") or palavra(hay, "rap"):
-        return "hip-hop", "palavra-chave hip-hop/rap"
+        return "techno", "keyword techno"
+    if has(hay, "hip-hop", "hiphop", "hip hop") or has_word(hay, "rap"):
+        return "hip-hop", "keyword hip-hop/rap"
     if has(hay, "downtempo", "down tempo"):
-        return "downtempo", "palavra-chave downtempo"
-    return "sem estilo", "sem palavra-chave (so nome)"
+        return "downtempo", "keyword downtempo"
+    return "no style", "no keyword (name only)"
 
 
 def main() -> int:
@@ -147,7 +147,7 @@ def main() -> int:
         name = row[i_name]
         path = f"mods/{fname}"
         if path in elton_matic:
-            style, rule = "hard techno", "Elton Matic (origem: samples hard-techno)"
+            style, rule = "hard techno", "Elton Matic (origin: hard-techno samples)"
         else:
             style, rule = classify(name, fname)
         out[path] = style

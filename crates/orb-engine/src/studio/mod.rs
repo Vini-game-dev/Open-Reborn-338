@@ -79,14 +79,14 @@ pub struct Settings {
     /// a v1 song (all defaults = the F1 behavior, byte-identical renders).
     #[serde(default)]
     pub sampler_ext: [rbs::SmplPatternExt; 32],
-    /// The modular rack's module list (Fase 0 / T9.1): the runtime carrier of the `RACK`
+    /// The modular rack's module list (Phase 0 / T9.1): the runtime carrier of the `RACK`
     /// chunk — the song's modules, with a kit per drum module. Empty when absent (old
     /// JSON loads with no modules); the last field, so it rides at the end of the wire's
     /// Settings JSON. Persistence is the chunk, not this box (the owner's order of
     /// 2026-12-03 17:03 overrules the PDF plan's fork-state-only rule).
     #[serde(default)]
     pub modules: Vec<crate::rack::ModuleSpec>,
-    /// The dedicated FX racks (Module 5, Passo 5): which instruments have one and with
+    /// The dedicated FX racks (Module 5, Step 5): which instruments have one and with
     /// which settings — the runtime carrier of the `RACK` v2 flags (modules) and the
     /// `RFXD` chunk (fixed machines). Empty when absent (old JSON loads with no
     /// dedicated rack, and the sampler's own inserts live in `sampler_bus`, not here).

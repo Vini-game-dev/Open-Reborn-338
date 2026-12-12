@@ -49,9 +49,10 @@ pub const SONG_COLUMNS: [&str; 17] = [
 /// `combine` computes.
 const PART_SONG_COLUMNS: usize = SONG_COLUMNS.len() - 2;
 
-/// The style of a file that is MIDI, not a ReBirth song: the index leaves it out, so it never
-/// reaches the browser's song list.
-pub const MIDI_STYLE: &str = "midi (não é .rbs)";
+/// The style of a file that is MIDI, not a ReBirth song ("midi (not .rbs)" in
+/// Portuguese, as the catalog data in `assets/rbs-styles.json` stores it): the index
+/// leaves it out, so it never reaches the browser's song list.
+pub const MIDI_STYLE: &str = "midi (not .rbs)";
 
 /// The styles of the songs, from `assets/rbs-styles.json` (`tools/rbs_styles.py`): the path
 /// of a song in the repository (`songs/...`) to its style in the catalog

@@ -119,7 +119,7 @@ impl Plugin for SinglePlugin {
     // notes select patterns (channel 1: this machine); the Standard Mapping also takes control
     // changes
     const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
-    /// The live MIDI output ("Enviar notas p/ faixa"): this machine's notes (and the
+    /// The live MIDI output ("Send notes to track"): this machine's notes (and the
     /// Master toggles) on the one "Note Output" bus, as the rack's.
     const MIDI_OUTPUT: MidiConfig = MidiConfig::Basic;
     const SAMPLE_ACCURATE_AUTOMATION: bool = true;
@@ -190,7 +190,7 @@ mod tests {
     use super::*;
 
     /// The single declares the live output's bus, as the rack does: without it the
-    /// host gives no "Note Output" and "Enviar notas p/ faixa" sends nowhere.
+    /// host gives no "Note Output" and "Send notes to track" sends nowhere.
     #[test]
     fn the_single_declares_the_midi_output() {
         assert!(matches!(

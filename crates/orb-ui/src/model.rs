@@ -676,7 +676,7 @@ fn mixer_song_target(channel: usize, param: u8) -> Option<(String, bool)> {
 /// The canonical id of a MIX column control (`mix303_N.*`, `mix808.*`,
 /// `mix909.*`, `mixs3m.*`): the MIX column is the mixer's channel at the row's
 /// right end, so its PAN and level are the channel's, and its effect knobs are
-/// the channel's dedicated rack's (Module 5, Passo 5) — the delay's feedback,
+/// the channel's dedicated rack's (Module 5, Step 5) — the delay's feedback,
 /// the distortion's amount, the PCF's amount, the compressor's ratio. The
 /// sampler's are its own plates (`s3m_dist`, `s3m_comp` — no delay or PCF:
 /// the sampler has neither, Elton 05/12 13:39). The RVRB knob is the channel's
@@ -1189,7 +1189,7 @@ impl Panel {
             return;
         }
         if id.starts_with("s3m_dist.") || id.starts_with("s3m_comp.") {
-            // the row's own DIST/COMP plates (its dedicated rack, Module 5, Passo 5):
+            // the row's own DIST/COMP plates (its dedicated rack, Module 5, Step 5):
             // the settings box carries them to the engine, never the protocol
             let old = self.knobs.insert(id.into(), p).unwrap_or(-1);
             if old < 0 || old != p {
@@ -1215,7 +1215,7 @@ impl Panel {
             return;
         }
         if id.starts_with("fx_") {
-            // a dedicated rack's knobs (Module 5, Passo 5): the settings box
+            // a dedicated rack's knobs (Module 5, Step 5): the settings box
             // carries them to the engine, never the original's protocol
             let old = self.knobs.insert(id.into(), p).unwrap_or(-1);
             if old < 0 || old != p {
@@ -1689,7 +1689,7 @@ impl Panel {
             return;
         }
         if id.starts_with("fx_") {
-            // a dedicated rack's faders (its PCF plate, Module 5, Passo 5): the
+            // a dedicated rack's faders (its PCF plate, Module 5, Step 5): the
             // settings box carries them to the engine, never the protocol
             let old = self.faders.insert(id.into(), p).unwrap_or(-1);
             if old < 0 || old != p {
@@ -1737,7 +1737,7 @@ impl Panel {
             self.emit(Event::Studio(StudioUiEvent::Edit));
             return;
         }
-        // a dedicated rack's switches (Module 5, Passo 5): the same, never the protocol
+        // a dedicated rack's switches (Module 5, Step 5): the same, never the protocol
         if id.starts_with("fx_") {
             if self.switches.insert(id.into(), v) == Some(v) {
                 return;
@@ -2034,7 +2034,7 @@ impl Panel {
             return;
         };
         // A module band's controls are visual only until their sequencer lands (Module 5,
-        // Fase 1): a module's pattern buttons or keys must never rewrite a fixed row's
+        // Phase 1): a module's pattern buttons or keys must never rewrite a fixed row's
         // state through the clamped indices below (pattern5 would be row 3, tb303_3 the
         // second 303).
         if index_of(sec, "pattern").is_some_and(|n| n >= 4)
@@ -2137,7 +2137,7 @@ impl Panel {
                 self.toggles.insert(id.into(), v);
                 self.emit(Event::Studio(StudioUiEvent::Edit));
             }
-            // A dedicated rack's plates (Module 5, Passo 5): their toggles flip, the
+            // A dedicated rack's plates (Module 5, Step 5): their toggles flip, the
             // displays' arrows step the pattern and the length, which live in the
             // numbers map (one per rack, not a struct field like the sampler's)
             s if s.starts_with("fx_") => match name {
@@ -2731,7 +2731,7 @@ impl Panel {
             }
             ("s3m_pcf", "pattern") => Some(self.s3m_pcf_pattern as i32),
             ("s3m_delay", "steps") => Some(self.s3m_delay_steps as i32),
-            // A collapsed bar's level display (Module 5, Passo 3): the row's mixer
+            // A collapsed bar's level display (Module 5, Step 3): the row's mixer
             // fader value; the sampler's is the mixer's fifth channel.
             (s, "level") => match s {
                 "tb303_1" => Some(self.fader("mixer1.level")),
@@ -2741,7 +2741,7 @@ impl Panel {
                 "ondamoler" => Some(self.fader("mixer5.level")),
                 _ => None,
             },
-            // A collapsed bar's index display (Module 5, Passo 3): the machine's
+            // A collapsed bar's index display (Module 5, Step 3): the machine's
             // number — the trailing digits of its section (`tb303_3` is the third
             // 303, `tr808_2` the second 808).
             (s, "index")
@@ -2751,7 +2751,7 @@ impl Panel {
             {
                 s.rsplit('_').next().and_then(|n| n.parse().ok())
             }
-            // A dedicated rack's index display (Module 5, Passo 5): the owner's
+            // A dedicated rack's index display (Module 5, Step 5): the owner's
             // number, the same trailing digits (`fx_tb303_3` is the third 303's
             // rack; `fx_tr808` has none, like its bar).
             (s, "fxindex") if s.starts_with("fx_") => {
@@ -2857,7 +2857,7 @@ impl Panel {
             ),
             // the gain-reduction LEDs: a bar from the left. A dedicated rack's
             // comp has no meter source in the protocol, so its LEDs stay dark
-            // (Module 5, Passo 5, D8).
+            // (Module 5, Step 5, D8).
             "meter" if name.starts_with("gr") && !sec.starts_with("fx_") && sec != "s3m_comp" => {
                 let i: usize = name[2..].parse::<usize>().unwrap_or(1).clamp(1, 9);
                 Look::OnOff(i <= gr_lit(self.gr_byte))
@@ -2979,7 +2979,7 @@ mod tests {
         }
     }
 
-    /// A module band's controls never rewrite a fixed row's state (Module 5, Passo 1):
+    /// A module band's controls never rewrite a fixed row's state (Module 5, Step 1):
     /// the clamped indices would map pattern5 to the 909's row and tb303_3 to the
     /// second 303.
     #[test]

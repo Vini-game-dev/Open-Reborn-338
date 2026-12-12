@@ -1,4 +1,4 @@
-//! Passo 4: the generic slot with a real VST3 plugin (Dexed, as in the spike).
+//! Step 4: the generic slot with a real VST3 plugin (Dexed, as in the spike).
 //! Gated on the `vst-host` feature and on the plugin's presence (the spike's
 //! location: `ORB_VST3_TEST_PLUGIN` or `ORB_VST3_TEST_PLUGIN_DIR`, default
 //! `/tmp/vst3-spike`). A test without the plugin skips with a message, like the
@@ -98,7 +98,7 @@ fn render(path: &PathBuf, blocks: usize) -> Vec<f32> {
 }
 
 /// The slot with a real plugin: the note sounds (peak well above silence) and
-/// the same notes render the same samples twice (the Fase 1 criterion).
+/// the same notes render the same samples twice (the Phase 1 criterion).
 #[test]
 fn vsti_module_plays_dexed_through_the_slot() {
     let Some(path) = plugin_path() else {

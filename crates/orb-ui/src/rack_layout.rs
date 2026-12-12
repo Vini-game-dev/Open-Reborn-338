@@ -1,4 +1,4 @@
-//! The modular rack's runtime layout (Module 5, Passo 1): the modern skin's rows plus
+//! The modular rack's runtime layout (Module 5, Step 1): the modern skin's rows plus
 //! one band per extra module, laid out by a Y cursor under the base panel (the base
 //! panel ends at 740; each module band is one row high, 115, like the fixed rows).
 //!
@@ -15,11 +15,11 @@
 //! - the 808's mod window is left out: it belongs to the fixed 808 alone.
 //!
 //! A module band's knobs, faders and switches are visual only until their sequencer
-//! lands (Fase 1): the panel guards their presses (`Panel::press`), so a module key
+//! lands (Phase 1): the panel guards their presses (`Panel::press`), so a module key
 //! never rewrites a fixed row's pattern.
 //!
 //! The sampler and a VSTi have no band yet: the sampler is not addable (one sampler per song)
-//! and the VSTi's band lands with its slot (Passo 7).
+//! and the VSTi's band lands with its slot (Step 7).
 
 use std::collections::HashSet;
 
@@ -28,7 +28,7 @@ use orb_engine::rack::{ModuleKind, ModuleSpec};
 use crate::layout::PANEL_H;
 use crate::skin::Ctl;
 
-/// What a collapse applies to (Module 5, Passo 3): a fixed row, by its focus
+/// What a collapse applies to (Module 5, Step 3): a fixed row, by its focus
 /// row (0..=4: the two 303s, the 808, the 909, the 3-M4T1C), or a module, by its
 /// session id. Session-only: it never reaches the `.rbse` (§2.1 of the plan).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -52,7 +52,7 @@ pub struct Band {
     pub height: f32,
 }
 
-/// One dedicated FX band of the runtime layout (Module 5, Passo 5): the
+/// One dedicated FX band of the runtime layout (Module 5, Step 5): the
 /// instrument's own PCF/Delay/Dist/Comp plates, below its row or band.
 #[derive(Clone, Debug)]
 pub struct FxBand {
@@ -74,7 +74,7 @@ pub struct RackLayout {
     pub height: f32,
     /// The module bands, in rack order.
     pub bands: Vec<Band>,
-    /// The dedicated FX bands, in rack order (Module 5, Passo 5).
+    /// The dedicated FX bands, in rack order (Module 5, Step 5).
     pub fx_bands: Vec<FxBand>,
 }
 
@@ -82,10 +82,10 @@ pub struct RackLayout {
 pub const BAND_H: f32 = crate::skin::ROW_H;
 
 /// A collapsed row or band's height in skin units: only its bar (Module 5,
-/// Passo 3) — the bar the plan fixes at 24 px.
+/// Step 3) — the bar the plan fixes at 24 px.
 pub const COLLAPSED_H: f32 = 24.0;
 
-/// A collapsed bar's background part, by machine kind (Module 5, Passo 3): the
+/// A collapsed bar's background part, by machine kind (Module 5, Step 3): the
 /// 24 px header bar with the kind's name (`orb-ui-art`, `collapse_bar`).
 fn bar_part(kind: ModuleKind) -> &'static str {
     match kind {
@@ -95,7 +95,7 @@ fn bar_part(kind: ModuleKind) -> &'static str {
         ModuleKind::Sampler => "bar_s3m",
         // The dedicated rack's kinds have no band: they never reach the bar; the
         // VSTi has no bar art yet either (its band comes with the slot sizing,
-        // Passo 7), so it reuses the 303's bar if it ever gets here.
+        // Step 7), so it reuses the 303's bar if it ever gets here.
         ModuleKind::Pcf
         | ModuleKind::Delay
         | ModuleKind::Dist
@@ -125,14 +125,14 @@ fn fixed_row(row: usize) -> Option<(&'static [&'static str], &'static str, Modul
 /// machines of its kind (the first extra 303 is `tb303_3`, the first extra 808
 /// `tr808_2`); its pattern bar is the next `patternN` after the base rack's four.
 ///
-/// A collapsed row or band (Passo 3) shrinks to its 24 px bar: only the bar's
+/// A collapsed row or band (Step 3) shrinks to its 24 px bar: only the bar's
 /// background (the kind's name), its collapse button and — for a fixed row — its
 /// index and level displays stay in the generated table; every other control of
 /// the row is gone, so a click where a knob was reaches nothing of the row. The
 /// rows below move up by 91 per collapsed row or band, and the live height falls
 /// by the same.
 ///
-/// A dedicated FX rack (Passo 5) adds one 115 band directly below its owner's row
+/// A dedicated FX rack (Step 5) adds one 115 band directly below its owner's row
 /// or band: the label plate (`FX — <owner>`, `→ MASTER`) and the four plates
 /// (PCF, Delay, Dist, Comp), cloned from the top strip — or, for the sampler,
 /// DIST and COMP only (the sampler has no delay or PCF, Elton 05/12 13:39).
@@ -244,10 +244,10 @@ pub fn build(
                 ("tr909", "pattern4", format!("tr909_{}", 1 + seen_909))
             }
             // no band: the sampler is not addable (one sampler per song), and the
-            // effect kinds are the dedicated rack's (Passo 5), not instrument bands;
+            // effect kinds are the dedicated rack's (Step 5), not instrument bands;
             // the VSTi has no band yet either — its band comes with the slot sizing
-            // (Passo 7), when the plugin editor defines its size — so it sounds
-            // through the engine slot (Passo 4) without a panel row for now
+            // (Step 7), when the plugin editor defines its size — so it sounds
+            // through the engine slot (Step 4) without a panel row for now
             ModuleKind::Sampler
             | ModuleKind::Pcf
             | ModuleKind::Delay
@@ -294,7 +294,7 @@ pub fn build(
             height: BAND_H,
         });
         cursor += BAND_H;
-        // the module's dedicated rack (Passo 5): its band below the band
+        // the module's dedicated rack (Step 5): its band below the band
         if dedicated.contains(&Owner::Module(m.id)) {
             emit_fx_band(
                 base,
@@ -327,11 +327,11 @@ pub fn build(
     }
 }
 
-/// A collapsed row or band's bar (Module 5, Passo 3): the background with the
+/// A collapsed row or band's bar (Module 5, Step 3): the background with the
 /// kind's name, the collapse button (16 x 16, at the bar's left) and — for a
 /// fixed row — the index display (the row's number, next to the name) and the
 /// level display (the row's mixer fader value, at the bar's right). A module
-/// has no mixer channel yet (Fase 1), so its bar carries no level display.
+/// has no mixer channel yet (Phase 1), so its bar carries no level display.
 fn emit_bar(out: &mut Vec<Ctl>, section: &str, kind: ModuleKind, y: f32, fixed: bool) {
     let ctl = |id: String, kind: &str, part: &str, x: f32, y: f32, w: f32, h: f32| Ctl {
         id,
@@ -386,7 +386,7 @@ fn emit_bar(out: &mut Vec<Ctl>, section: &str, kind: ModuleKind, y: f32, fixed: 
     }
 }
 
-/// A dedicated rack's label plate part, by machine kind (Module 5, Passo 5):
+/// A dedicated rack's label plate part, by machine kind (Module 5, Step 5):
 /// the 264 px plate with the rack's name and `→ MASTER` (`orb-ui-art`, `fx_label`).
 /// The top-right corner stays clear for the rack's number display.
 fn fx_label_part(kind: ModuleKind) -> &'static str {
@@ -396,7 +396,7 @@ fn fx_label_part(kind: ModuleKind) -> &'static str {
         ModuleKind::Tr909 => "bg_fx_label_909",
         ModuleKind::Sampler => "bg_fx_label_s3m",
         // the dedicated rack's kinds have no band of their own, and the VSTi's
-        // band comes with its slot (Passo 7): the 303's label if one ever gets here
+        // band comes with its slot (Step 7): the 303's label if one ever gets here
         ModuleKind::Pcf
         | ModuleKind::Delay
         | ModuleKind::Dist
@@ -450,7 +450,7 @@ fn clone_plate(
     shift
 }
 
-/// One owner's dedicated FX band (Module 5, Passo 5): the label plate and the
+/// One owner's dedicated FX band (Module 5, Step 5): the label plate and the
 /// four plates, at `y` (one row, 115). `section` is the owner's machine section
 /// (`tb303_1`, `tr808`, `tb303_3`, `ondamoler` for the sampler); the plates'
 /// sections are `fx_<section>_pcf|delay|dist|comp` — except the sampler's, whose

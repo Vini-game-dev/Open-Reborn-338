@@ -1,66 +1,68 @@
-# ReBirth RB-338 1.1.0 — standalone, VST2 e VST3
+# ReBirth RB-338 1.1.0 — standalone, VST2 and VST3
 
-Documentação completa dos três builds 1.1.0 enviados pelo Elton em
-10 de dezembro de 2026, levantada a partir dos binários (sem instalar
-nem executar nada), mais a pesquisa da skin moderna do Reborn-338
-para a troca de interface pedida. Nada aqui foi executado: tudo veio
-de `unzip -l`, `Info.plist`, `file`, `strings` e do
-`moduleinfo.json`. Onde algo não pôde ser verificado a partir dos
-binários ou do código, está marcado como **não verificado**.
+Complete documentation of the three 1.1.0 builds received on
+2026-12-10, gathered from the binaries (without installing or
+running anything), plus the research into the Reborn-338 modern
+skin for the requested interface swap. Nothing here was executed:
+everything came from `unzip -l`, `Info.plist`, `file`, `strings`
+and `moduleinfo.json`. Where something could not be verified from
+the binaries or the code, it is marked **unverified**.
 
-Data da apuração: 11 de dezembro de 2026 (madrugada, UTC-3).
+Survey date: 2026-12-11 (early morning, UTC-3).
 
-## 0. Resumo
+## 0. Summary
 
-- Os três arquivos são o **ReBirth RB-338 1.1.0**, o ReBirth clássico
-  da Propellerhead (1997) reimplementado em **C++ com JUCE 8.0.13**.
-  **Não são** os builds Rust do Reborn-338: outro código, outro
-  formato de plugin, outro bundle id.
-- Há três builds do mesmo programa: standalone `.app`, plugin VST2
-  `.vst` e plugin VST3 `.vst3`. O motor, a interface e as funções
-  MIDI são os mesmos nos três; o que muda é só o invólucro
-  (standalone JUCE, wrapper VST2, wrapper VST3).
-- A interface é a clássica, desenhada em código (JUCE, sem nenhum
-  asset de imagem no bundle). Não há sistema de skin no 1.1.0.
-- A skin moderna do Reborn-338 existe e é reutilizável **em parte**:
-  são 642 arquivos SVG + tabelas de layout TSV, mas o renderizador
-  é código Rust/egui. Levar a skin para o 1.1.0 exige reescrever o
-  renderizador em C++ sobre o parser SVG do JUCE — e exige o
-  código-fonte JUCE do 1.1.0, que não está no GitHub nem nos zips
-  (só binários). Ver seção 10.
-- O inventário MIDI completo do 1.1.0 está na seção 6. Ele é a base
-  para portar as funções MIDI para o Reborn-338.
+- The three files are **ReBirth RB-338 1.1.0**, the classic
+  Propellerhead ReBirth (1997) reimplemented in **C++ with JUCE
+  8.0.13**. They are **not** the Rust builds of Reborn-338:
+  different code, different plugin format, different bundle id.
+- There are three builds of the same program: a standalone `.app`,
+  a VST2 plugin `.vst` and a VST3 plugin `.vst3`. The engine, the
+  interface and the MIDI functions are the same in all three; only
+  the wrapper changes (JUCE standalone, VST2 wrapper, VST3
+  wrapper).
+- The interface is the classic one, drawn in code (JUCE, with no
+  image asset in the bundle). There is no skin system in 1.1.0.
+- The Reborn-338 modern skin exists and is reusable **in part**:
+  642 SVG files + TSV layout tables, but the renderer is Rust/egui
+  code. Taking the skin to 1.1.0 requires rewriting the renderer
+  in C++ over JUCE's SVG parser — and requires the JUCE source
+  code of 1.1.0, which is neither on GitHub nor in the zips (only
+  binaries). See section 10.
+- The complete MIDI inventory of 1.1.0 is in section 6. It is the
+  basis for porting the MIDI functions to Reborn-338.
 
-## 1. Identificação dos arquivos
+## 1. Identifying the files
 
-Arquivos recebidos em `~/workspace/user/files/`:
+Files received:
 
-| Arquivo | Tamanho | MD5 do zip |
+| File | Size | Zip MD5 |
 |---|---|---|
-| `ReBirth_RB-338.app_0_cxwt.zip` | 12.470.632 bytes | `14ebcef3ae2f374b19992cbb56b14639` |
-| `ReBirth_RB-338.vst_1_3gz7.zip` | 12.086.743 bytes | `03cc57a4cda5ef0deb1e92068df65e21` |
-| `ReBirth_RB-338.vst3_2_b1sg.zip` | 12.196.525 bytes | `83e342bb39c19bee83b1f937e0b9b9e9` |
-| `ReBirth_RB-338_3_7e2a.zip` | 12.471.513 bytes | `4510e65428813252e304344ae8702892` |
+| `ReBirth_RB-338.app_0_cxwt.zip` | 12,470,632 bytes | `14ebcef3ae2f374b19992cbb56b14639` |
+| `ReBirth_RB-338.vst_1_3gz7.zip` | 12,086,743 bytes | `03cc57a4cda5ef0deb1e92068df65e21` |
+| `ReBirth_RB-338.vst3_2_b1sg.zip` | 12,196,525 bytes | `83e342bb39c19bee83b1f937e0b9b9e9` |
+| `ReBirth_RB-338_3_7e2a.zip` | 12,471,513 bytes | `4510e65428813252e304344ae8702892` |
 
-O quarto zip (`ReBirth_RB-338_3_7e2a.zip`, enviado às 01:47) é um
-**reenvio do mesmo `.app`**: o binário dentro dele tem o mesmo MD5
-do primeiro (`da5dd8540a65ce88c51b5ee4166ee00f`). Não é um build
-diferente.
+The fourth zip (`ReBirth_RB-338_3_7e2a.zip`, sent at 01:47) is a
+**resend of the same `.app`**: the binary inside it has the same
+MD5 as the first (`da5dd8540a65ce88c51b5ee4166ee00f`). It is not a
+different build.
 
-Binários extraídos (em `/tmp/rb338-check/`):
+Extracted binaries:
 
-| Build | Binário | Tamanho | MD5 |
+| Build | Binary | Size | MD5 |
 |---|---|---|---|
-| Standalone | `ReBirth RB-338.app/Contents/MacOS/ReBirth RB-338` | 27.412.288 | `da5dd8540a65ce88c51b5ee4166ee00f` |
-| VST2 | `ReBirth RB-338.vst/Contents/MacOS/ReBirth RB-338` | 26.389.744 | `5ce32cc027b66f3974c7db36eb5b72c3` |
-| VST3 | `ReBirth RB-338.vst3/Contents/MacOS/ReBirth RB-338` | 26.698.800 | `1d00654ebdc57c854621de9ba646fba8` |
+| Standalone | `ReBirth RB-338.app/Contents/MacOS/ReBirth RB-338` | 27,412,288 | `da5dd8540a65ce88c51b5ee4166ee00f` |
+| VST2 | `ReBirth RB-338.vst/Contents/MacOS/ReBirth RB-338` | 26,389,744 | `5ce32cc027b66f3974c7db36eb5b72c3` |
+| VST3 | `ReBirth RB-338.vst3/Contents/MacOS/ReBirth RB-338` | 26,698,800 | `1d00654ebdc57c854621de9ba646fba8` |
 
-Os três são **binários universais Mach-O 64-bit com 2 arquiteturas:
-x86_64 e arm64**. Datas no zip: binários de 11 de outubro de 2026,
-23:08–23:09; `Info.plist` de 11 de outubro de 2026, 22:10. Ou seja,
-builds de cerca de 2 meses antes desta documentação.
+All three are **universal Mach-O 64-bit binaries with 2
+architectures: x86_64 and arm64**. Dates in the zip: binaries
+from 2026-10-11, 23:08–23:09; `Info.plist` from 2026-10-11,
+22:10. That is, builds from about 2 months before this
+documentation.
 
-Identidade (igual nos três `Info.plist`):
+Identity (the same in all three `Info.plist` files):
 
 - `CFBundleName` / `CFBundleDisplayName`: `ReBirth RB-338`
 - `CFBundleIdentifier`: `com.propellerhead.rebirthrb338`
@@ -68,93 +70,95 @@ Identidade (igual nos três `Info.plist`):
 - `CFBundleSignature`: `ReBi`
 - `CFBundleExecutable`: `ReBirth RB-338`
 - `NSHighResolutionCapable`: `true`
-- `CFBundleIconFile`: vazio (sem ícone no bundle — ver seção 7)
-- `NSHumanReadableCopyright`: vazio
+- `CFBundleIconFile`: empty (no icon in the bundle — see section 7)
+- `NSHumanReadableCopyright`: empty
 
-## 2. O que é o 1.1.0 (não é o Reborn Rust)
+## 2. What 1.1.0 is (it is not the Rust Reborn)
 
-O 1.1.0 é uma implementação em **C++ com JUCE 8.0.13**
-(`juce_version_8_0_13`, `JUCE v8.0.13` nas strings dos três
-binários). Não é o Reborn-338 (Rust, crates `orb-*`): é outro
-projeto, o ReBirth clássico reimplementado sobre JUCE.
+1.1.0 is an implementation in **C++ with JUCE 8.0.13**
+(`juce_version_8_0_13`, `JUCE v8.0.13` in the strings of all three
+binaries). It is not Reborn-338 (Rust, `orb-*` crates): it is a
+different project, the classic ReBirth reimplemented over JUCE.
 
-Evidências nos binários:
+Evidence in the binaries:
 
-- Namespaces C++ próprios: `rb` (motor), `rb7` (janela/sessão/mods),
-  `rb10` (MIDI import/export, devices de pattern), `rbmm` (construção
-  de mods), `rbp` (preferências), `rbsa` (aplicativo standalone).
-- Classes do motor: `rb::Song` (`render64`), `rb::Tb303`,
+- Its own C++ namespaces: `rb` (engine), `rb7`
+  (window/session/mods), `rb10` (MIDI import/export, pattern
+  devices), `rbmm` (mod building), `rbp` (preferences), `rbsa`
+  (standalone app).
+- Engine classes: `rb::Song` (`render64`), `rb::Tb303`,
   `rb::Tr808`, `rb::Tr909`, `rb::Mix`, `rb::Pcf`, `rb::Comp`,
   `rb::Dist`, `rb::FilterVoice`, `rb::PitchedVoice`,
   `rb::EngineShared`, `rb::MidiExport`, `rb::MidiImport`,
   `rb10::PatternDev<Tb303Dev/Tr808Dev/Tr909Dev>`,
   `rb10::k303Filter`, `rb10::k808SdTone`, `rb10::k909Attack`.
-- UI/sessão: `rb7::SongWin`, `rb7::ModFile`, `rb7::ModList`,
+- UI/session: `rb7::SongWin`, `rb7::ModFile`, `rb7::ModList`,
   `rb7::ModPack`, `rb7::Session`, `rb7::CompDev`, `rb7::DistDev`,
   `rb7::MixXDev`, `rb7::SmfFile`, `rbp::Prefs`,
   `rbsa::RbController`, `rbsa::RbSongWindow`, `rbsa::SystemFontLook`.
 - Mods: `rbmm::Project`, `rbmm::Slot`, `rbmm::build`,
   `rbmm::fillFromFolder`, `rbmm::canUseCdKeys`, `rbmm::to44100`
-  (reamostra para 44.100 Hz).
-- Marcas do original: `(c)1997 Propellerhead Software, all rights
-  reserved`, `ReBirth RB-338 2.0 key data`, `RB20FUL.DAT`,
+  (resamples to 44,100 Hz).
+- Marks of the original: `(c)1997 Propellerhead Software, all
+  rights reserved`, `ReBirth RB-338 2.0 key data`, `RB20FUL.DAT`,
   `Demo.rbs`, `Welcome to ReBirth 2.0`.
-- Frameworks macOS linkados (nomes de framework nas strings):
+- Linked macOS frameworks (framework names in the strings):
   Accelerate, AppKit, ApplicationServices, AudioToolbox, Cocoa,
-  CoreAudio, CoreAudioKit, CoreFoundation, CoreGraphics, CoreImage,
-  CoreMIDI, CoreServices, CoreText, CoreVideo, DiscRecording,
-  Foundation, IOKit, ImageIO, Metal, MetalKit, QuartzCore, Security,
-  WebKit.
+  CoreAudio, CoreAudioKit, CoreFoundation, CoreGraphics,
+  CoreImage, CoreMIDI, CoreServices, CoreText, CoreVideo,
+  DiscRecording, Foundation, IOKit, ImageIO, Metal, MetalKit,
+  QuartzCore, Security, WebKit.
 
-## 3. Estrutura dos bundles
+## 3. Bundle structure
 
-Os três `Info.plist` são **idênticos**, exceto `CFBundlePackageType`
-(`APPL` no standalone, `BNDL` nos plugins).
+The three `Info.plist` files are **identical**, except
+`CFBundlePackageType` (`APPL` in the standalone, `BNDL` in the
+plugins).
 
 ### 3.1 Standalone `ReBirth RB-338.app`
 
 ```
 ReBirth RB-338.app/
   Contents/
-    Info.plist            (3.361 bytes)
+    Info.plist            (3,361 bytes)
     PkgInfo               ("APPL????")
-    MacOS/ReBirth RB-338  (27.412.288 bytes, universal)
+    MacOS/ReBirth RB-338  (27,412,288 bytes, universal)
     Resources/
-      RecentFilesMenuTemplate.nib   (único arquivo; artefato JUCE do menu de recentes)
-    _CodeSignature/CodeResources    (2.476 bytes)
+      RecentFilesMenuTemplate.nib   (only file; JUCE recent-menu artifact)
+    _CodeSignature/CodeResources    (2,476 bytes)
 ```
 
-### 3.2 Plugin VST2 `ReBirth RB-338.vst`
+### 3.2 VST2 plugin `ReBirth RB-338.vst`
 
 ```
 ReBirth RB-338.vst/
   Contents/
-    Info.plist            (3.361 bytes, igual ao do .app)
+    Info.plist            (3,361 bytes, same as the .app)
     PkgInfo               ("BNDL????")
-    MacOS/ReBirth RB-338  (26.389.744 bytes, universal)
-    _CodeSignature/CodeResources    (2.200 bytes)
+    MacOS/ReBirth RB-338  (26,389,744 bytes, universal)
+    _CodeSignature/CodeResources    (2,200 bytes)
 ```
 
-Sem pasta `Resources`. O wrapper é JUCE VST2
+No `Resources` folder. The wrapper is JUCE VST2
 (`JuceVSTWrapper`, `VSTPluginMain`, `_VSTPluginMain`,
 `pluginEntryPoint`, `Vst2::AEffect`).
 
-### 3.3 Plugin VST3 `ReBirth RB-338.vst3`
+### 3.3 VST3 plugin `ReBirth RB-338.vst3`
 
 ```
 ReBirth RB-338.vst3/
   Contents/
-    Info.plist            (3.361 bytes, igual ao do .app)
+    Info.plist            (3,361 bytes, same as the .app)
     PkgInfo               ("BNDL????")
-    MacOS/ReBirth RB-338  (26.698.800 bytes, universal)
+    MacOS/ReBirth RB-338  (26,698,800 bytes, universal)
     Resources/
-      moduleinfo.json     (1.034 bytes)
-    _CodeSignature/CodeResources    (2.452 bytes)
+      moduleinfo.json     (1,034 bytes)
+    _CodeSignature/CodeResources    (2,452 bytes)
 ```
 
-O wrapper é JUCE VST3 (`JuceVST3Component`,
+The wrapper is JUCE VST3 (`JuceVST3Component`,
 `JuceVST3EditController`, `Steinberg::IPluginFactory`,
-`GetPluginFactory`). `moduleinfo.json` (conteúdo integral):
+`GetPluginFactory`). `moduleinfo.json` (full content):
 
 ```json
 {
@@ -184,20 +188,20 @@ O wrapper é JUCE VST3 (`JuceVST3Component`,
 }
 ```
 
-Ou seja: VST3 SDK 3.8.0, uma classe instrumento + uma classe
-controller, sem snapshots. Parâmetros de áudio expostos ao host:
-símbolos `juce::AudioParameterFloat/Int/Bool/Choice` estão presentes
-(304 ocorrências de `AudioParameter*` nas strings do VST3) e nomes
-de parâmetros (`tune`, `cutoff`, `envmod`, `decay`, `accent`,
-`level`, `tempo`) aparecem como strings. **Não verificado**: a lista
-exata de parâmetros e seus IDs — isso exigiria inspecionar o
-`AudioProcessor` em execução ou o código-fonte.
+That is: VST3 SDK 3.8.0, one instrument class + one controller
+class, no snapshots. Audio parameters exposed to the host: the
+symbols `juce::AudioParameterFloat/Int/Bool/Choice` are present
+(304 occurrences of `AudioParameter*` in the VST3 strings) and
+parameter names (`tune`, `cutoff`, `envmod`, `decay`, `accent`,
+`level`, `tempo`) appear as strings. **Unverified**: the exact
+parameter list and their IDs — that would require inspecting the
+running `AudioProcessor` or the source code.
 
-### 3.4 Tipos de documento (os três bundles)
+### 3.4 Document types (all three bundles)
 
-`CFBundleDocumentTypes` (idêntico nos três):
+`CFBundleDocumentTypes` (identical in all three):
 
-| Tipo | Papel | UTI |
+| Type | Role | UTI |
 |---|---|---|
 | ReBirth Song | Editor (Owner) | `com.propellerhead.rebirthrb338.song` |
 | ReBirth Mod | Viewer (Owner) | `com.propellerhead.rebirthrb338.mod` |
@@ -205,225 +209,237 @@ exata de parâmetros e seus IDs — isso exigiria inspecionar o
 
 `UTExportedTypeDeclarations`:
 
-- Song: extensão `.rbs`, OSType `TSSQ`, conforma
+- Song: `.rbs` extension, OSType `TSSQ`, conforms to
   `public.data`, `public.content`.
-- Mod: extensão `.rbm`, OSType `RBM `, conforma `public.data`.
+- Mod: `.rbm` extension, OSType `RBM `, conforms to `public.data`.
 
-## 4. Formatos de arquivo
+## 4. File formats
 
-- **`.rbs` (ReBirth Song)**: formato de música. O app é `Owner` e
-  editor. Há `Demo.rbs` referenciado no binário (música de
-  demonstração embutida ou esperada na instalação).
-- **`.rbm` (ReBirth Mod)**: formato de mod. O app é `Owner` e
-  viewer; mods vivem na pasta `Mods` dentro da pasta do ReBirth
+- **`.rbs` (ReBirth Song)**: the song format. The app is `Owner`
+  and editor. There is a `Demo.rbs` referenced in the binary (a
+  demo song embedded or expected in the installation).
+- **`.rbm` (ReBirth Mod)**: the mod format. The app is `Owner` and
+  viewer; mods live in the `Mods` folder inside the ReBirth folder
   (`ModList::scan`, `ModFile::open/parse/scanChunks`,
   `ModFile::keysFrom(Rb20Ful)`).
-- **Key data 2.0 / `RB20FUL.DAT`**: o programa precisa da key data
-  do CD do ReBirth RB-338 2.0. Strings: `This file holds no ReBirth
-  RB-338 2.0 key data`, `Locate the ReBirth RB-338 2.0 CD image (.bin
-  / .iso) or RB20FUL.DAT`, `The ReBirth CD (RB20FUL.DAT) was not
-  found`, `The ReBirth CD (RB20FUL.DAT) could not be read`. O
-  `RbController::firstSetup` pede o CD ou o DAT na primeira execução.
-- **`.mid` / `.midi` / `.rmi`**: Standard MIDI File, import e export
-  (filtros `*.mid`, `*.midi`, `*.rmi` nas strings). Ver seção 6.
-- **Export de áudio**: `Export Loop as AIFF File`, `Export Loop as
+- **Key data 2.0 / `RB20FUL.DAT`**: the program needs the key data
+  from the ReBirth RB-338 2.0 CD. Strings: `This file holds no
+  ReBirth RB-338 2.0 key data`, `Locate the ReBirth RB-338 2.0 CD
+  image (.bin / .iso) or RB20FUL.DAT`, `The ReBirth CD
+  (RB20FUL.DAT) was not found`, `The ReBirth CD (RB20FUL.DAT)
+  could not be read`. `RbController::firstSetup` asks for the CD
+  or the DAT on first run.
+- **`.mid` / `.midi` / `.rmi`**: Standard MIDI File, import and
+  export (filters `*.mid`, `*.midi`, `*.rmi` in the strings). See
+  section 6.
+- **Audio export**: `Export Loop as AIFF File`, `Export Loop as
   Wave File`, `Export Loop as Audio File` (`rbExportLoop`,
-  `ExportPage`, `Bars left to render`, `Export audio as:`).
-  Formatos de saída: AIFF e WAV. **Não verificado**: taxas de
-  amostragem e profundidade de bit do export.
-- **Tempo**: 20 a 500 BPM (texto de ajuda: "The range is 20 to 500
-  bpm (80 to 160 is a 'normal' range of tempos)"). Mensagem de erro:
+  `ExportPage`, `Bars left to render`, `Export audio as:`). Output
+  formats: AIFF and WAV. **Unverified**: the export sample rates
+  and bit depth.
+- **Tempo**: 20 to 500 BPM (help text: "The range is 20 to 500 bpm
+  (80 to 160 is a 'normal' range of tempos)"). Error message:
   `The MIDI file changes tempo; the song keeps … BPM throughout.`
-  e `The MIDI file counts in SMPTE time; it is read at 120 BPM.`
+  and `The MIDI file counts in SMPTE time; it is read at 120 BPM.`
 
-## 5. Áudio
+## 5. Audio
 
-- Saída de áudio via JUCE `AudioDeviceManager` + CoreAudio
+- Audio output via JUCE `AudioDeviceManager` + CoreAudio
   (`CoreAudioIODevice`, `CoreAudioIODeviceType`,
-  `AudioIODeviceCombiner`). O standalone tem o seletor de dispositivo
-  de áudio do JUCE (`AudioDeviceSelectorComponent`,
-  `AudioDeviceSettingsPanel` com sample rate, buffer size, entradas e
-  saídas) e o `StandalonePluginHolder` (`juce::AudioProcessorPlayer`).
-- Amostras de mods são reamostradas para 44.100 Hz
-  (`rbmm::to44100`). **Não verificado**: a taxa interna do motor e
-  as taxas/buffers oferecidos no seletor (dependem do dispositivo).
-- Renderização: `rb::Song::render64` (render 64-bit), `rb::Tb303`,
-  `rb::Tr808`, `rb::Tr909` com `render`. Export de loop com
-  progresso (`Bars left to render`).
-- Preferências de áudio (strings do diálogo de Preferences):
-  `Audio Driver`, `Driver Type:`, `Play ahead: 70ms`, `Under-runs:`
-  (contador), `Fast response` / `Less CPU`, `Adjust Sync: 999ms`.
-  Valores exatos de buffer/latência **não verificados** (são
-  rótulos de UI, não medições).
-- Primeira execução: `RbController::firstSetup` mostra `Welcome to
-  ReBirth 2.0` e oferece o **Benchmark Test** (`Run Benchmark
-  Test...`, menu 110) para medir o desempenho do computador.
-- **ReWire**: não há suporte. As únicas 2 ocorrências de `ReWire`
-  nas strings são textos de alerta: `You must enable ReBirth
+  `AudioIODeviceCombiner`). The standalone has JUCE's audio device
+  selector (`AudioDeviceSelectorComponent`,
+  `AudioDeviceSettingsPanel` with sample rate, buffer size, inputs
+  and outputs) and `StandalonePluginHolder`
+  (`juce::AudioProcessorPlayer`).
+- Mod samples are resampled to 44,100 Hz (`rbmm::to44100`).
+  **Unverified**: the engine's internal rate and the
+  rates/buffers offered in the selector (they depend on the
+  device).
+- Rendering: `rb::Song::render64` (64-bit render), `rb::Tb303`,
+  `rb::Tr808`, `rb::Tr909` with `render`. Loop export with
+  progress (`Bars left to render`).
+- Audio preferences (Preferences dialog strings): `Audio Driver`,
+  `Driver Type:`, `Play ahead: 70ms`, `Under-runs:` (counter),
+  `Fast response` / `Less CPU`, `Adjust Sync: 999ms`. Exact
+  buffer/latency values **unverified** (they are UI labels, not
+  measurements).
+- First run: `RbController::firstSetup` shows `Welcome to ReBirth
+  2.0` and offers the **Benchmark Test** (`Run Benchmark Test...`,
+  menu 110) to measure the computer's performance.
+- **ReWire**: not supported. The only 2 occurrences of `ReWire`
+  in the strings are warning texts: `You must enable ReBirth
   channels in Cubase VST:s ReWire panel before starting ReBirth.`
-  Ou seja, o programa só sabe avisar quando o ReWire não está
-  configurado no Cubase; não há implementação ReWire no binário.
+  That is, the program only knows how to warn when ReWire is not
+  configured in Cubase; there is no ReWire implementation in the
+  binary.
 
-## 6. MIDI — inventário completo
+## 6. MIDI — complete inventory
 
-Esta seção é o inventário das funções MIDI do 1.1.0, levantado das
-strings dos três binários + do texto de ajuda embutido. As funções
-de MIDI Learn, export e import existem **nos três builds**: as
-strings `MIDI Control ID` (6 ocorrências), `Export MIDI as` (2),
-`MidiImportPage` (440), `MidiExportPage` (1170), `Quick Setup` (6) e
-`Sync to MIDI Clock` (8) aparecem em igual número no `.vst` e no
-`.vst3`. No macOS usa CoreMIDI (`CoreMIDI.framework`,
-`MIDIInputPortCreateWithProtocol`, `juce::MidiInput/MidiOutput`,
-`MidiMessageCollector`).
+This section is the inventory of 1.1.0's MIDI functions, gathered
+from the strings of the three binaries + the embedded help text.
+The MIDI Learn, export and import functions exist **in all three
+builds**: the strings `MIDI Control ID` (6 occurrences), `Export
+MIDI as` (2), `MidiImportPage` (440), `MidiExportPage` (1170),
+`Quick Setup` (6) and `Sync to MIDI Clock` (8) appear in equal
+numbers in the `.vst` and the `.vst3`. On macOS it uses CoreMIDI
+(`CoreMIDI.framework`, `MIDIInputPortCreateWithProtocol`,
+`juce::MidiInput/MidiOutput`, `MidiMessageCollector`).
 
 ### 6.1 Sync to MIDI Clock
 
-- Menu/ação **400**: `Sync to MIDI Clock=400?103000;`.
-- Ajuda embutida, seção `t32`: "When this is activated, ReBirth
+- Menu/action **400**: `Sync to MIDI Clock=400?103000;`.
+- Embedded help, section `t32`: "When this is activated, ReBirth
   RB-338 will synchronize its playback to incoming MIDI Clock."
   "When synchronized to MIDI Clock, the tempo is determined by the
   other device or application, the tempo on the ReBirth transport
   bar is of no relevance."
-- Fonte do clock: ajuste **Sync Input** nas Preferences. Texto de
-  ajuda: "To decide which MIDI source to synchronize to, open the
-  Preferences dialog and use the Sync Input setting." Há também o
-  ajuste `Adjust Sync: 999ms` no diálogo de Preferences.
-- LED de sync: "This 'LED' indicates incoming MIDI sync. It blinks
+- Clock source: the **Sync Input** setting in Preferences. Help
+  text: "To decide which MIDI source to synchronize to, open the
+  Preferences dialog and use the Sync Input setting." There is
+  also the `Adjust Sync: 999ms` setting in the Preferences dialog.
+- Sync LED: "This 'LED' indicates incoming MIDI sync. It blinks
   red on the downbeat and green on all other beats. Use this as an
   indication that the master device (the one transmitting the MIDI
   Clock messages) is actually started and the MIDI setup is done
-  correctly." (texto de ajuda, seção de Sync).
-- Erro relacionado: `Failed opening MIDI input. No MIDI will be
+  correctly." (help text, Sync section).
+- Related error: `Failed opening MIDI input. No MIDI will be
   available. Please select another MIDI port or re-check your MIDI
   interface installation.`
 
-### 6.2 Mapeamento MIDI (MIDI Learn / Quick Setup)
+### 6.2 MIDI mapping (MIDI Learn / Quick Setup)
 
-- Diálogo **Quick Setup** (ajuda embutida, seção `t53`): "This
-  dialog is used for 'mapping' incoming MIDI Controller messages to
-  controls on the ReBirth front panel, in Quick Setup mode."
-- Campos do diálogo (strings): `Remote MIDI Control`,
+- **Quick Setup** dialog (embedded help, section `t53`): "This
+  dialog is used for 'mapping' incoming MIDI Controller messages
+  to controls on the ReBirth front panel, in Quick Setup mode."
+- Dialog fields (strings): `Remote MIDI Control`,
   `MIDI Control ID:`, `Received MIDI Control ID to Learn:`.
-- Regra (alerta 22 do binário): "Please make sure that each ReBirth
-  knob only appears once in the dialog, and that no two knobs use
-  the same MIDI Control ID." Ou seja: **um MIDI Control ID por knob,
-  sem repetição**.
-- Preferências de Remote MIDI Control (strings do diálogo):
+- Rule (binary alert 22): "Please make sure that each ReBirth knob
+  only appears once in the dialog, and that no two knobs use the
+  same MIDI Control ID." That is: **one MIDI Control ID per knob,
+  no repeats**.
+- Remote MIDI Control preferences (dialog strings):
   `MIDI Channel`, `Use ReBirth's Standard Mapping`,
-  `Use Quick Mapping`, `Edit...`. Ou seja, há dois modos de
-  mapeamento — o Standard Mapping do ReBirth e o Quick Mapping
-  (editável pelo diálogo Quick Setup) — e a escolha do canal MIDI.
-- **Não verificado**: a lista exata de controles mapeáveis, o
-  formato em que o mapeamento é salvo (arquivo de preferências? por
-  música?), e se o mapeamento vale para notas (Note On/Off) ou só
-  para Control Change. O texto de ajuda fala em "MIDI Controller
-  messages", e o campo é "MIDI Control ID".
+  `Use Quick Mapping`, `Edit...`. That is, there are two mapping
+  modes — ReBirth's Standard Mapping and Quick Mapping (editable
+  through the Quick Setup dialog) — and the choice of MIDI
+  channel.
+- **Unverified**: the exact list of mappable controls, the format
+  in which the mapping is saved (preferences file? per song?), and
+  whether the mapping applies to notes (Note On/Off) or only to
+  Control Change. The help text speaks of "MIDI Controller
+  messages", and the field is "MIDI Control ID".
 
-### 6.3 Entradas, saídas e ajustes de MIDI
+### 6.3 MIDI inputs, outputs and settings
 
-Rótulos presentes no binário (standalone e plugins):
+Labels present in the binary (standalone and plugins):
 
 - `MIDI Input`, `MIDI Out`, `Host MIDI input`, `MIDI Channel`,
   `Active MIDI inputs:`, `No MIDI inputs available`,
-  `Audio/MIDI Settings...`, `MIDI Input` (no diálogo de
-  Preferences, junto a `Input` e `Sync to MIDI Clock`).
-- `Host MIDI input` aparece no binário do plugin junto a
-  `Separate Outputs` / `Cascade Outputs` (modos de saída de áudio),
-  `Name in the Mod` e `Current patterns` — é um rótulo de ajuste do
-  plugin. **Não verificado**: a função exata desse ajuste (a
-  posição nas strings sugere fonte de entrada MIDI do host no
-  plugin, mas o comportamento não foi verificado sem executar).
-- Erros legados sobre **OMS (Open MIDI System) 2.0** — texto
-  legado, **não** função atual no macOS moderno:
-  - Alerta 64: `ReBirth RB-338 requires OMS (Open MIDI System)
+  `Audio/MIDI Settings...`, `MIDI Input` (in the Preferences
+  dialog, next to `Input` and `Sync to MIDI Clock`).
+- `Host MIDI input` appears in the plugin binary next to
+  `Separate Outputs` / `Cascade Outputs` (audio output modes),
+  `Name in the Mod` and `Current patterns` — it is a plugin
+  setting label. **Unverified**: the exact function of that
+  setting (its position in the strings suggests a host MIDI input
+  source in the plugin, but the behavior was not verified without
+  running it).
+- Legacy errors about **OMS (Open MIDI System) 2.0** — legacy
+  text, **not** a current function on modern macOS:
+  - Alert 64: `ReBirth RB-338 requires OMS (Open MIDI System)
     version 2.0 or later. Continuing without MIDI...`
-  - Alerta 65: `An error occured while initializing OMS (Open MIDI
+  - Alert 65: `An error occured while initializing OMS (Open MIDI
     System). Continuing without MIDI...`
-  - OMS era o sistema MIDI do Mac OS clássico (anos 90). No macOS
-    atual o programa usa CoreMIDI; esses alertas são texto herdado
-    do original e não descrevem o caminho de MIDI usado hoje.
+  - OMS was the classic Mac OS MIDI system (1990s). On current
+    macOS the program uses CoreMIDI; those alerts are text
+    inherited from the original and do not describe the MIDI path
+    used today.
 
-### 6.4 LED indicador de MIDI recebido
+### 6.4 Received-MIDI indicator LED
 
-- Ajuda embutida, seção `t59` ("MIDI"): "This 'LED' lights up to
+- Embedded help, section `t59` ("MIDI"): "This 'LED' lights up to
   indicate incoming MIDI messages. It reacts on all MIDI messages
-  except System Exclusive. Use this as a visual indication that your
-  MIDI setup is done correctly."
-- Ou seja: o LED (no painel de transporte, arte `12041.jpg` — ver
-  seção 7) acende com **qualquer mensagem MIDI recebida, exceto
-  SysEx**. É um indicador de atividade, não de clock (o LED de sync
-  é outro, ver 6.1).
+  except System Exclusive. Use this as a visual indication that
+  your MIDI setup is done correctly."
+- That is: the LED (on the transport panel, artwork `12041.jpg` —
+  see section 7) lights up on **any received MIDI message, except
+  SysEx**. It is an activity indicator, not a clock indicator (the
+  sync LED is a different one, see 6.1).
 
-### 6.5 Export MIDI
+### 6.5 MIDI export
 
-- Rótulo `Export MIDI as:` e texto `Export MIDI.` (função de menu).
-- Código: `rbExportMidi(RbProcessor)` (`__Z12rbExportMidiR11RbProcessor`)
-  e a página de UI `MidiExportPage` (com checkboxes e campos de
-  texto — `MidiExportPage` com `Check` e `TextEditor`).
-- Motor: `rb::MidiExport` (`MidiExport::Rec` com `drum`, `tbOn`,
-  `tbOff`, `tbVel`, `meta`, `chunk`; `MidiExport::Track` com `cc`,
-  `on`, `off`, `bend`).
-- Formatos de saída: `.mid` / `.midi` / `.rmi` (filtros `*.mid`,
-  `*.midi`, `*.rmi` nas strings).
-- **Não verificado**: o que exatamente é exportado (quais trilhas,
-  se inclui automação de knobs como CC, se inclui tempo/shuffle) —
-  o `MidiExport::Track` com `cc/on/off/bend` sugere notas, CCs e
-  pitch bend por trilha, mas os detalhes não foram verificados.
+- The `Export MIDI as:` label and the `Export MIDI.` text (menu
+  function).
+- Code: `rbExportMidi(RbProcessor)` (`__Z12rbExportMidiR11RbProcessor`)
+  and the UI page `MidiExportPage` (with checkboxes and text
+  fields — `MidiExportPage` with `Check` and `TextEditor`).
+- Engine: `rb::MidiExport` (`MidiExport::Rec` with `drum`,
+  `tbOn`, `tbOff`, `tbVel`, `meta`, `chunk`; `MidiExport::Track`
+  with `cc`, `on`, `off`, `bend`).
+- Output formats: `.mid` / `.midi` / `.rmi` (filters `*.mid`,
+  `*.midi`, `*.rmi` in the strings).
+- **Unverified**: exactly what is exported (which tracks, whether
+  it includes knob automation as CC, whether it includes
+  tempo/shuffle) — `MidiExport::Track` with `cc/on/off/bend`
+  suggests notes, CCs and pitch bend per track, but the details
+  were not verified.
 
-### 6.6 Import MIDI
+### 6.6 MIDI import
 
-- Código: `rbImportMidi(Component, RbProcessor, File, ...)`
+- Code: `rbImportMidi(Component, RbProcessor, File, ...)`
   (`__Z12rbImportMidiPN4juce9ComponentER11RbProcessorRKNS_4FileEbNSt3__18functionIFvPN2rb7SongWinEEEE`)
-  e a página de UI `MidiImportPage` (com `MidiImportOptions`,
-  campos numéricos).
-- Motor: `rb10::MidiImport` (`plan`, `track`, `drums`, `patterns`,
-  `readTrak`, `writeTrak`, `tuneKnob`, `fmtBpm`, `defaultTargets`,
-  `find`, `cat`, `put32`) sobre `rb7::SmfFile` (Standard MIDI File).
-- Formatos de entrada: `.mid` / `.midi` / `.rmi`.
-- Comportamento com tempo (strings de erro/aviso):
+  and the UI page `MidiImportPage` (with `MidiImportOptions`,
+  numeric fields).
+- Engine: `rb10::MidiImport` (`plan`, `track`, `drums`,
+  `patterns`, `readTrak`, `writeTrak`, `tuneKnob`, `fmtBpm`,
+  `defaultTargets`, `find`, `cat`, `put32`) over `rb7::SmfFile`
+  (Standard MIDI File).
+- Input formats: `.mid` / `.midi` / `.rmi`.
+- Tempo behavior (error/warning strings):
   - `The MIDI file changes tempo; the song keeps … BPM throughout.`
   - `The MIDI file counts in SMPTE time; it is read at 120 BPM.`
-  - `The MIDI file … BPM is outside ReBirth's 20..500 BPM; the song
-    uses … BPM.`
-- **Não verificado**: como as trilhas do MIDI são distribuídas
-  entre 303/808/909, como os patterns são gerados, e o que
-  `MidiImportOptions` oferece exatamente.
+  - `The MIDI file … BPM is outside ReBirth's 20..500 BPM; the
+    song uses … BPM.`
+- **Unverified**: how the MIDI tracks are distributed among
+  303/808/909, how the patterns are generated, and exactly what
+  `MidiImportOptions` offers.
 
-### 6.7 Teclado do computador (não é MIDI)
+### 6.7 Computer keyboard (not MIDI)
 
-- Menu/ação **401**: `Program Synth from Keyboard#F=401?103010;`.
-- Ajuda, seção `t33`: "When this is activated, the computer
+- Menu/action **401**: `Program Synth from Keyboard#F=401?103010;`.
+- Help, section `t33`: "When this is activated, the computer
   keyboard is used to program the synthesizer that currently has
-  the focus." E: "When this is activated, the computer keyboard is
-  used for selecting Patterns."
-- Ou seja: o teclado do computador toca/programa o sintetizador com
-  foco e troca patterns. **Não é entrada MIDI** — é um modo do
-  teclado do computador, distinto das funções MIDI acima.
-- A barra de foco (`Focus Bar`) move-se clicando numa seção ou com
-  as setas do teclado.
+  the focus." And: "When this is activated, the computer keyboard
+  is used for selecting Patterns."
+- That is: the computer keyboard plays/programs the focused
+  synthesizer and switches patterns. **It is not MIDI input** — it
+  is a computer-keyboard mode, distinct from the MIDI functions
+  above.
+- The focus bar (`Focus Bar`) moves by clicking a section or with
+  the keyboard arrows.
 
-### 6.8 O que NÃO existe no 1.1.0
+### 6.8 What does NOT exist in 1.1.0
 
-- **Rádio**: não existe função de rádio no 1.1.0. As únicas
-  ocorrências de "radio" nas strings dos três binários são
-  `NSAccessibilityRadioButtonRole` (4 ocorrências: o papel de
-  acessibilidade "radio button" do AppKit, elemento de UI do
-  macOS). Não há rádio, streaming, nem recepção de áudio de rede.
-- **ReWire**: só os dois textos de alerta sobre o painel ReWire do
-  Cubase VST (ver seção 5). Sem implementação.
-- **Trigger de notas por MIDI**: não há evidência nas strings de
-  que notas MIDI recebidas toquem os instrumentos (o MIDI de
-  entrada serve a clock sync, seção 6.1, e ao mapeamento de
-  controles, seção 6.2). **Não verificado** — a confirmação
-  definitiva exigiria executar o programa ou ler o fonte.
+- **Radio**: there is no radio function in 1.1.0. The only
+  occurrences of "radio" in the strings of the three binaries are
+  `NSAccessibilityRadioButtonRole` (4 occurrences: AppKit's "radio
+  button" accessibility role, a macOS UI element). There is no
+  radio, streaming, or network audio reception.
+- **ReWire**: only the two warning texts about the Cubase VST
+  ReWire panel (see section 5). No implementation.
+- **Triggering notes via MIDI**: there is no evidence in the
+  strings that received MIDI notes play the instruments (MIDI
+  input serves clock sync, section 6.1, and control mapping,
+  section 6.2). **Unverified** — definitive confirmation would
+  require running the program or reading the source.
 
-## 7. Interface clássica
+## 7. Classic interface
 
-### 7.1 Menus (strings com IDs, formato `rótulo=ID?mapa;`)
+### 7.1 Menus (strings with IDs, format `label=ID?map;`)
 
 File (100–110):
 
-| Item | ID | Atalho |
+| Item | ID | Shortcut |
 |---|---|---|
 | New | 100 | N |
 | Open... | 101 | O |
@@ -445,306 +461,313 @@ Pattern, Randomize Accents etc. (R), Randomize Drum, Randomize
 Pitches, Alter Pattern (Y), Alter Drum, Alter Pitches, Alter
 Accents etc. (U), Vintage ReBirth Synth Sound.
 
-Options/Mod/MIDI (400–404): Sync to MIDI Clock (400), Program Synth
-from Keyboard (401, F), Select Mod... (403, M), Update Mod List
-(404).
+Options/Mod/MIDI (400–404): Sync to MIDI Clock (400), Program
+Synth from Keyboard (401, F), Select Mod... (403, M), Update Mod
+List (404).
 
 Help (98, 500–505): Contents (98), Go to the Propellerhead
 Homepage... (500), Download ReBirth Songs... (502), Download
 ReBirth Mods... (503), ReBirth Tech Info and Support... (504),
 Order ReBirth Now... (505).
 
-As janelas são `rbsa::RbSongWindow` (com `RackConstrainer`) e
-`rb7::SongWin`. O painel inclui: Transport Panel (com shuffle e
-Bar Display), duas TB-303, TR-808, TR-909, seções PCF, Dist
-(Distortion), Comp (Compressor), Delay, Mixer (canais com fader,
-pan, send, level), Master Section, Mod List / Mod Selector, Focus
-Bar. Os nomes exatos das seções estão na ajuda embutida (148
-seções, ver 7.2).
+The windows are `rbsa::RbSongWindow` (with `RackConstrainer`) and
+`rb7::SongWin`. The panel includes: Transport Panel (with shuffle
+and Bar Display), two TB-303s, TR-808, TR-909, PCF, Dist
+(Distortion), Comp (Compressor), Delay sections, Mixer (channels
+with fader, pan, send, level), Master Section, Mod List / Mod
+Selector, Focus Bar. The exact section names are in the embedded
+help (148 sections, see 7.2).
 
-### 7.2 Ajuda embutida (148 seções HTML)
+### 7.2 Embedded help (148 HTML sections)
 
-O binário carrega uma ajuda HTML completa embutida (seções
-`t10`–`t146` e outras, 148 `<section>` contadas nas strings),
-incluindo o Panel Reference de cada controle (Cutoff, Decay, Env.
-Mod, Accent, Flam, Pan, Fader, Feedback, Ratio, etc.), as seções de
-MIDI (t32 Sync to MIDI Clock, t33 Program Synth from Keyboard, t53
-Quick Setup, t56 Transport Panel, t59 MIDI, t60 Sync), de arquivo
-(t10 Export Loop as Audio File, t42 Download ReBirth Songs, t43
-Download ReBirth Mods) e de mods (Mod List, Mod Selector). O texto
-é o do manual original do ReBirth 2.0, com referências a Windows 95
-e DirectX preservadas (ex.: "If you use DirectX under Windows 95,
+The binary carries a complete embedded HTML help (sections
+`t10`–`t146` and others, 148 `<section>` elements counted in the
+strings), including the Panel Reference for each control (Cutoff,
+Decay, Env. Mod, Accent, Flam, Pan, Fader, Feedback, Ratio,
+etc.), the MIDI sections (t32 Sync to MIDI Clock, t33 Program
+Synth from Keyboard, t53 Quick Setup, t56 Transport Panel, t59
+MIDI, t60 Sync), the file sections (t10 Export Loop as Audio
+File, t42 Download ReBirth Songs, t43 Download ReBirth Mods) and
+the mod sections (Mod List, Mod Selector). The text is that of
+the original ReBirth 2.0 manual, with references to Windows 95
+and DirectX preserved (e.g. "If you use DirectX under Windows 95,
 you will normally be able to trim the buffer sizes down to between
 40 and 90 milliseconds").
 
-### 7.3 Como a GUI é desenhada (sem assets de imagem)
+### 7.3 How the GUI is drawn (no image assets)
 
-- **Não há assets de imagem nos bundles.** O único arquivo em
-  `Resources` do `.app` é `RecentFilesMenuTemplate.nib`; o `.vst`
-  não tem `Resources`; o `.vst3` só tem `moduleinfo.json`. Não há
-  `.png`, `.jpg`, `.icns` nem `.svg` nos bundles (`CFBundleIconFile`
-  vazio).
-- No binário há **1** ocorrência da assinatura PNG (o spacer
-  4×8 embutido em base64 no HTML da ajuda:
-  `iVBORw0KGgoAAAANSUhEUgAAAAQAAAAICAIAAABRUclS...`) e 4 ocorrências
-  de `<svg` (strings internas do JUCE, não assets). As 2.131
-  ocorrências de bytes `FF D8 FF` são falsos positivos (sequências
-  de bytes no código/dados, não JPEGs).
-- A GUI é desenhada **em código**, com componentes JUCE próprios e
-  um LookAndFeel próprio: `rbsa::SystemFontLook`
-  (subclasse de `juce::LookAndFeel_V4`), `juce::LowLevelGraphicsSoftwareRenderer`
+- **There are no image assets in the bundles.** The only file in
+  the `.app`'s `Resources` is `RecentFilesMenuTemplate.nib`; the
+  `.vst` has no `Resources`; the `.vst3` only has
+  `moduleinfo.json`. There is no `.png`, `.jpg`, `.icns` or `.svg`
+  in the bundles (`CFBundleIconFile` empty).
+- In the binary there is **1** occurrence of the PNG signature
+  (the 4×8 spacer embedded in base64 in the help HTML:
+  `iVBORw0KGgoAAAANSUhEUgAAAAQAAAAICAIAAABRUclS...`) and 4
+  occurrences of `<svg` (internal JUCE strings, not assets). The
+  2,131 occurrences of the bytes `FF D8 FF` are false positives
+  (byte sequences in code/data, not JPEGs).
+- The GUI is drawn **in code**, with its own JUCE components and
+  its own LookAndFeel: `rbsa::SystemFontLook` (a subclass of
+  `juce::LookAndFeel_V4`), `juce::LowLevelGraphicsSoftwareRenderer`
   / `CoreGraphics Renderer`, `juce::Component`, `juce::Graphics`.
-- O binário referencia a arte original por **nomes numerados**
+- The binary references the original artwork by **numbered names**
   (`12041.jpg — Tempo LED and MIDI-in LED`, `12057.jpg — Transport
   background`, `12060.jpg — Mixer channel background`,
-  `12062.jpg — Wood side panel`, `12500.jpg — 303 panel background`,
-  `12501.jpg — 303 white keys and step buttons`,
-  `12505.jpg — 303 LEDs`, `12507.jpg — 303 knobs`, etc.). São os
-  nomes dos bitmaps do ReBirth 2.0 original, listados como tabela
-  de nomes no binário; os arquivos `.jpg` em si **não** estão no
-  bundle (a arte é redesenhada em código ou embutida de outra
-  forma — **não verificado** qual das duas).
-- Não há nenhum sistema de skin/tema no 1.1.0: as únicas ocorrências
-  de "theme" são `AppleInterfaceThemeChangedNotification` (notificação
-  do macOS) e as classes `juce::LookAndFeel_V2/V3/V4`. Não há
-  "skin", "modern" ou "nova" como função do programa.
+  `12062.jpg — Wood side panel`, `12500.jpg — 303 panel
+  background`, `12501.jpg — 303 white keys and step buttons`,
+  `12505.jpg — 303 LEDs`, `12507.jpg — 303 knobs`, etc.). They are
+  the names of the original ReBirth 2.0 bitmaps, listed as a name
+  table in the binary; the `.jpg` files themselves are **not** in
+  the bundle (the artwork is redrawn in code or embedded some
+  other way — **unverified** which of the two).
+- There is no skin/theme system in 1.1.0: the only occurrences of
+  "theme" are `AppleInterfaceThemeChangedNotification` (a macOS
+  notification) and the classes `juce::LookAndFeel_V2/V3/V4`.
+  There is no "skin", "modern" or "nova" as a program function.
 
-## 8. URLs e menus de download
+## 8. URLs and download menus
 
-URLs presentes nos binários (strings):
+URLs present in the binaries (strings):
 
-| URL | Usada por |
+| URL | Used by |
 |---|---|
 | `http://www.propellerheads.se` | Go to the Propellerhead Homepage... (500) |
 | `http://www.propellerheads.se/songs/` | Download ReBirth Songs... (502) |
 | `http://www.propellerheads.se/mods/` | Download ReBirth Mods... (503) |
 | `http://www.propellerheads.se/rbtech/` | ReBirth Tech Info and Support... (504) |
 | `http://www.propellerheads.se/shop/` | Order ReBirth Now... (505) |
-| `ftp.propellerheads.se` | sem caminho associado visível nas strings |
+| `ftp.propellerheads.se` | no associated path visible in the strings |
 
-Comportamento dos menus (texto de ajuda + alertas):
+Menu behavior (help text + alerts):
 
-- `Download ReBirth Songs...` / `Download ReBirth Mods...` abrem
-  o navegador no site da Propellerhead (`/songs/` e `/mods/`).
-  O site da Propellerhead (empresa encerrada; o domínio hoje não é
-  mais o da Propellerhead) está morto para esse fim — os links são
-  de 1997/2.0 e **não** apontam para nenhum repositório atual.
-- Depois do download, o programa avisa para colocar o arquivo na
-  pasta Mods: alerta 30 (`Your Internet browser will now download
-  the Mod file. Make sure it's placed in your Mods folder. Then quit
-  the browser.`), alerta 31 (`Make sure the Mod file (.rbm) is now
-  in your Mods folder. If not, move it there.`), alerta 38 (`The Mod
-  file could not be found. Please reinstall it into the Mods
-  folder.`), alerta 40 (`This is a Mod file. Put in the Mods folder
-  in your ReBirth folder.`).
-- Se a música usa um mod ausente: alerta 28/29 (`This song was made
-  using the "…" Mod that can't be found in your Mods folder.`
-  com botões Cancel / Standard / Download).
-- **Não verificado**: se os menus abrem o navegador do sistema ou
-  um navegador interno (o binário linka WebKit, mas o caminho exato
-  não foi verificado).
+- `Download ReBirth Songs...` / `Download ReBirth Mods...` open
+  the browser at the Propellerhead site (`/songs/` and `/mods/`).
+  The Propellerhead site (the company is defunct; the domain is
+  no longer Propellerhead's today) is dead for that purpose — the
+  links are from 1997/2.0 and do **not** point to any current
+  repository.
+- After the download, the program warns to put the file in the
+  Mods folder: alert 30 (`Your Internet browser will now download
+  the Mod file. Make sure it's placed in your Mods folder. Then
+  quit the browser.`), alert 31 (`Make sure the Mod file (.rbm) is
+  now in your Mods folder. If not, move it there.`), alert 38
+  (`The Mod file could not be found. Please reinstall it into the
+  Mods folder.`), alert 40 (`This is a Mod file. Put in the Mods
+  folder in your ReBirth folder.`).
+- If the song uses a missing mod: alert 28/29 (`This song was
+  made using the "…" Mod that can't be found in your Mods folder.`
+  with Cancel / Standard / Download buttons).
+- **Unverified**: whether the menus open the system browser or an
+  internal browser (the binary links WebKit, but the exact path
+  was not verified).
 
-## 9. Diferenças entre os três builds
+## 9. Differences between the three builds
 
-| Aspecto | Standalone `.app` | VST2 `.vst` | VST3 `.vst3` |
+| Aspect | Standalone `.app` | VST2 `.vst` | VST3 `.vst3` |
 |---|---|---|---|
-| Tipo | Aplicativo | Plugin VST2 | Plugin VST3 |
-| Invólucro | `RbStandaloneApp`, `StandalonePluginHolder` | `JuceVSTWrapper`, `VSTPluginMain` | `JuceVST3Component`, `JuceVST3EditController`, `GetPluginFactory` |
-| Entrada | `main` JUCE standalone | `VSTPluginMain` | `GetPluginFactory` |
-| Áudio próprio | Sim (AudioDeviceManager, seletor de dispositivo) | Não (usa o host) | Não (usa o host) |
-| Recursos | `RecentFilesMenuTemplate.nib` | nenhum | `moduleinfo.json` |
-| Strings | 196.522 linhas | 190.561 linhas | 192.851 linhas |
-| Strings só nele | 13.304 (vs VST3) | 10.412 (vs VST3) | 11.422 (vs app) |
+| Type | Application | VST2 plugin | VST3 plugin |
+| Wrapper | `RbStandaloneApp`, `StandalonePluginHolder` | `JuceVSTWrapper`, `VSTPluginMain` | `JuceVST3Component`, `JuceVST3EditController`, `GetPluginFactory` |
+| Entry | JUCE standalone `main` | `VSTPluginMain` | `GetPluginFactory` |
+| Own audio | Yes (AudioDeviceManager, device selector) | No (uses the host) | No (uses the host) |
+| Resources | `RecentFilesMenuTemplate.nib` | none | `moduleinfo.json` |
+| Strings | 196,522 lines | 190,561 lines | 192,851 lines |
+| Strings only in it | 13,304 (vs VST3) | 10,412 (vs VST3) | 11,422 (vs app) |
 
-O motor, a UI, a ajuda e as funções MIDI são os mesmos nos três
-(as strings de MIDI Learn, export/import e sync aparecem em igual
-número nos três binários; as diferenças de contagem de strings são
-o código do invólucro). O VST3 é o único com `moduleinfo.json`
-(SDK VST 3.8.0). O VST2 é o único com o wrapper VST2 da JUCE
-(`AEffect`, `pluginEntryPoint`).
+The engine, the UI, the help and the MIDI functions are the same
+in all three (the MIDI Learn, export/import and sync strings
+appear in equal numbers in the three binaries; the string-count
+differences are the wrapper code). The VST3 is the only one with
+`moduleinfo.json` (VST SDK 3.8.0). The VST2 is the only one with
+JUCE's VST2 wrapper (`AEffect`, `pluginEntryPoint`).
 
-## 10. A skin moderna do Reborn-338 (pesquisa no repo)
+## 10. The Reborn-338 modern skin (repository research)
 
-### 10.1 O que é o `skin::svg::modern`
+### 10.1 What `skin::svg::modern` is
 
-No Reborn-338 (Rust, `crates/orb-ui/src/skin/`, task-266,
-`docs/ui_spec.md` seção 22), uma skin é um look do painel da janela
-principal. Ela dá um `Layout` (tamanho do painel, controles com os
-ids que todas as skins compartilham, áreas de foco, strips e hit
-areas) e um renderizador (`Skin::paint`) que desenha o estado do
-painel (`Frame`). Um único controller (`controller.rs`) roda toda a
-entrada sobre o layout da skin corrente; a skin não tem código de
-entrada — pode mover controles, adicionar alguns e não ter outros.
+In Reborn-338 (Rust, `crates/orb-ui/src/skin/`, task-266,
+`docs/ui_spec.md` section 22), a skin is a look for the main
+window's panel. It provides a `Layout` (panel size, controls with
+the ids all skins share, focus areas, strips and hit areas) and a
+renderer (`Skin::paint`) that draws the panel state (`Frame`). A
+single controller (`controller.rs`) runs all input over the
+current skin's layout; the skin has no input code — it can move
+controls, add some and lack others.
 
-Há **três** skins, todas sobre o mesmo renderizador genérico SVG
+There are **three** skins, all over the same generic SVG renderer
 (`SvgSkin`, `crates/orb-ui/src/skin/svg.rs`):
 
-| Skin (função) | Tabela de layout | Partes | Painel | Descrição |
+| Skin (function) | Layout table | Parts | Panel | Description |
 |---|---|---|---|---|
-| `modern()` | `assets/ui/layout.tsv` (879 linhas) | `assets/ui` embutidas | 624×740 | A skin moderna do fork: unificação — a linha do sampler com o look da 707, a 909 com o look da 909, as duas 303 com o look da 303, tudo ao mesmo tempo; a linha da 808 continua a linha moderna. 5 linhas: 303-1, 303-2, 707/sampler, 808, 909 + faixa de efeitos no topo. |
-| `classic()` | `assets/ui/classic.tsv` (429 linhas) | `assets/ui-classic` embutidas | 624×510 | **O painel moderno do OpenRB-338 upstream, com a marca Reborn**: o layout do upstream exatamente, sem faixa horizontal de efeitos e sem linha de sampler. |
-| `classic_modern()` | `assets/ui/classic-modern.tsv` (581 linhas) | `assets/ui` (modernas) | 624×625 | O layout clássico com a nossa skin: os lugares do clássico + uma linha 707 (303-1, 303-2, 707, 808, 909), desenhada com as partes modernas. |
+| `modern()` | `assets/ui/layout.tsv` (879 lines) | embedded `assets/ui` | 624×740 | The fork's modern skin: a unification — the sampler row with the 707 look, the 909 with the 909 look, the two 303s with the 303 look, all at once; the 808 row stays the modern row. 5 rows: 303-1, 303-2, 707/sampler, 808, 909 + an effects strip at the top. |
+| `classic()` | `assets/ui/classic.tsv` (429 lines) | embedded `assets/ui-classic` | 624×510 | **The upstream OpenRB-338 modern panel, Reborn-branded**: the upstream layout exactly, with no horizontal effects strip and no sampler row. |
+| `classic_modern()` | `assets/ui/classic-modern.tsv` (581 lines) | `assets/ui` (modern) | 624×625 | The classic layout with our skin: the classic positions + a 707 row (303-1, 303-2, 707, 808, 909), drawn with the modern parts. |
 
-Detalhe importante para o pedido do Elton ("pega a skin do
-openrb-338, a skin moderna"): no repo, **a skin moderna do
-OpenRB-338 upstream é a `classic()`** — "the upstream OpenRB-338's
-modern panel, Reborn-branded" (`svg.rs`, `settings.rs`). A
-`modern()` é a skin própria do fork Reborn (a unificação, com
-sampler e faixa de FX). As duas existem; qual levar para o 1.1.0 é
-uma decisão do Elton (ver 10.4).
+An important detail for the owner's request ("take the OpenRB-338
+skin, the modern skin"): in the repository, **the upstream
+OpenRB-338 modern skin is `classic()`** — "the upstream
+OpenRB-338's modern panel, Reborn-branded" (`svg.rs`,
+`settings.rs`). `modern()` is the Reborn fork's own skin (the
+unification, with sampler and FX strip). Both exist; which one to
+take to 1.1.0 is the owner's decision (see 10.4).
 
-### 10.2 Do que a skin é feita (assets reutilizáveis?)
+### 10.2 What the skin is made of (reusable assets?)
 
-- **Partes SVG**: `assets/ui/` tem 642 arquivos `.svg` (648 entradas
-  no diretório, com `README.md` e outros); `assets/ui-classic/`
-  tem 257 `.svg`. São arquivos SVG comuns (vetor), com `viewBox` —
-  o `PartSet` lê o retângulo e o bleed do `viewBox`
-  (`crates/orb-ui/src/art.rs`, `PartSet::from_svgs`).
-- **Tabelas de layout**: TSV (`layout.tsv`, `classic.tsv`,
-  `classic-modern.tsv`) com colunas `id, section, kind, part, x, y,
-  w, h, params`. O renderizador não conhece nenhuma parte por nome:
-  tudo vem da tabela ou das regras de nomeação do conjunto
-  (`assets/ui/README.md`): estado `on/off`, `rest/pressed`, `lit`,
-  valores `0..n`; knob é `<part>_body` + `<part>_pointer` girado
-  sobre o centro; fader é a trilha + `<família>handle`; display é
-  `<prefix>0..9,<blank>`; medidor mapeia estado 0..=10 via `map=`.
-- **Embutimento**: `crates/orb-ui/build.rs` embute todos os SVGs de
-  `assets/ui` e `assets/ui-classic` no binário (`PARTS` /
-  `PARTS_CLASSIC` em `parts_gen.rs`, via `include_bytes` por
-  arquivo). O gerador de arte é o crate `orb-ui-art` (que também
-  mantém as seções e o layout em passo com os testes).
-- **Cores próprias do renderizador**: só o nome do mod na janela
-  (cor `ink` e tamanho `font` vêm da tabela).
-- **Seleção**: a skin padrão é a moderna (`app.rs`: `skin:
-  crate::skin::svg::modern()`; `settings.rs`: `Theme::Modern` é o
-  default). O usuário troca em **View > Classic / Classic Modern /
-  Modern** (task-267; `menu.rs` linhas 2865–2867) e a escolha é
-  salva em `settings.rs` (`Theme`: `Modern` / `Classic` /
-  `ClassicModern`). Há crossfade entre skins (`skin::fade`, task-268)
-  e modo de foco por linha (`SvgSkin::focused_skin` — o clássico,
-  de bitmap, não foca; o SVG foca).
-- **Teste de cobertura**: `svg.rs` tem testes que garantem que toda
-  parte nomeada por uma tabela existe no seu conjunto de partes.
+- **SVG parts**: `assets/ui/` has 642 `.svg` files (648 directory
+  entries, with `README.md` and others); `assets/ui-classic/` has
+  257 `.svg` files. They are ordinary SVG files (vector), with a
+  `viewBox` — `PartSet` reads the rectangle and the bleed from the
+  `viewBox` (`crates/orb-ui/src/art.rs`, `PartSet::from_svgs`).
+- **Layout tables**: TSV (`layout.tsv`, `classic.tsv`,
+  `classic-modern.tsv`) with columns `id, section, kind, part, x,
+  y, w, h, params`. The renderer knows no part by name: everything
+  comes from the table or from the set's naming rules
+  (`assets/ui/README.md`): `on/off`, `rest/pressed`, `lit` states,
+  values `0..n`; a knob is `<part>_body` + `<part>_pointer`
+  rotated about the center; a fader is the track +
+  `<family>handle`; a display is `<prefix>0..9,<blank>`; a meter
+  maps state 0..=10 via `map=`.
+- **Embedding**: `crates/orb-ui/build.rs` embeds all the SVGs from
+  `assets/ui` and `assets/ui-classic` in the binary (`PARTS` /
+  `PARTS_CLASSIC` in `parts_gen.rs`, via `include_bytes` per
+  file). The art generator is the `orb-ui-art` crate (which also
+  keeps the sections and the layout in step with the tests).
+- **The renderer's own colors**: only the mod name in the window
+  (the `ink` color and `font` size come from the table).
+- **Selection**: the default skin is the modern one (`app.rs`:
+  `skin: crate::skin::svg::modern()`; `settings.rs`:
+  `Theme::Modern` is the default). The user switches in **View >
+  Classic / Classic Modern / Modern** (task-267; `menu.rs` lines
+  2865–2867) and the choice is saved in `settings.rs` (`Theme`:
+  `Modern` / `Classic` / `ClassicModern`). There is a crossfade
+  between skins (`skin::fade`, task-268) and a per-row focus mode
+  (`SvgSkin::focused_skin` — the classic, bitmap one does not
+  focus; the SVG one does).
+- **Coverage test**: `svg.rs` has tests ensuring every part named
+  by a table exists in its part set.
 
-### 10.3 Estado real da feature `skin-nova`
+### 10.3 The real state of the `skin-nova` feature
 
-- `crates/orb-ui/Cargo.toml` linha 30: `skin-nova = []` — feature
-  **vazia, sem código**.
-- `docs/building.md` (tabela de build flags, ~linha 793):
-  `skin-nova` | the new skin | **not yet: declared, wired when the
-  feature lands**.
-- O CI (`ci.yml`, job `experimental`) compila e testa com
-  `--features rack-modular,skin-nova,fx-dedicado,vst-host`, mas a
-  flag não muda nada hoje: com todas as flags desligadas o build
-  se comporta como o estável ("old rack, old skin").
-- Ou seja: **a "skin nova" como feature não existe** — o que existe
-  são as três skins SVG acima (`modern`, `classic`,
-  `classic_modern`), que já funcionam e já são selecionáveis. A
-  `skin-nova` é um lugar reservado para uma quarta skin futura, sem
-  conteúdo. Não confundir: a skin moderna pedida pelo Elton já está
-  no repo como `svg::classic` (upstream) / `svg::modern` (fork).
+- `crates/orb-ui/Cargo.toml` line 30: `skin-nova = []` — an
+  **empty feature, with no code**.
+- `docs/building.md` (build flags table, ~line 793): `skin-nova` |
+  the new skin | **not yet: declared, wired when the feature
+  lands**.
+- CI (`ci.yml`, `experimental` job) builds and tests with
+  `--features rack-modular,skin-nova,fx-dedicado,vst-host`, but
+  the flag changes nothing today: with all flags off, the build
+  behaves like the stable one ("old rack, old skin").
+- That is: **the "new skin" as a feature does not exist** — what
+  exists are the three SVG skins above (`modern`, `classic`,
+  `classic_modern`), which already work and are already
+  selectable. `skin-nova` is a placeholder for a future fourth
+  skin, with no content. Do not confuse them: the modern skin the
+  owner asked for is already in the repository as `svg::classic`
+  (upstream) / `svg::modern` (fork).
 
-### 10.4 Avaliação honesta: levar a skin para o 1.1.0 (JUCE C++)
+### 10.4 An honest assessment: taking the skin to 1.1.0 (JUCE C++)
 
-**O que é reutilizável:**
+**What is reusable:**
 
-- Os **assets SVG** (`assets/ui/*.svg`, `assets/ui-classic/*.svg`)
-  são arquivos vetoriais comuns e podem ser carregados pelo JUCE:
-  o JUCE tem parser SVG (`juce::Drawable::createFromSVG`,
-  `juce::SVGParser`). As tabelas TSV também são dados comuns e
-  podem ser lidas por qualquer programa.
-- As regras de nomeação de estados (`on/off`, `rest/pressed`,
-  `lit`, `<part>_body`/`_pointer`, `<prefix><dígito>`) estão
-  documentadas em `svg.rs` e em `assets/ui/README.md` — dá para
-  reimplementá-las.
+- The **SVG assets** (`assets/ui/*.svg`, `assets/ui-classic/*.svg`)
+  are ordinary vector files and can be loaded by JUCE: JUCE has an
+  SVG parser (`juce::Drawable::createFromSVG`, `juce::SVGParser`).
+  The TSV tables are also ordinary data and can be read by any
+  program.
+- The state naming rules (`on/off`, `rest/pressed`, `lit`,
+  `<part>_body`/`_pointer`, `<prefix><digit>`) are documented in
+  `svg.rs` and in `assets/ui/README.md` — they can be
+  reimplemented.
 
-**O que NÃO é reutilizável:**
+**What is NOT reusable:**
 
-- O **renderizador** (`SvgSkin::paint`, `paint_control`,
-  `paint_display`, `paint_mark`, `paint_mod_view`, o crossfade
-  `paint_over`) é código Rust sobre egui (`egui::Ui`,
-  `egui::Painter`, `TextureHandle`, `Color32`, `Image`). Teria de
-  ser reescrito em C++ sobre JUCE (`juce::Graphics`,
-  `juce::Drawable`, rotação de ponteiros, opacidade).
-- O **modelo** que o renderizador desenha (`Panel`, `Frame`,
-  `pressed`, `lit`, `hidden`, `logo_t`, `mod_name`, `splash`) é o
-  modelo Rust do `orb-ui`/`orb-player` — os ids de controle
-  (`tb303_1.tune`, `tr808.bd_level`, `pattern1.steps`...) são os do
-  fork, não os do 1.1.0. O 1.1.0 tem seus próprios controles e sua
-  própria hierarquia de componentes JUCE; ligar os dois modelos é
-  trabalho de integração, não só de desenho.
-- As skins do repo têm **5 linhas** (com 707/sampler e faixa de FX)
-  ou o layout do upstream (624×510, sem sampler nem FX); o painel
-  do 1.1.0 é o do ReBirth 2.0 clássico (duas 303, 808, 909, PCF,
-  Dist, Comp, Delay, mixer, master). Os lugares dos controles não
-  coincidem 1:1 — seria preciso adaptar a tabela (nova TSV) ou
-  aceitar o layout do upstream.
-- A skin clássica do repo (`classic`) usa partes SVG vetoriais
-  redesenhadas; o 1.1.0 hoje usa sua própria arte (nomes numerados
-  `.jpg` do original, redesenhada em código). Trocar a arte é trocar
-  o LookAndFeel inteiro (`SystemFontLook` e os componentes
-  customizados), não só as cores.
+- The **renderer** (`SvgSkin::paint`, `paint_control`,
+  `paint_display`, `paint_mark`, `paint_mod_view`, the
+  `paint_over` crossfade) is Rust code over egui (`egui::Ui`,
+  `egui::Painter`, `TextureHandle`, `Color32`, `Image`). It would
+  have to be rewritten in C++ over JUCE (`juce::Graphics`,
+  `juce::Drawable`, pointer rotation, opacity).
+- The **model** the renderer draws (`Panel`, `Frame`, `pressed`,
+  `lit`, `hidden`, `logo_t`, `mod_name`, `splash`) is the Rust
+  model of `orb-ui`/`orb-player` — the control ids
+  (`tb303_1.tune`, `tr808.bd_level`, `pattern1.steps`...) are the
+  fork's, not 1.1.0's. 1.1.0 has its own controls and its own
+  JUCE component hierarchy; joining the two models is integration
+  work, not just drawing.
+- The repository skins have **5 rows** (with 707/sampler and an FX
+  strip) or the upstream layout (624×510, no sampler or FX); the
+  1.1.0 panel is the classic ReBirth 2.0 one (two 303s, 808, 909,
+  PCF, Dist, Comp, Delay, mixer, master). The control positions
+  do not match 1:1 — the table would need adapting (a new TSV) or
+  accepting the upstream layout.
+- The repository's classic skin (`classic`) uses redrawn vector
+  SVG parts; 1.1.0 today uses its own artwork (the original's
+  numbered `.jpg` names, redrawn in code). Swapping the artwork
+  means swapping the whole LookAndFeel (`SystemFontLook` and the
+  custom components), not just the colors.
 
-**Bloqueio principal:** o código-fonte JUCE do 1.1.0 **não está
-disponível** — não está no GitHub do Elton nem nos zips (só
-binários). Sem o fonte, não há como trocar a interface do 1.1.0:
-binário não se reedita para trocar de skin. As opções reais são:
+**Main blocker:** the JUCE source code of 1.1.0 is **not
+available** — it is neither on GitHub nor in the zips (only
+binaries). Without the source, there is no way to swap 1.1.0's
+interface: a binary cannot be re-edited to change its skin. The
+real options are:
 
-1. **Conseguir o fonte do 1.1.0** (o projeto C++/JUCE de onde saíram
-   esses builds) e aí implementar a skin nele — trabalho de porte
-   do renderizador SVG + adaptação da tabela de layout aos
-   controles do 1.1.0.
-2. **Aplicar a skin no Reborn-338** (onde há fonte): a skin moderna
-   já existe e já é selecionável lá (`View > Classic / Modern`).
-   Isso não muda o 1.1.0, mas entrega a interface pedida no produto
-   do Elton.
-3. **Nada a fazer no binário 1.1.0**: extrair a lista de funções,
-   menus, formatos e URLs (este documento) já é o máximo que o
-   binário permite — suficiente para reimplementar no Reborn, não
-   para modificar o 1.1.0.
+1. **Get the 1.1.0 source** (the C++/JUCE project these builds
+   came from) and then implement the skin in it — porting work for
+   the SVG renderer + adapting the layout table to 1.1.0's
+   controls.
+2. **Apply the skin in Reborn-338** (where there is source): the
+   modern skin already exists and is already selectable there
+   (`View > Classic / Modern`). That does not change 1.1.0, but it
+   delivers the requested interface in the owner's product.
+3. **Nothing to do in the 1.1.0 binary**: extracting the list of
+   functions, menus, formats and URLs (this document) is already
+   the most the binary allows — enough to reimplement in Reborn,
+   not to modify 1.1.0.
 
-## 11. Bloqueios e itens não verificados
+## 11. Blockers and unverified items
 
-- **Fonte do 1.1.0 ausente**: sem o código-fonte JUCE, nenhuma
-  correção ou troca de skin pode ser aplicada ao 1.1.0. Só o
-  Reborn-338 (Rust, com fonte no repo) pode receber as correções.
-- **Rádio**: não existe no 1.1.0 (ver 6.8). Se o Elton quiser rádio
-  no Reborn, precisa dizer o que "rádio" significa para ele
-  (receptor de streams? rádio interna de patterns? outra coisa) —
-  não há referência no 1.1.0 para copiar.
-- **Download de mods**: os menus do 1.1.0 apontam para
-  `http://www.propellerheads.se/mods/` e `/songs/`, mortos. Para o
-  Reborn, falta o Elton dizer qual repositório/URL tem os mods dele.
-- **Não verificado a partir dos binários** (exigiria executar o
-  programa ou ler o fonte): a lista exata de parâmetros VST3 e seus
-  IDs; taxas/buffers do seletor de áudio e do export; o que o
-  Export MIDI inclui por trilha; como o Import MIDI distribui
-  trilhas e gera patterns; a função exata do ajuste `Host MIDI
-  input` no plugin; se notas MIDI recebidas tocam os instrumentos;
-  se os menus de download abrem o navegador do sistema ou um
-  WebKit interno; como a arte numerada `.jpg` é usada pelo
-  renderizador (redesenho em código vs. bitmap embutido).
+- **1.1.0 source missing**: without the JUCE source code, no fix
+  or skin swap can be applied to 1.1.0. Only Reborn-338 (Rust,
+  with source in the repository) can receive the fixes.
+- **Radio**: it does not exist in 1.1.0 (see 6.8). If the owner
+  wants radio in Reborn, they need to say what "radio" means to
+  them (a stream receiver? an internal pattern radio? something
+  else) — there is no reference in 1.1.0 to copy.
+- **Mod downloads**: 1.1.0's menus point to
+  `http://www.propellerheads.se/mods/` and `/songs/`, which are
+  dead. For Reborn, the owner still needs to say which
+  repository/URL holds their mods.
+- **Unverified from the binaries** (it would require running the
+  program or reading the source): the exact VST3 parameter list
+  and their IDs; the audio selector's and the export's
+  rates/buffers; what MIDI export includes per track; how MIDI
+  import distributes tracks and generates patterns; the exact
+  function of the `Host MIDI input` setting in the plugin;
+  whether received MIDI notes play the instruments; whether the
+  download menus open the system browser or an internal WebKit;
+  how the numbered `.jpg` artwork is used by the renderer (redrawn
+  in code vs. embedded bitmap).
 
-## 12. Método e referências
+## 12. Method and references
 
-- Arquivos: `~/workspace/user/files/ReBirth_RB-338.app_0_cxwt.zip`,
+- Files: `ReBirth_RB-338.app_0_cxwt.zip`,
   `ReBirth_RB-338.vst_1_3gz7.zip`, `ReBirth_RB-338.vst3_2_b1sg.zip`,
-  `ReBirth_RB-338_3_7e2a.zip` (reenvio do `.app`, mesmo MD5).
-- Extraídos em `/tmp/rb338-check/` (e `/tmp/rb338-check4/` para o
-  quarto zip). Nada foi instalado ou executado.
-- Ferramentas: `unzip -l`, `plistlib` (Info.plist integral),
-  `file` (Mach-O universal x86_64+arm64), `strings` (app: 196.522
-  linhas; vst: 190.561; vst3: 192.851), `md5sum`, leitura direta do
+  `ReBirth_RB-338_3_7e2a.zip` (a resend of the `.app`, same MD5).
+- Extracted to a scratch directory. Nothing was installed or run.
+- Tools: `unzip -l`, `plistlib` (the full Info.plist), `file`
+  (universal Mach-O x86_64+arm64), `strings` (app: 196,522 lines;
+  vst: 190,561; vst3: 192,851), `md5sum`, a direct read of
   `moduleinfo.json`.
-- Código do repo (skin): `crates/orb-ui/src/skin/mod.rs`,
+- Repository code (skin): `crates/orb-ui/src/skin/mod.rs`,
   `crates/orb-ui/src/skin/svg.rs`, `crates/orb-ui/src/skin/table.rs`,
   `crates/orb-ui/src/art.rs`, `crates/orb-ui/build.rs`,
   `crates/orb-ui/src/app.rs`, `crates/orb-ui/src/settings.rs`,
-  `crates/orb-ui/src/menu.rs`, `crates/orb-ui/Cargo.toml` (linha 30),
-  `docs/building.md` (tabela de build flags),
-  `assets/ui/` (642 SVG, `layout.tsv` 879 linhas),
-  `assets/ui-classic/` (257 SVG, `classic.tsv` 429 linhas),
-  `assets/ui/classic-modern.tsv` (581 linhas).
-- Regras da casa lidas antes de escrever: `AGENTS.md` (o repo é o
-  OpenRB-338; docs em `docs/*.md` são documentos de conhecimento;
-  este arquivo foi criado sem commit, conforme a tarefa).
+  `crates/orb-ui/src/menu.rs`, `crates/orb-ui/Cargo.toml` (line
+  30), `docs/building.md` (build flags table), `assets/ui/` (642
+  SVG, `layout.tsv` 879 lines), `assets/ui-classic/` (257 SVG,
+  `classic.tsv` 429 lines), `assets/ui/classic-modern.tsv` (581
+  lines).
+- House rules read before writing: `AGENTS.md` (the repository is
+  OpenRB-338; docs in `docs/*.md` are knowledge documents; this
+  file was created without a commit, as tasked).

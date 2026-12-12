@@ -723,7 +723,7 @@ mod tests {
         index.songs.push(styled("a", Some("house")));
         index.songs.push(styled("b", Some("house")));
         index.songs.push(styled("c", Some("techno")));
-        index.songs.push(styled("d", Some("sem estilo")));
+        index.songs.push(styled("d", Some("no style")));
         assert!(
             index
                 .random_song(None, None, collection::Style::House, 0.5)
@@ -741,7 +741,7 @@ mod tests {
         );
         // only the song with no catalog style: House finds nothing, All finds it
         let mut index = Index::default();
-        index.songs.push(styled("d", Some("sem estilo")));
+        index.songs.push(styled("d", Some("no style")));
         assert!(
             index
                 .random_song(None, None, collection::Style::House, 0.5)

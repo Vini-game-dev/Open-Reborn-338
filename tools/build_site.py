@@ -27,9 +27,9 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPO = "https://github.com/esaaraujo-lab/Reborn-338"
+REPO = "https://github.com/esaaraujo-lab/Open-Reborn-338"
 # where the site is served: the canonical address, the link preview's and the sitemap's
-SITE_URL = "https://esaaraujo-lab.github.io/Reborn-338/"
+SITE_URL = "https://esaaraujo-lab.github.io/Open-Reborn-338/"
 DESCRIPTION = ("Free, open-source ReBirth RB-338: two 303s, 808, 909 and RBR 707. "
                "Standalone, Live PA, web app and VST3 plugins for macOS, Windows, Linux.")
 # the collections the catalog and radio play from: our forks of pingw33n's originals

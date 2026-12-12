@@ -439,7 +439,7 @@ impl Style {
     /// is a techno variant), the rest take only their own catalog string
     /// (case-insensitive — the catalog stores it lowercase, as the Open song
     /// filter does). A song with no catalog style (`None`, or the catalog's
-    /// "Sem Estilo") plays only under `All`. A catalog style with no radio
+    /// "No Style") plays only under `All`. A catalog style with no radio
     /// counterpart (downtempo) likewise plays only under `All`; a radio style
     /// with no catalog counterpart (Acid Techno, Other) matches no song.
     pub fn matches(self, style: Option<&str>) -> bool {
@@ -586,7 +586,7 @@ impl Index {
     }
 
     /// Whether the radio must not reach `song`: Elton's own collection (his order of
-    /// 2026-12-11, "Remove as minhas músicas Elton Matic da rádio"). The collection is
+    /// 2026-12-11, "Remove my Elton Matic songs from the radio"). The collection is
     /// the `Elton Matic` folder of the song collection; a byte-identical copy of one of
     /// its songs filed elsewhere (three sit in the Hard Techno Schranz folder) is the
     /// same song and is out too. The songs stay in the catalog and in Open song; only
@@ -1469,18 +1469,18 @@ mod tests {
     /// The style filter reads the catalog style (the decision of 2026-12-07):
     /// the radio and the Open song filter agree, so the tempo band and the
     /// folder/title inference are gone. A song with no catalog style (none, or
-    /// the catalog's "Sem Estilo") plays only under `All`.
+    /// the catalog's "No Style") plays only under `All`.
     #[test]
     fn the_style_filter_uses_the_catalog_style() {
         // `All` takes everything, including no style at all
         assert!(Style::All.matches(None));
-        assert!(Style::All.matches(Some("sem estilo")));
+        assert!(Style::All.matches(Some("no style")));
         assert!(Style::All.matches(Some("hard techno")));
         // no catalog style plays only under `All`
         assert!(!Style::House.matches(None));
-        assert!(!Style::House.matches(Some("sem estilo")));
+        assert!(!Style::House.matches(Some("no style")));
         assert!(!Style::Techno.matches(None));
-        assert!(!Style::Techno.matches(Some("sem estilo")));
+        assert!(!Style::Techno.matches(Some("no style")));
         // a family takes its variants, a style takes only itself
         assert!(Style::Techno.matches(Some("techno")));
         assert!(Style::Techno.matches(Some("hard techno")));

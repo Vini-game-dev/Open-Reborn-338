@@ -1657,7 +1657,7 @@ mod tests {
         }
     }
 
-    /// Fase 0 / T9.1: the module list rides the Settings box at the end of the wire's
+    /// Phase 0 / T9.1: the module list rides the Settings box at the end of the wire's
     /// StudioSettings message, and an old box without the field still loads empty.
     #[test]
     fn studio_settings_with_modules_round_trip() {

@@ -1,6 +1,6 @@
 //! The 707's default kit: the hard-techno one-shots a new song opens with,
 //! so the 707 is never silent on a fresh song (Elton's order, 2026-12-05:
-//! "música nova abre com o kit já carregado, sem LOAD").
+//! "a new song opens with the kit already loaded, no LOAD").
 //!
 //! The eleven WAVs are the starter kit the kit front delivered
 //! (`~/workspace/samples/kit-inicial-hard-techno/`, KIT.md), except BD: the

@@ -133,7 +133,7 @@ pub struct App {
     browser: Option<Browser>,
     /// The open song: its file, its mod, whether it has unsaved changes (task-047).
     pub doc: Document,
-    /// The open song's modular rack (Fase 0 / T9.1): the module list from its `RACK`
+    /// The open song's modular rack (Phase 0 / T9.1): the module list from its `RACK`
     /// chunk, empty for the fixed rack. The settings box carries it to the engine; the
     /// save writes it back through [`crate::document::compose`].
     pub modules: Vec<orb_engine::rack::ModuleSpec>,
@@ -145,53 +145,53 @@ pub struct App {
     /// The 303 whose GENERATE menu is open (the ORB-338X clone's RNDM button).
     /// None: no menu open.
     pub generate_open: Option<usize>,
-    /// The rack the runtime skin was last built for (Module 5, Passo 1): when it
+    /// The rack the runtime skin was last built for (Module 5, Step 1): when it
     /// differs from `modules`, the next frame rebuilds the skin.
     #[cfg(feature = "rack-modular")]
     rack_layout: Vec<orb_engine::rack::ModuleSpec>,
-    /// The module bands of the last built runtime skin (Module 5, Passo 2): the
+    /// The module bands of the last built runtime skin (Module 5, Step 2): the
     /// rack menu's hit areas, in rack order. Empty in the classic skins (no bands)
     /// and with no modules.
     #[cfg(feature = "rack-modular")]
     pub(crate) rack_bands: Vec<crate::rack_layout::Band>,
-    /// The next module id to hand out (Module 5, Passo 2): one past the highest
+    /// The next module id to hand out (Module 5, Step 2): one past the highest
     /// id in the rack, so a removed module's id is never reused in the session.
     #[cfg(feature = "rack-modular")]
     next_module_id: u32,
-    /// The target of the rack menu open now (Module 5, Passo 2): which fixed row
+    /// The target of the rack menu open now (Module 5, Step 2): which fixed row
     /// or module the background was right-clicked on; None on empty rack space,
     /// which opens no menu (the rack is fixed: no Add instrument menu).
     #[cfg(feature = "rack-modular")]
     pub(crate) rack_menu_target: Option<crate::rack_menu::MenuTarget>,
     /// The module a browser opened for Load mod/kit is choosing for (Module 5,
-    /// Passo 2): None is the song's own kit (`use_kit`). Cleared when the browser
+    /// Step 2): None is the song's own kit (`use_kit`). Cleared when the browser
     /// answers or is cancelled.
     #[cfg(feature = "rack-modular")]
     pub(crate) kit_target: Option<u32>,
-    /// Where the rack menu drew each item last (Module 5, Passo 2): the tests'
+    /// Where the rack menu drew each item last (Module 5, Step 2): the tests'
     /// click targets, like `browser_hit`. Cleared at the start of every frame.
     #[cfg(feature = "rack-modular")]
     pub(crate) rack_menu_hits: std::collections::HashMap<String, egui::Rect>,
-    /// The collapsed rows and modules of the session (Module 5, Passo 3): a
+    /// The collapsed rows and modules of the session (Module 5, Step 3): a
     /// collapsed row shows only its 24 px bar. Session-only: it never reaches
     /// the `.rbse`, and a song load clears it.
     #[cfg(feature = "rack-modular")]
     pub(crate) collapsed: std::collections::HashSet<crate::rack_layout::Owner>,
-    /// The collapse set the runtime skin was last built for (Module 5, Passo 3):
+    /// The collapse set the runtime skin was last built for (Module 5, Step 3):
     /// when it differs from `collapsed`, the next frame rebuilds the skin.
     #[cfg(feature = "rack-modular")]
     collapsed_layout: std::collections::HashSet<crate::rack_layout::Owner>,
-    /// The owners with a dedicated FX rack in the session (Module 5, Passo 5):
+    /// The owners with a dedicated FX rack in the session (Module 5, Step 5):
     /// their instrument sounds through its own PCF/Delay/Dist/Comp before the
     /// Master. Persists in the `.rbse` (`RACK` for modules, `RFXD` for the fixed
     /// rack); the panel's `fx_*`/`s3m_*` controls carry the settings.
     #[cfg(feature = "rack-modular")]
     pub(crate) dedicated_fx: std::collections::HashSet<crate::rack_layout::Owner>,
-    /// The dedicated set the runtime skin was last built for (Module 5, Passo 5):
+    /// The dedicated set the runtime skin was last built for (Module 5, Step 5):
     /// when it differs from `dedicated_fx`, the next frame rebuilds the skin.
     #[cfg(feature = "rack-modular")]
     dedicated_layout: std::collections::HashSet<crate::rack_layout::Owner>,
-    /// The dedicated FX bands of the last built runtime skin (Module 5, Passo 5):
+    /// The dedicated FX bands of the last built runtime skin (Module 5, Step 5):
     /// the rack menu's hit areas, in rack order. Empty in the classic skins (no bands)
     /// and with no dedicated racks.
     #[cfg(feature = "rack-modular")]
@@ -381,7 +381,7 @@ pub struct App {
     /// rack, the song and the row focus are untouched.
     pub focus: Option<usize>,
     /// Whether the focus mode is pinned on one row (a single-machine plugin's row,
-    /// Fase 1b): the back button is hidden and nothing leaves the focus.
+    /// Phase 1b): the back button is hidden and nothing leaves the focus.
     pub focus_pinned: bool,
     /// The focused skin of the last frame, by its base skin and row.
     focus_cached: Option<FocusCached>,
@@ -728,7 +728,7 @@ impl App {
     }
 
     /// Whether the fixed row `row` is collapsed in the modern skin (Module 5,
-    /// Passo 3): the classic skin keeps the fixed rack, so it never is.
+    /// Step 3): the classic skin keeps the fixed rack, so it never is.
     #[cfg(feature = "rack-modular")]
     pub(crate) fn is_collapsed_row(&self, row: usize) -> bool {
         !self.theme().is_classic()
@@ -738,7 +738,7 @@ impl App {
     }
 
     /// The owner of the module or fixed row a control's `section` belongs to
-    /// (Module 5, Passo 3): the fixed machine sections first, else the module
+    /// (Module 5, Step 3): the fixed machine sections first, else the module
     /// band with that section. A dedicated rack's sections (`fx_<owner>_<plate>`,
     /// the sampler's `s3m_dist`/`s3m_comp`) belong to their rack's owner. None:
     /// the control is not in a collapsible row.
@@ -767,7 +767,7 @@ impl App {
         }
     }
 
-    /// The nearest visible row to `row` (Module 5, Passo 3): above first, else
+    /// The nearest visible row to `row` (Module 5, Step 3): above first, else
     /// below; None when every row is collapsed.
     #[cfg(feature = "rack-modular")]
     fn nearest_visible_row(&self, row: usize) -> Option<usize> {
@@ -777,7 +777,7 @@ impl App {
             .or_else(|| (row + 1..crate::skin::ROW_COUNT).find(|r| !self.is_collapsed_row(*r)))
     }
 
-    /// Collapses or expands a row or module (Module 5, Passo 3): the skin is
+    /// Collapses or expands a row or module (Module 5, Step 3): the skin is
     /// rebuilt on the next frame. Session-only: the document is not modified,
     /// and the collapse never reaches the `.rbse`.
     #[cfg(feature = "rack-modular")]
@@ -787,7 +787,7 @@ impl App {
         }
     }
 
-    /// Adds or removes an owner's dedicated FX rack (Module 5, Passo 5): the skin
+    /// Adds or removes an owner's dedicated FX rack (Module 5, Step 5): the skin
     /// is rebuilt on the next frame. Persists in the `.rbse` and marks the
     /// document modified; removing it returns the instrument to the Master.
     #[cfg(feature = "rack-modular")]
@@ -799,14 +799,14 @@ impl App {
         self.studio_start();
     }
 
-    /// Whether the owner has a dedicated FX rack (Module 5, Passo 5): the rack
+    /// Whether the owner has a dedicated FX rack (Module 5, Step 5): the rack
     /// menu's label toggles on it.
     #[cfg(feature = "rack-modular")]
     pub(crate) fn has_dedicated_fx(&self, owner: crate::rack_layout::Owner) -> bool {
         self.dedicated_fx.contains(&owner)
     }
 
-    /// The machine section of the module `id` (Module 5, Passo 5): the same
+    /// The machine section of the module `id` (Module 5, Step 5): the same
     /// numbering `rack_layout::build` uses for its bands, so the dedicated rack's
     /// panel prefix (`fx_<section>`) matches the band even in the classic skins,
     /// where the bands are never built.
@@ -837,7 +837,7 @@ impl App {
         None
     }
 
-    /// The panel prefix of an owner's dedicated rack (Module 5, Passo 5):
+    /// The panel prefix of an owner's dedicated rack (Module 5, Step 5):
     /// `fx_tb303_1`, `fx_tr808`, `fx_tb303_3` for a module, `s3m` for the sampler.
     /// None when the module is gone.
     #[cfg(feature = "rack-modular")]
@@ -855,7 +855,7 @@ impl App {
         })
     }
 
-    /// The engine's dedicated racks of the session (Module 5, Passo 5): one spec
+    /// The engine's dedicated racks of the session (Module 5, Step 5): one spec
     /// per owner in `dedicated_fx`, read from the panel (the panel is the single
     /// source of truth for the settings, like the sampler's own plates). The
     /// sampler's dedicated rack is not here: its `own_dist`/`own_comp` ride in
@@ -892,7 +892,7 @@ impl App {
     }
 
     /// The dedicated racks of the session as chunk blocks, for the save (Module 5,
-    /// Passo 5): one pair per owner in `dedicated_fx`, read from the panel. Fixed
+    /// Step 5): one pair per owner in `dedicated_fx`, read from the panel. Fixed
     /// owners first, then modules by id, so the save is stable across frames.
     #[cfg(feature = "rack-modular")]
     pub(crate) fn dedicated_pairs(&self) -> Vec<(crate::rack_layout::Owner, rbs::DedicatedFx)> {
@@ -910,7 +910,7 @@ impl App {
         pairs
     }
 
-    /// The next module id after the rack changed (Module 5, Passo 2): one past the
+    /// The next module id after the rack changed (Module 5, Step 2): one past the
     /// highest id in the rack. A song load calls it after the rack is set; a test
     /// does the same after pushing the modules a song already holds.
     #[cfg(feature = "rack-modular")]
@@ -920,7 +920,7 @@ impl App {
         self.collapsed.clear();
     }
 
-    /// The modular rack's runtime skin (Module 5, Passo 1): when the rack changed, the
+    /// The modular rack's runtime skin (Module 5, Step 1): when the rack changed, the
     /// modern skin is rebuilt from the base table plus one band per module, and the
     /// panel seeds the new controls' demo values. The classic skins have no module bands
     /// (their bitmaps cannot split), so they keep the fixed rack.
@@ -949,7 +949,7 @@ impl App {
             self.rack_fx_bands = layout.fx_bands;
             // a collapsed row keeps no focus: the keyboard focus and the focus
             // mode move to the nearest visible row above, else below
-            // (Module 5, Passo 3)
+            // (Module 5, Step 3)
             if self
                 .collapsed
                 .contains(&crate::rack_layout::Owner::Fixed(self.panel.focus))
@@ -1028,7 +1028,7 @@ impl App {
             return;
         }
         // a collapsed row does not open in focus: its bar has no plate to edit
-        // (Module 5, Passo 3; without the flag no row collapses)
+        // (Module 5, Step 3; without the flag no row collapses)
         #[cfg(feature = "rack-modular")]
         let collapsed = layout.row_at(p).is_some_and(|r| self.is_collapsed_row(r));
         #[cfg(not(feature = "rack-modular"))]
@@ -1065,7 +1065,7 @@ impl App {
         self.apply_theme();
         // the theme switch drops the runtime skin: the next frame rebuilds it from
         // the rack and the collapse set, so a collapsed row stays collapsed across
-        // the switch (Module 5, Passo 3)
+        // the switch (Module 5, Step 3)
         #[cfg(feature = "rack-modular")]
         if changed {
             self.rack_layout = Vec::new();
@@ -1451,7 +1451,7 @@ impl App {
                 pcf: p.toggle_on("mixer5.pcf"),
                 comp: p.toggle_on("mixer5.comp"),
                 delay: p.knob("mixer5.delay") as f64 / 1000.0,
-                // the row's own DIST/COMP (its dedicated rack, Module 5, Passo 5):
+                // the row's own DIST/COMP (its dedicated rack, Module 5, Step 5):
                 // the sampler has no own PCF or delay (Elton 05/12 13:39), so its
                 // own inserts are DIST then COMP, before the shared routing. Always
                 // in the path, gated by `enabled`; without a dedicated rack the
@@ -2124,7 +2124,7 @@ impl App {
         let ppp = ui.ctx().pixels_per_point();
         // the classic theme shows the classic skin
         self.apply_theme();
-        // the modular rack's runtime skin (Module 5, Passo 1): the modern skin is rebuilt
+        // the modular rack's runtime skin (Module 5, Step 1): the modern skin is rebuilt
         // from the base table plus one band per module when the rack changed
         #[cfg(feature = "rack-modular")]
         self.rebuild_rack_skin();
@@ -2248,7 +2248,7 @@ impl App {
         // answer, then the settings box the row's state builds.
         self.studio_frame();
         // the skin draws the state (task-266).
-        // the rack menu's hit areas (Module 5, Passo 2): the background and the module
+        // the rack menu's hit areas (Module 5, Step 2): the background and the module
         // bands go UNDER the controls, so a right-click on a control opens no menu
         // (Decide 2) and a right-click on empty panel space opens the rack's; the
         // areas are installed before `panel_input` because egui gives the click to

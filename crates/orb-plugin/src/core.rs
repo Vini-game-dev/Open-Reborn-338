@@ -78,7 +78,7 @@
 //! single-machine plugin starts in note mode with the omni keyboard on, so its track's notes
 //! play it at once; the rack starts in Song Mode.
 //!
-//! Playing live (Options > MIDI ao vivo): in Song Mode a held note on a 303's channel transposes
+//! Playing live (Options > Live MIDI): in Song Mode a held note on a 303's channel transposes
 //! that 303's pattern (note 36 is the written pitch, ±24 semitones, releasing returns; the
 //! latch setting keeps it until the next note), and in Latch/Gate the notes past the pattern
 //! keys do the same. Pitch bend, the mod wheel (CC 1, an offset on its target knob, cutoff by

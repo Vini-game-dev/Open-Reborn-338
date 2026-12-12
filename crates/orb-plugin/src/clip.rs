@@ -362,7 +362,7 @@ pub fn smf(channel: u8, name: &str, notes: &[Note], length: u32) -> Vec<u8> {
     f
 }
 
-// --- The full-song export (the "Converter para MIDI" button, suite plan §6.1) ---
+// --- The full-song export (the "Convert to MIDI" button, suite plan §6.1) ---
 
 /// One track of the full-song export.
 pub struct FullTrack {
@@ -1295,7 +1295,7 @@ pub fn song_of_1x(engine: &orb_engine::song::Song, song1x: &rbs::rb1x::Song1x) -
     s
 }
 
-/// The full song's tracks (the "Converter para MIDI" button's content, and the live MIDI
+/// The full song's tracks (the "Convert to MIDI" button's content, and the live MIDI
 /// output's source): in song mode the arrangement walked bar by bar, in pattern mode the
 /// selected patterns once; the conductor track first (the tempo, the loop markers), then one
 /// track per instrument (303-1, 303-2, 808, 909, the 3-M4T1C empty — the .rbs has no 5th
@@ -1422,7 +1422,7 @@ pub fn full_tracks(f: &FullSong) -> (Vec<FullTrack>, u32) {
     (tracks, bars * TICKS_PER_BAR)
 }
 
-/// The whole song as a type-1 file (the "Converter para MIDI" button): [`full_tracks`]
+/// The whole song as a type-1 file (the "Convert to MIDI" button): [`full_tracks`]
 /// as a file. The live performance inside Reborn still needs the automation recorder
 /// (Decide D9) — the .rbs's own recorded performance is already in the file.
 pub fn full_song(f: &FullSong) -> Vec<u8> {

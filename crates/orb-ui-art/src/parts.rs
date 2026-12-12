@@ -5130,14 +5130,14 @@ fn app_icon(out: &mut Vec<Part>) {
     }));
 }
 
-/// A collapsed module's bar (Module 5, Passo 3): a 24 px glossy header bar, the
+/// A collapsed module's bar (Module 5, Step 3): a 24 px glossy header bar, the
 /// full row wide, with the machine's name — the bar a collapsed row shows instead
 /// of its plate. The name starts after the bar's collapse button (x 20..36), so
 /// the title sits at x 44. The gradient is the mixer headers' dark one; the
 /// title is the headers' near-white. One part per kind: the instance number
 /// rides a display next to the name (the art is static, it cannot carry it).
 fn fx_label(out: &mut Vec<Part>) {
-    // a dedicated rack's label plate (Module 5, Passo 5): 264 px with the rack's
+    // a dedicated rack's label plate (Module 5, Step 5): 264 px with the rack's
     // name in the effects header and `→ MASTER` below it, centered. The arrow is
     // drawn, not typed (the outline font has no arrow glyph); the plate's
     // top-right stays clear for the rack's number display (`fxindex`, at x 240).

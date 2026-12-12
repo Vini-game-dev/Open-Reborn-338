@@ -1,20 +1,20 @@
-//! Checklist 4 da Fase 0 — os IIDs byte a byte.
+//! Phase 0 checklist 4 — the IIDs byte for byte.
 //!
-//! A lição do bug do `vibez`: um byte errado no IID do `IAudioProcessor`
-//! (`0x3F` em vez de `0x3D`, no último byte) e nenhum plugin carregava. O
-//! `vst3-host` não escreve IIDs à mão — usa as constantes `::IID` do crate
-//! `vst3` em todos os `queryInterface`/`createInstance` (verificado por
-//! `grep ::IID` nas fontes do `vst3-host` 0.11.2). Este teste compara essas
-//! constantes com os valores do SDK, transcritos aqui como as quatro palavras
-//! de cada `DECLARE_CLASS_IID` — a ordem dos bytes dentro de cada palavra é
-//! a do `FUID` do SDK, que o `vst3::support::uid` reproduz por plataforma
-//! (big-endian fora do Windows).
+//! The lesson of the `vibez` bug: one wrong byte in `IAudioProcessor`'s IID
+//! (`0x3F` instead of `0x3D`, in the last byte) and no plugin loaded.
+//! `vst3-host` does not write IIDs by hand — it uses the `vst3` crate's
+//! `::IID` constants in every `queryInterface`/`createInstance` (verified
+//! by `grep ::IID` in the `vst3-host` 0.11.2 sources). This test compares
+//! those constants with the SDK values, transcribed here as each
+//! `DECLARE_CLASS_IID`'s four words — the byte order inside each word is
+//! the SDK `FUID`'s, which `vst3::support::uid` reproduces per platform
+//! (big-endian off Windows).
 
 use vst3::Interface;
 use vst3::Steinberg::Vst::{IAudioProcessor, IComponent, IEditController, IHostApplication};
 use vst3::Steinberg::{IPlugView, IPluginBase, IPluginFactory, TUID};
 
-/// Os 16 bytes do IID de `a, b, c, d` na ordem do `FUID` da plataforma.
+/// The 16 bytes of `a, b, c, d`'s IID in the platform `FUID` order.
 const fn iid_bytes(a: u32, b: u32, c: u32, d: u32) -> [u8; 16] {
     #[cfg(target_os = "windows")]
     {
@@ -65,14 +65,14 @@ fn assert_iid(name: &str, actual: TUID, a: u32, b: u32, c: u32, d: u32) {
     let actual_bytes: [u8; 16] = actual.map(|x| x as u8);
     assert_eq!(
         actual_bytes, expected,
-        "o IID do {name} byte a byte (o último byte do IAudioProcessor \
-         tem de ser 0x3D, não 0x3F — o bug do vibez)"
+        "the {name} IID byte for byte (IAudioProcessor's last byte \
+         must be 0x3D, not 0x3F — the vibez bug)"
     );
 }
 
 #[test]
 fn iids_match_the_sdk_byte_for_byte() {
-    // Os valores são os `DECLARE_CLASS_IID` do SDK VST3 3.8.0
+    // The values are the VST3 SDK 3.8.0 `DECLARE_CLASS_IID`s
     // (`pluginterfaces/vst/ivstaudioprocessor.h`, `ivstcomponent.h`,
     // `ivsteditcontroller.h`, `pluginterfaces/base/ipluginbase.h`).
     assert_iid(

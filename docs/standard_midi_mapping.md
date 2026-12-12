@@ -301,7 +301,7 @@ public once a release ships it, so it needs Elton's confirmation before it is re
 Four knobs per fixed machine — PCF frequency, PCF amount, delay feedback, distortion
 amount — each 0..127 to the knob's 0..1 (`value / 127`). The input side reads them back
 (`orb-player/src/midi.rs`: `DEDICATED_CC`, `Action::DedicatedFx`, `Command::DedicatedFx`,
-wire code 38), so a "Converter para MIDI" export round-trips.
+wire code 38), so a "Convert to MIDI" export round-trips.
 
 | Machine | PCF freq | PCF amount | Delay feedback | Dist amount |
 |---|---|---|---|---|
@@ -320,7 +320,7 @@ instead of stepping. The input side reads them back statefully — one CC carrie
 part of the field, so unpacking needs all three CCs' current values
 (`StandardMapping::reverb_cc`, `reverb_sends`) — and emits only the sends that changed
 (`Action::MixerChannel { field: 5 }` for the four channels, `Action::SamplerReverb` for
-the sampler), so a "Converter para MIDI" export round-trips. The four channels' sends
+the sampler), so a "Convert to MIDI" export round-trips. The four channels' sends
 live in the song (MIXR byte o+7, `MixChannel.reverb_send`), travel as the plugin's
 per-channel parameter `Channel(c, 5)` ("Reverb Send"), and are exported as a CC lane
 (`orb-plugin/src/clip.rs`: `reverb_ccs`, tick-0 packed values plus a re-pack per later
@@ -333,7 +333,7 @@ What has no CC yet, and is a gap, not an oversight: the rack's other knobs (PCF 
 The mixer routing (CompId/PcfId, the channel on/dist) and the FX on/off switches travel as
 the map's own notes (section 4), not as CCs: there is no free CC left for them (2..6 and
 109..119 are the dedicated knobs above, 8..10 are the reverb sends above, 0/1 are bank select and the
-mod wheel). The "Converter para MIDI" button emits them on the remote channel as toggle
+mod wheel). The "Convert to MIDI" button emits them on the remote channel as toggle
 notes — 74..77 for the FX on/off, 78+4c for the channel on/off, 79+4c for the channel dist,
 80+4c for the PCF id (c the channel, id c+1), 81+4c for the compressor id (c the channel,
 id c+2), 94 for the master compressor — one note per change of value, plus the tick-0
@@ -343,10 +343,10 @@ alternative (8 = the dist mask, 9 = PCF id + 6 * compressor id, 10 = the FX-enab
 would need the reserved CCs and is less legible than the notes; it stays a proposed Decide
 (D10 follow-up) for Elton.
 
-The "Converter para MIDI" button exports the whole song (section 2's and 3's CCs above,
+The "Convert to MIDI" button exports the whole song (section 2's and 3's CCs above,
 plus this table, plus the reverb sends on CCs 8..10, plus the section-4 toggle notes): the `.rbs` carries its recorded
 performance as TRAK events — the Converter emits them as CC lanes (the tick-0 events are
 the initial state, not the DEVL) and gates the notes with the `enabled` events. What D9
 still covers is only the live performance *new, inside Reborn* (moving the knobs in the
-plugin/standalone): there is no automation recorder for that yet (Fase 4b of the suite
+plugin/standalone): there is no automation recorder for that yet (Phase 4b of the suite
 plan).

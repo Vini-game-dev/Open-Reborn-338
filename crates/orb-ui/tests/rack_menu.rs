@@ -1,4 +1,4 @@
-//! The modular rack's menus (Module 5, Passo 2): the module menu from a
+//! The modular rack's menus (Module 5, Step 2): the module menu from a
 //! right-click on a band, and the fixed rows' menu. The rack is fixed: a
 //! right-click on empty rack space opens no menu (no Add instrument menu, no
 //! `+` button), and a fixed row's Duplicate is disabled (its copy would be a

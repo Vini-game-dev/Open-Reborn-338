@@ -1,4 +1,4 @@
-//! The modular rack's menus (Module 5, Passo 2): each module's menu (a
+//! The modular rack's menus (Module 5, Step 2): each module's menu (a
 //! right-click on its band), plus the fixed rows' menu. The rack is fixed:
 //! there is no Add instrument menu (a right-click on empty rack space opens
 //! nothing) and no `+` button.
@@ -22,7 +22,7 @@ use crate::drum_editor::Machine;
 use crate::menu::Cmd;
 use crate::skin::Layout;
 
-/// What a rack menu acts on (Module 5, Passo 2).
+/// What a rack menu acts on (Module 5, Step 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuTarget {
     /// A fixed row: its module menu.
@@ -42,7 +42,7 @@ pub enum FixedRow {
 }
 
 impl FixedRow {
-    /// The row's focus row (Module 5, Passo 3): 0 and 1 are the two 303s, 2 the
+    /// The row's focus row (Module 5, Step 3): 0 and 1 are the two 303s, 2 the
     /// 808, 3 the 909, 4 the 3-M4T1C.
     pub fn row(self) -> usize {
         match self {
@@ -55,7 +55,7 @@ impl FixedRow {
 }
 
 impl MenuTarget {
-    /// The row or module the target collapses (Module 5, Passo 3).
+    /// The row or module the target collapses (Module 5, Step 3).
     pub fn owner(self) -> Option<crate::rack_layout::Owner> {
         match self {
             MenuTarget::Fixed(f) => Some(crate::rack_layout::Owner::Fixed(f.row())),
@@ -89,9 +89,9 @@ impl App {
             })
     }
 
-    /// A module's menu (Module 5, Passo 2): duplicate, remove, add dedicated FX
+    /// A module's menu (Module 5, Step 2): duplicate, remove, add dedicated FX
     /// rack, collapse, pattern editor, load mod/kit. The dedicated rack lands in
-    /// Passo 5 and the plugin pattern editor in Passo 6, which show disabled
+    /// Step 5 and the plugin pattern editor in Step 6, which show disabled
     /// until then; the pattern editor opens the fixed row's editor for a fixed
     /// row and stays disabled for a module's own 303/808/909 (the existing editor
     /// edits the fixed row, not the module).
@@ -125,7 +125,7 @@ impl App {
             }
             ui.close();
         }
-        // Add dedicated FX rack (Passo 5): the owner's own PCF/Delay/Dist/Comp
+        // Add dedicated FX rack (Step 5): the owner's own PCF/Delay/Dist/Comp
         // before the Master, in both skins (the rack sounds and persists in the
         // classic too; only its band is modern-only, like the module bands) — the
         // sampler's is DIST and COMP only (no delay, no PCF). The label toggles to
@@ -144,7 +144,7 @@ impl App {
             self.command(Cmd::ToggleDedicatedFx(owner));
             ui.close();
         }
-        // Collapse (Passo 3): the row's plate becomes its 24 px bar, or the bar
+        // Collapse (Step 3): the row's plate becomes its 24 px bar, or the bar
         // becomes the plate again. Modern only (the plan's §2.3): the classic
         // skins keep the fixed rack, so the item is disabled there.
         let modern = !self.theme().is_classic();
@@ -164,7 +164,7 @@ impl App {
             ui.close();
         }
         // Pattern editor: the fixed row's editor; disabled for the sampler (it has
-        // no pattern editor) and for a module (Passo 6 wires the plugin's)
+        // no pattern editor) and for a module (Step 6 wires the plugin's)
         let editor = match target {
             MenuTarget::Fixed(FixedRow::Tb303(k)) => Some(Cmd::PatternEditor(k)),
             MenuTarget::Fixed(FixedRow::Tr808) => Some(Cmd::DrumEditor(Machine::Tr808)),
@@ -195,7 +195,7 @@ impl App {
         }
     }
 
-    /// A fixed row's menu target, by its focus row (Module 5, Passo 5): shared by
+    /// A fixed row's menu target, by its focus row (Module 5, Step 5): shared by
     /// the row hit-test and the dedicated band hit-test below.
     fn fixed_target(row: usize) -> MenuTarget {
         match row {
@@ -207,9 +207,9 @@ impl App {
         }
     }
 
-    /// What a right-click at panel point `p` targets (Module 5, Passo 2): a
+    /// What a right-click at panel point `p` targets (Module 5, Step 2): a
     /// module band first (the bands are below the fixed rows), then a dedicated
-    /// FX band (its owner's menu, Passo 5), then the fixed row under it, else
+    /// FX band (its owner's menu, Step 5), then the fixed row under it, else
     /// nothing: empty rack space opens no menu (the rack is fixed).
     fn target_at(&self, layout: &Layout, p: Pos2) -> Option<MenuTarget> {
         if let Some(band) = self
@@ -232,7 +232,7 @@ impl App {
         layout.row_at(p).map(Self::fixed_target)
     }
 
-    /// The rack menu's hit areas (Module 5, Passo 2): the background over the
+    /// The rack menu's hit areas (Module 5, Step 2): the background over the
     /// whole panel and one area per module band. Installed BEFORE `panel_input`
     /// (see `App::show`): egui gives the click to the widget added last, so the
     /// controls win over these areas and a right-click on a control opens no

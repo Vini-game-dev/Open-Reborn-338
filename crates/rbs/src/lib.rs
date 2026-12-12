@@ -1028,7 +1028,7 @@ impl RackKind {
     }
 }
 
-/// One dedicated FX rack's settings in the fork's chunks (Module 5, Passo 5): the
+/// One dedicated FX rack's settings in the fork's chunks (Module 5, Step 5): the
 /// four effects' settings as the protocol's values — the plates' faders and knobs
 /// 0..1000 as `u16`, the delay's length in sixteenth steps 1..16 and the PCF's
 /// pattern 1..25 as `u8`, the mode/triplet switches and the on switches as `u8`.
@@ -1143,7 +1143,7 @@ impl DedicatedFx {
 /// for a drum machine only — the kit it plays. Any other kind carries no kit reference.
 /// Since v2: its dedicated FX rack, when it has one, and its mixer level and pan
 /// (0..1000; the engine's defaults 800/500 — the mixer strips that would edit them
-/// land in Fase 1, so a v2 entry written today always carries the defaults).
+/// land in Phase 1, so a v2 entry written today always carries the defaults).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RackEntry {
     pub kind: RackKind,
@@ -1157,8 +1157,8 @@ pub struct RackEntry {
 /// The fork's `RACK` chunk (memory/t9-rack.md, T9.1): the modular rack's module list.
 /// Body: `u16` version, `u8` count, then per entry a `u8` kind, a `u32` id and, for
 /// a drum machine, its kit reference. Version 1 ends there. Version 2 (Module 5,
-/// Passo 5) adds per entry a `u8` flags (bit 0: the entry has a dedicated FX rack,
-/// bit 1: it has plugin patterns — Passo 6's `RPLG`, an error here), the rack's
+/// Step 5) adds per entry a `u8` flags (bit 0: the entry has a dedicated FX rack,
+/// bit 1: it has plugin patterns — Step 6's `RPLG`, an error here), the rack's
 /// 28-byte block when bit 0 is set, and two `u16` (the mixer's level and pan).
 /// Absent, the rack is the fixed one (no modules). A parse failure (an unknown kind
 /// byte, trailing bytes, a bad version, a v2 entry with plugin patterns) does not
@@ -1214,7 +1214,7 @@ impl Rack {
                     return err(
                         "RACK",
                         c.start - 8,
-                        "plugin patterns are Passo 6 (RPLG), not RACK v2",
+                        "plugin patterns are Step 6 (RPLG), not RACK v2",
                     );
                 }
                 let dedicated = if flags & 1 != 0 {
@@ -1279,7 +1279,7 @@ impl Rack {
 }
 
 /// One fixed machine's dedicated FX rack in the fork's `RFXD` chunk (Module 5,
-/// Passo 5): the owner (0 the first 303, 1 the second, 2 the 808, 3 the 909, 4 the
+/// Step 5): the owner (0 the first 303, 1 the second, 2 the 808, 3 the 909, 4 the
 /// 3-M4T1C sampler) and its rack's settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RfxdEntry {
@@ -1287,7 +1287,7 @@ pub struct RfxdEntry {
     pub fx: DedicatedFx,
 }
 
-/// The fork's `RFXD` chunk (Module 5, Passo 5): the fixed machines' dedicated FX
+/// The fork's `RFXD` chunk (Module 5, Step 5): the fixed machines' dedicated FX
 /// racks. Body: `u16` version = 1, `u8` count, then per rack a `u8` owner and its
 /// 28-byte settings block. Absent, no fixed machine has a dedicated rack. A parse
 /// failure (a bad version, an unknown owner, a duplicate owner, trailing bytes)
@@ -1951,7 +1951,7 @@ pub struct Song {
     pub rkit: Option<Rkit>,
     /// The fork's `RACK` chunk when present: the modular rack's module list.
     pub rack: Option<Rack>,
-    /// The fork's `RFXD` chunk when present (Module 5, Passo 5): the fixed
+    /// The fork's `RFXD` chunk when present (Module 5, Step 5): the fixed
     /// machines' dedicated FX racks.
     pub rfxd: Option<Rfxd>,
     /// The fork's `RGEN` chunk when present: the GENERATE menu's settings.
@@ -3037,7 +3037,7 @@ mod tests {
         assert!(Song::parse(&assemble(&it)).is_err());
     }
 
-    /// RACK v2 (Module 5, Passo 5): a module's dedicated rack, its level and its
+    /// RACK v2 (Module 5, Step 5): a module's dedicated rack, its level and its
     /// pan round-trip, and the written chunk reads back byte for byte.
     #[test]
     fn rack_v2_round_trips_with_a_dedicated_rack() {
@@ -3100,7 +3100,7 @@ mod tests {
         );
     }
 
-    /// RACK v2 with the plugin-patterns flag set is Passo 6's format: the chunk
+    /// RACK v2 with the plugin-patterns flag set is Step 6's format: the chunk
     /// is kept as unknown, so it survives the save byte for byte.
     #[test]
     fn rack_v2_with_plugin_patterns_is_kept_as_unknown() {
@@ -3116,7 +3116,7 @@ mod tests {
         assert_eq!(song.write().unwrap(), odd);
     }
 
-    /// RFXD (Module 5, Passo 5): the fixed machines' dedicated racks round-trip,
+    /// RFXD (Module 5, Step 5): the fixed machines' dedicated racks round-trip,
     /// written after RACK.
     #[test]
     fn rfxd_round_trips_after_rack() {

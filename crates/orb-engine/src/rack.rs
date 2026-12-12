@@ -1,4 +1,4 @@
-//! The modular rack's module list (Fase 0 / T9.1, the approved Modular Rack Evolution
+//! The modular rack's module list (Phase 0 / T9.1, the approved Modular Rack Evolution
 //! Plan v1.0, as amended by the owner's order of 2026-12-03 17:03): the list travels in
 //! the song, in the fork's `RACK` chunk, and each drum module carries the kit it plays
 //! (a mod per instance); the fixed machines' kits travel in the `RKIT` chunk. The PDF
@@ -14,7 +14,7 @@
 //! it rides at the end of the wire's Settings JSON) and validated on every settings
 //! swap. The registry ([`build_modules`]) instantiates each spec from the same device
 //! code the fixed rack already uses (the two 303s are the mold: a second instrument of
-//! a kind is just another instance). Fase 0 builds the instances and stores them on the
+//! a kind is just another instance). Phase 0 builds the instances and stores them on the
 //! frame; nothing sounds yet — the block loop still renders only the fixed four
 //! channels, and an empty list (the default, and what every old song loads with) builds
 //! nothing at all. Phase 1 wires the built instances into the transport and mixer, and
@@ -33,8 +33,8 @@ use crate::samples::SampleSet;
 pub const MAX_MODULES: usize = 8;
 
 /// One rack module's kind: the instruments the fixed rack already has, the sampler,
-/// the VSTi (a hosted VST3 instrument, Passo 4 — the generic slot's first plugin
-/// kind), and the four effect kinds. The sampler is spec-only in Fase 0 — the engine
+/// the VSTi (a hosted VST3 instrument, Step 4 — the generic slot's first plugin
+/// kind), and the four effect kinds. The sampler is spec-only in Phase 0 — the engine
 /// holds a single [`studio::Studio`](crate::studio::Studio), so a second sampler has
 /// no home yet and [`build_modules`] skips it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -93,7 +93,7 @@ impl KitSource {
 /// the kit it plays. Id 0 is unset (a spec that never got an id) and [`validate`] drops
 /// it. A non-drum kind's kit is ignored (the `RACK` chunk carries none for it). A VSTi
 /// kind's `plugin` is the plugin file's path: the Settings JSON carries it (the live
-/// session), the `RACK` chunk does not — Fase 3's `RPLG` chunk carries the path and the
+/// session), the `RACK` chunk does not — Phase 3's `RPLG` chunk carries the path and the
 /// plugin's raw state blob, so a spec that round-trips through `RACK` alone loses its
 /// plugin and builds silent (recorded in `memory/state.md`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,8 +126,8 @@ impl ModuleSpec {
                 _ => None,
             },
             // The spec carries no dedicated rack: the session's racks ride
-            // `document::rack_of` (Module 5, Passo 5), which fills this in.
-            // The mixer level/pan are Fase 1's strips: the defaults until then.
+            // `document::rack_of` (Module 5, Step 5), which fills this in.
+            // The mixer level/pan are Phase 1's strips: the defaults until then.
             dedicated: None,
             level: 800,
             pan: 500,
@@ -154,7 +154,7 @@ impl ModuleSpec {
                 .as_ref()
                 .map(KitSource::from_rbs)
                 .unwrap_or_default(),
-            // The RACK chunk carries no plugin path (Fase 3's RPLG does).
+            // The RACK chunk carries no plugin path (Phase 3's RPLG does).
             plugin: None,
         }
     }
@@ -225,7 +225,7 @@ pub const MODULE_MIDI_QUEUE: usize = 256;
 /// queue is a fixed-capacity ring: pushing never allocates or blocks, and a full
 /// queue drops the event and counts it. The mix state is a fixed channel's
 /// [`ChannelState`](crate::frame::ChannelState) — defaults (level 100, pan 64
-/// centered) until the mixer learns module strips (Passo 0, decisão 7).
+/// centered) until the mixer learns module strips (Step 0, decision 7).
 pub struct ModuleSlot {
     pub instance: ModuleInstance,
     pub midi: crossbeam_queue::ArrayQueue<MidiEvent>,
@@ -255,7 +255,7 @@ impl ModuleSlot {
 /// resolved: the module then falls back to `samples`, the song's kit, per ROADMAP 5.2's
 /// loader rule, and builds silent when there is none either), exactly as
 /// [`Devices::implemented`](crate::frame::Devices::implemented) does for a song whose
-/// drum machines play no step. The sampler kind builds nothing in Fase 0 (see
+/// drum machines play no step. The sampler kind builds nothing in Phase 0 (see
 /// [`ModuleKind`]). With an empty list this returns an empty vec and allocates nothing
 /// beyond it.
 pub fn build_modules(
@@ -446,7 +446,7 @@ mod tests {
         let back = ModuleSpec::from_rbs(&entry);
         assert_eq!(back.kind, ModuleKind::Vsti);
         assert_eq!(back.id, 1);
-        // The RACK chunk carries no plugin path (Fase 3's RPLG does): a spec that
+        // The RACK chunk carries no plugin path (Phase 3's RPLG does): a spec that
         // round-trips through RACK alone builds silent.
         assert_eq!(back.plugin, None);
     }

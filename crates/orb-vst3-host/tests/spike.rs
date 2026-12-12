@@ -1,11 +1,11 @@
-//! Fase 0 — o spike do host VST3 contra um plugin real (Dexed 1.1.1, JUCE,
-//! componente duplo), fora do app.
+//! Phase 0 — the VST3 host spike against a real plugin (Dexed 1.1.1, JUCE,
+//! dual component), outside the app.
 //!
-//! O plugin de teste não vai para o git: põe-se o bundle em
-//! `ORB_VST3_TEST_PLUGIN_DIR` (o defeito é `/tmp/vst3-spike`, onde o spike
-//! desempacotou o Dexed 1.1.1-lnx.zip do GitHub) ou passa-se
-//! `ORB_VST3_TEST_PLUGIN` com o caminho do `.vst3`. Sem ele, os testes
-//! saltam com mensagem, como os testes que precisam de `ORB_CD_ISO`.
+//! The test plugin does not go into git: put the bundle in
+//! `ORB_VST3_TEST_PLUGIN_DIR` (the default is `/tmp/vst3-spike`, where the
+//! spike unpacked Dexed 1.1.1-lnx.zip from GitHub) or pass
+//! `ORB_VST3_TEST_PLUGIN` with the `.vst3` path. Without it, the tests skip
+//! with a message, like the tests that need `ORB_CD_ISO`.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::path::PathBuf;
@@ -16,17 +16,17 @@ use std::time::{Duration, Instant};
 use orb_vst3_host::{BLOCK_FRAMES, HostedVsti, discover, discover_in, discover_safe};
 use vst3_host::midi::{MidiChannel, MidiEvent};
 
-/// Os testes do spike carregam o mesmo `.so` e correm em threads paralelas
-/// por defeito; o `SERIAL` põe-nos em fila, como o `MAIN_THREAD` dos testes
-/// do `orb-plugin` (a criação de instâncias VST3 não gosta de concorrência).
+/// The spike tests load the same `.so` and run on parallel threads by
+/// default; `SERIAL` queues them, like the `orb-plugin` tests'
+/// `MAIN_THREAD` (VST3 instance creation does not like concurrency).
 static SERIAL: Mutex<()> = Mutex::new(());
 
 fn lock_serial() -> std::sync::MutexGuard<'static, ()> {
     SERIAL.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// O contador de alocações do teste realtime (checklist 3): armado só à volta
-/// dos blocos em regime estacionário, com o plugin já aquecido.
+/// The realtime test's allocation counter (checklist 3): armed only around
+/// the steady-state blocks, with the plugin already warmed up.
 static ALLOC_ARMED: AtomicBool = AtomicBool::new(false);
 static ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
 
@@ -55,7 +55,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
 
-/// O bundle `.vst3` do teste, ou `None` para saltar com mensagem.
+/// The test's `.vst3` bundle, or `None` to skip with a message.
 fn plugin_path() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("ORB_VST3_TEST_PLUGIN") {
         let p = PathBuf::from(p);
@@ -72,11 +72,11 @@ fn plugin_dir() -> Option<PathBuf> {
     plugin_path().and_then(|p| p.parent().map(PathBuf::from))
 }
 
-/// O `vst3-host-probe`, construído uma vez por processo de teste (o padrão
-/// do `exports.rs` do `orb-plugin`, que constrói a biblioteca em teste).
-/// É o binário deste crate (`src/bin/probe.rs`), com o protocolo do probe do
-/// `vst3-host`: sem ele o `discover_safe` não corre — o teste diz isso em
-/// vez de fingir que não há plugins.
+/// The `vst3-host-probe`, built once per test process (the pattern of
+/// `orb-plugin`'s `exports.rs`, which builds the library under test).
+/// It is this crate's binary (`src/bin/probe.rs`), with the `vst3-host`
+/// probe's protocol: without it `discover_safe` does not run — the test
+/// says so instead of pretending there are no plugins.
 fn probe_binary() -> Option<PathBuf> {
     static PROBE: OnceLock<Option<PathBuf>> = OnceLock::new();
     PROBE
@@ -106,39 +106,39 @@ fn probe_binary() -> Option<PathBuf> {
 #[test]
 fn scan_reads_moduleinfo_without_loading() {
     let Some(dir) = plugin_dir() else {
-        println!("SKIP: sem plugin de teste (ORB_VST3_TEST_PLUGIN_DIR)");
+        println!("SKIP: no test plugin (ORB_VST3_TEST_PLUGIN_DIR)");
         return;
     };
     let _serial = lock_serial();
-    let metas = discover_in(&dir).expect("o scan da pasta");
-    println!("scan de {}: {} bundle(s)", dir.display(), metas.len());
+    let metas = discover_in(&dir).expect("the folder scan");
+    println!("scan of {}: {} bundle(s)", dir.display(), metas.len());
     for m in &metas {
         println!(
-            "  {} {} ({}) classes: instrumento {} controlador {:?}",
+            "  {} {} ({}) classes: instrument {} controller {:?}",
             m.name, m.version, m.vendor, m.class_id, m.controller_class_id
         );
     }
     let dexed = metas
         .iter()
         .find(|m| m.name == "Dexed")
-        .expect("o Dexed no scan");
+        .expect("Dexed in the scan");
     assert_eq!(dexed.vendor, "Digital Suburban");
     assert_eq!(dexed.version, "1.1.1");
-    assert!(dexed.is_instrument, "o Dexed é instrumento");
+    assert!(dexed.is_instrument, "Dexed is an instrument");
     assert_eq!(
         dexed.class_id, "ABCDEF019182FAEB4447534244657864",
-        "o class ID do módulo, igual ao moduleinfo.json"
+        "the module class ID, equal to moduleinfo.json"
     );
-    // Componente duplo (JUCE): o controlador é outra classe — o que o host
-    // tem de resolver por getControllerClassId (checklist 5).
+    // Dual component (JUCE): the controller is another class — what the
+    // host must resolve through getControllerClassId (checklist 5).
     assert_eq!(
         dexed.controller_class_id.as_deref(),
         Some("ABCDEF011234ABCD4447534244657864")
     );
 
-    // O mesmo, lido directamente do ficheiro: o scan não inventa metadados.
-    // O `moduleinfo.json` do Dexed traz vírgulas a mais (JSON5), por isso
-    // compara-se o texto em vez de o analisar como JSON estrito.
+    // The same, read directly from the file: the scan invents no metadata.
+    // Dexed's `moduleinfo.json` carries trailing commas (JSON5), so the
+    // text is compared instead of parsing it as strict JSON.
     let text = std::fs::read_to_string(
         dir.join("Dexed.vst3")
             .join("Contents/Resources/moduleinfo.json"),
@@ -146,19 +146,19 @@ fn scan_reads_moduleinfo_without_loading() {
     .unwrap();
     assert!(
         text.contains(&dexed.class_id),
-        "o class ID do scan está no moduleinfo.json"
+        "the scan class ID is in moduleinfo.json"
     );
-    let _ = discover(&[dir]).expect("o scan de várias pastas");
+    let _ = discover(&[dir]).expect("the several-folders scan");
 }
 
 #[test]
 fn safe_scan_runs_out_of_process() {
     let Some(dir) = plugin_dir() else {
-        println!("SKIP: sem plugin de teste (ORB_VST3_TEST_PLUGIN_DIR)");
+        println!("SKIP: no test plugin (ORB_VST3_TEST_PLUGIN_DIR)");
         return;
     };
     let Some(probe) = probe_binary() else {
-        println!("SKIP: o vst3-host-probe não construiu");
+        println!("SKIP: the vst3-host-probe did not build");
         return;
     };
     println!("probe: {}", probe.display());
@@ -166,94 +166,93 @@ fn safe_scan_runs_out_of_process() {
     let report = discover_safe(&[dir], Duration::from_secs(30));
     assert!(
         report.scan_ran(),
-        "o scan seguro correu (probe ao lado do target)"
+        "the safe scan ran (probe next to the target)"
     );
-    assert!(
-        report.error.is_none(),
-        "sem erro de scan: {:?}",
-        report.error
-    );
+    assert!(report.error.is_none(), "no scan error: {:?}", report.error);
     println!(
-        "safe scan: {} plugin(s), {} saltado(s)",
+        "safe scan: {} plugin(s), {} skipped",
         report.plugins.len(),
         report.skipped.len()
     );
     for p in &report.plugins {
         println!("  {} {} ({})", p.info.name, p.info.version, p.info.vendor);
     }
-    assert!(report.skipped.is_empty(), "saltados: {:?}", report.skipped);
+    assert!(report.skipped.is_empty(), "skipped: {:?}", report.skipped);
     assert!(
         report.plugins.iter().any(|p| p.info.name == "Dexed"),
-        "o Dexed no scan seguro"
+        "Dexed in the safe scan"
     );
 }
 
 #[test]
 fn load_and_render_one_second() {
     let Some(path) = plugin_path() else {
-        println!("SKIP: sem plugin de teste (ORB_VST3_TEST_PLUGIN)");
+        println!("SKIP: no test plugin (ORB_VST3_TEST_PLUGIN)");
         return;
     };
     let _serial = lock_serial();
-    let mut vsti = HostedVsti::load(&path).expect("o Dexed carrega");
+    let mut vsti = HostedVsti::load(&path).expect("Dexed loads");
     println!(
-        "carregado: {} {} ({}) uid {} latência {} amostras",
+        "loaded: {} {} ({}) uid {} latency {} samples",
         vsti.info().name,
         vsti.info().version,
         vsti.info().vendor,
         vsti.info().uid,
         vsti.latency_samples()
     );
-    let params = vsti.parameters().expect("os parâmetros do controlador");
-    println!("parâmetros do controlador: {}", params.len());
+    let params = vsti.parameters().expect("the controller parameters");
+    println!("controller parameters: {}", params.len());
     for p in params.iter().take(5) {
         println!("  #{} {} = {:.3}", p.id, p.name, p.value);
     }
     assert!(
         !params.is_empty(),
-        "o controlador responde (componente duplo resolvido)"
+        "the controller answers (dual component resolved)"
     );
 
-    // 1 s offline, nota 60 a velocity 100, a soar no offset 32 do primeiro
-    // bloco de 64 (checklists 2 e 7).
-    let stats = vsti.render_note(60, 100, 1.0, 32).expect("o render de 1 s");
+    // 1 s offline, note 60 at velocity 100, sounding at offset 32 of the
+    // first block of 64 (checklists 2 and 7).
+    let stats = vsti.render_note(60, 100, 1.0, 32).expect("the 1 s render");
     println!(
-        "render 1 s: {} amostras em {} blocos, pico {:.3}, rms {:.4}, \
-         primeira amostra não silenciosa: {:?}",
+        "render 1 s: {} samples in {} blocks, peak {:.3}, rms {:.4}, \
+         first non-silent sample: {:?}",
         stats.samples, stats.blocks, stats.peak, stats.rms, stats.first_nonzero
     );
     assert_eq!(stats.samples, 44100);
     assert_eq!(stats.blocks, 44100_usize.div_ceil(BLOCK_FRAMES));
-    assert!(stats.peak > 0.01, "a nota soa (pico {})", stats.peak);
-    let first = stats.first_nonzero.expect("há som no render");
+    assert!(stats.peak > 0.01, "the note sounds (peak {})", stats.peak);
+    let first = stats.first_nonzero.expect("there is sound in the render");
     assert!(
         first >= 32,
-        "nada soa antes do sampleOffset 32 (primeiro som em {first})"
+        "nothing sounds before sampleOffset 32 (first sound at {first})"
     );
     assert!(
         first < 32 + 4410,
-        "o som começa até 100 ms depois do offset (em {first})"
+        "the sound starts within 100 ms after the offset (at {first})"
     );
 
-    // O estado faz a volta (o que a Fase 3 guarda no `.rbse`).
-    let state = vsti.save_state().expect("o save_state");
-    println!("estado guardado: {} bytes", state.len());
+    // The state round-trips (what Phase 3 stores in the `.rbse`).
+    let state = vsti.save_state().expect("the save_state");
+    println!("stored state: {} bytes", state.len());
     assert!(!state.is_empty());
-    vsti.load_state(&state).expect("o load_state");
-    let again = vsti.render_note(60, 100, 1.0, 0).expect("o re-render");
-    assert!(again.peak > 0.01, "o plugin volta a soar após o load_state");
+    vsti.load_state(&state).expect("the load_state");
+    let again = vsti.render_note(60, 100, 1.0, 0).expect("the re-render");
+    assert!(
+        again.peak > 0.01,
+        "the plugin sounds again after load_state"
+    );
 }
 
 #[test]
 fn realtime_path_renders_without_allocating() {
     let Some(path) = plugin_path() else {
-        println!("SKIP: sem plugin de teste (ORB_VST3_TEST_PLUGIN)");
+        println!("SKIP: no test plugin (ORB_VST3_TEST_PLUGIN)");
         return;
     };
     let _serial = lock_serial();
-    let vsti = HostedVsti::load(&path).expect("o Dexed carrega");
+    let vsti = HostedVsti::load(&path).expect("Dexed loads");
     let (mut rt, mut control) = vsti.into_realtime();
-    rt.start().expect("o runner começa");
+    rt.start().expect("the runner starts");
     let mut left = [0.0f32; BLOCK_FRAMES];
     let mut right = [0.0f32; BLOCK_FRAMES];
     assert!(
@@ -265,13 +264,13 @@ fn realtime_path_renders_without_allocating() {
             },
             0,
         ),
-        "a nota entra na fila realtime"
+        "the note enters the realtime queue"
     );
-    // Aquecimento: a primeira nota e os primeiros blocos podem alocar no
-    // plugin; o que se mede é o regime estacionário.
+    // Warm-up: the first note and the first blocks may allocate in the
+    // plugin; what is measured is the steady state.
     for _ in 0..20 {
         rt.process_block(&mut left, &mut right)
-            .expect("o bloco realtime");
+            .expect("the realtime block");
     }
     let warm_peak = left
         .iter()
@@ -285,7 +284,7 @@ fn realtime_path_renders_without_allocating() {
     for _ in 0..200 {
         let t0 = Instant::now();
         rt.process_block(&mut left, &mut right)
-            .expect("o bloco realtime");
+            .expect("the realtime block");
         let dt = t0.elapsed();
         worst = worst.max(dt);
         total += dt;
@@ -298,28 +297,29 @@ fn realtime_path_renders_without_allocating() {
     ALLOC_ARMED.store(false, Ordering::Relaxed);
     let allocs = ALLOC_COUNT.load(Ordering::Relaxed);
     println!(
-        "realtime: 200 blocos de 64 a 44,1 kHz, pico aquecimento {:.3}, \
-         pico regime {:.3}, {} alocações, bloco médio {:?}, pior {:?}",
+        "realtime: 200 blocks of 64 at 44.1 kHz, warm-up peak {:.3}, \
+         steady peak {:.3}, {} allocations, mean block {:?}, worst {:?}",
         warm_peak,
         peak,
         allocs,
         total / 200,
         worst
     );
-    assert!(peak > 0.01, "o runner realtime soa");
+    assert!(peak > 0.01, "the realtime runner sounds");
     assert_eq!(
         allocs, 0,
-        "o caminho realtime não aloca em regime estacionário"
+        "the realtime path does not allocate in steady state"
     );
-    // 64 frames a 44,1 kHz são 1,45 ms por bloco: o bloco MÉDIO tem de caber
-    // neles com folga, senão o callback não acompanha. O PIOR bloco não é
-    // critério — nesta VM partilhada (1,5 CPU, sem tempo real) um só bloco
-    // mede o ruído do escalonador, não o custo do host (o pior já variou
-    // entre 30 µs e 2,3 ms entre corridas, com a média sempre abaixo de
-    // 25 µs); o pior é só registado acima para a Fase 1 o medir no alvo.
+    // 64 frames at 44.1 kHz are 1.45 ms per block: the MEAN block must fit
+    // in them with room to spare, or the callback cannot keep up. The WORST
+    // block is not a criterion — on this shared VM (1.5 CPU, no realtime) a
+    // single block measures scheduler noise, not the host's cost (the worst
+    // has varied between 30 µs and 2.3 ms across runs, with the mean always
+    // below 25 µs); the worst is only recorded above for Phase 1 to measure
+    // on the target.
     assert!(
         total / 200 < Duration::from_micros(500),
-        "o bloco médio ({:?}) cabe nos 1,45 ms do bloco",
+        "the mean block ({:?}) fits in the block's 1.45 ms",
         total / 200
     );
     let _ = control.send_midi_at(
@@ -336,45 +336,45 @@ fn realtime_path_renders_without_allocating() {
 #[test]
 fn editor_probe_without_attaching() {
     let Some(path) = plugin_path() else {
-        println!("SKIP: sem plugin de teste (ORB_VST3_TEST_PLUGIN)");
+        println!("SKIP: no test plugin (ORB_VST3_TEST_PLUGIN)");
         return;
     };
     let _serial = lock_serial();
-    let vsti = HostedVsti::load(&path).expect("o Dexed carrega");
-    assert!(vsti.has_editor(), "o Dexed expõe um editor");
-    let (w, h) = vsti.editor_size().expect("o tamanho do editor");
-    println!("editor do Dexed: {w}x{h} (vista temporária, sem anexar)");
-    assert!(w > 0 && h > 0, "o editor tem tamanho ({w}x{h})");
-    // Abrir o editor precisa de uma janela nativa com display; esta VM não
-    // tem display, por isso a abertura fica para a Fase 2 (Windows/macOS).
+    let vsti = HostedVsti::load(&path).expect("Dexed loads");
+    assert!(vsti.has_editor(), "Dexed exposes an editor");
+    let (w, h) = vsti.editor_size().expect("the editor size");
+    println!("Dexed editor: {w}x{h} (temporary view, unattached)");
+    assert!(w > 0 && h > 0, "the editor has a size ({w}x{h})");
+    // Opening the editor needs a native window with a display; this VM has
+    // no display, so opening is left for Phase 2 (Windows/macOS).
     if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
-        println!("SKIP: abrir o editor precisa de display (Fase 2, Windows/macOS)");
+        println!("SKIP: opening the editor needs a display (Phase 2, Windows/macOS)");
     }
 }
 
-/// Fase 1 — o pior caso de contenção do caminho `HostedVsti`: a thread de áudio
-/// processa 200 blocos enquanto a thread da UI martela o medidor
-/// (`output_levels`, o mesmo mutex que `process_audio` trava em cada bloco). É
-/// um limite superior — no desenho do slot a UI nunca lê o medidor do plugin
-/// (o frame lê o pico do bus), por isso a contenção real é menor — e a média
-/// tem de caber nos 500 us do critério do spike.
+/// Phase 1 — the worst-case contention of the `HostedVsti` path: the audio
+/// thread processes 200 blocks while the UI thread hammers the meter
+/// (`output_levels`, the same mutex `process_audio` locks on every block).
+/// It is an upper bound — in the slot design the UI never reads the
+/// plugin's meter (the frame reads the bus peak), so the real contention
+/// is lower — and the mean must fit in the spike criterion's 500 us.
 #[test]
 fn block_time_under_meter_contention() {
     let Some(path) = plugin_path() else {
-        println!("SKIP: sem plugin de teste (ORB_VST3_TEST_PLUGIN)");
+        println!("SKIP: no test plugin (ORB_VST3_TEST_PLUGIN)");
         return;
     };
     let _serial = lock_serial();
-    let mut vsti = HostedVsti::load(&path).expect("o Dexed carrega");
+    let mut vsti = HostedVsti::load(&path).expect("Dexed loads");
     vsti.note_on(MidiChannel::Ch1, 60, 100, 0)
-        .expect("a nota liga");
-    // Warm-up: 10 blocos, para a inicialização preguiçosa do plugin ficar fora
-    // da medida.
+        .expect("the note turns on");
+    // Warm-up: 10 blocks, so the plugin's lazy initialization stays out of
+    // the measurement.
     let mut left = [0.0f32; BLOCK_FRAMES];
     let mut right = [0.0f32; BLOCK_FRAMES];
     for _ in 0..10 {
         vsti.process_block(&mut left, &mut right)
-            .expect("o warm-up");
+            .expect("the warm-up");
     }
     let shared = std::sync::Arc::new(Mutex::new(vsti));
     let stop = std::sync::Arc::new(AtomicBool::new(false));
@@ -401,19 +401,20 @@ fn block_time_under_meter_contention() {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .process_block(&mut left, &mut right)
-            .expect("o bloco");
+            .expect("the block");
         let took = start.elapsed();
         total += took;
         worst = worst.max(took);
     }
     stop.store(true, Ordering::Relaxed);
-    let reads = meter.join().expect("a thread do medidor");
+    let reads = meter.join().expect("the meter thread");
     let mean = total / 200;
     println!(
-        "bloco sob contenção do medidor: média {mean:?}, pior {worst:?}, {reads} leituras (200 blocos, Dexed)"
+        "block under meter contention: mean {mean:?}, worst {worst:?}, {reads} reads \
+         (200 blocks, Dexed)"
     );
     assert!(
         mean < Duration::from_micros(500),
-        "a média {mean:?} passa os 500 us"
+        "the mean {mean:?} exceeds 500 us"
     );
 }

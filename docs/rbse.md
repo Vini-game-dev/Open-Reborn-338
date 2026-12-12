@@ -4,7 +4,7 @@ Elton, 2026-12-06: the Elton Matic songs must open only in the Reborn, not in th
 OpenRB forks. The first attempt (`.rbse` as a plain RB40 file with the fork's chunks inside)
 did not block anything: the upstream loader keeps unknown chunks under RB40 and plays the
 song. So `.rbse` is now a different top-level catalog, not a different extension on the
-same file. The evidence for the first attempt is `~/workspace/research_notes/rbse-bloqueio-upstream.md`.
+same file.
 
 ## The format
 

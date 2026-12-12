@@ -28,7 +28,7 @@ pub struct SamplerBusSettings {
     /// the bus before the shared routing.
     pub own_pcf: OwnPcfSettings,
     pub own_delay: OwnDelaySettings,
-    /// The row's own DIST and COMP (Module 5, Passo 5): the sampler's dedicated rack,
+    /// The row's own DIST and COMP (Module 5, Step 5): the sampler's dedicated rack,
     /// after its own delay and before the shared routing — the same order as the
     /// dedicated racks' PCF → Delay → Dist → Comp. Always in the path, gated by
     /// `enabled`, like the row's own PCF and delay.

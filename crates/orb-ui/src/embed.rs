@@ -118,13 +118,13 @@ pub trait Embed: Send {
         let _ = row;
         false
     }
-    /// The whole song as a type-1 MIDI file (the "Converter para MIDI" button, suite plan
+    /// The whole song as a type-1 MIDI file (the "Convert to MIDI" button, suite plan
     /// §6.1): the bytes of `Reborn-338-full.mid`, from the song's patterns as edited. The
     /// default has none.
     fn convert_full_song(&mut self) -> Result<Vec<u8>, String> {
         Err("this plugin has no MIDI converter".into())
     }
-    /// Whether the live MIDI output ("Enviar notas p/ faixa") is on. The default has
+    /// Whether the live MIDI output ("Send notes to track") is on. The default has
     /// none, and then the File menu has no such item.
     fn midi_out(&self) -> bool {
         false
@@ -149,13 +149,13 @@ pub trait Embed: Send {
     fn set_routing(&mut self, r: orb_engine::frame::OutputRouting) {
         let _ = r;
     }
-    /// The plugin's live-playing settings (Options > MIDI ao vivo);
+    /// The plugin's live-playing settings (Options > Live MIDI);
     /// `None` (the default) when the plugin has none, and then the menu
     /// has no such submenu.
     fn live_midi(&self) -> Option<LiveMidiSettings> {
         None
     }
-    /// The MIDI ao vivo submenu changed a setting.
+    /// The Live MIDI submenu changed a setting.
     fn set_live_midi(&mut self, settings: LiveMidiSettings) {
         let _ = settings;
     }
@@ -184,17 +184,17 @@ pub enum LiveModTarget {
 }
 
 impl LiveModTarget {
-    /// The targets in menu order, with their Portuguese labels.
+    /// The targets in menu order, with their menu labels.
     pub const ALL: [(LiveModTarget, &'static str); 5] = [
         (LiveModTarget::Cutoff, "Cutoff"),
-        (LiveModTarget::Resonance, "Ressonância"),
+        (LiveModTarget::Resonance, "Resonance"),
         (LiveModTarget::EnvMod, "Env Mod"),
         (LiveModTarget::Decay, "Decay"),
         (LiveModTarget::Accent, "Accent"),
     ];
 }
 
-/// The plugin's live-playing settings (Options > MIDI ao vivo): the
+/// The plugin's live-playing settings (Options > Live MIDI): the
 /// remote control switch and channel, and how the keyboard plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LiveMidiSettings {

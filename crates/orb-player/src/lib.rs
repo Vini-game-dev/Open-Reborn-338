@@ -1118,7 +1118,7 @@ impl Audio {
                         Some(studio) => studio.replace_settings(settings),
                     };
                     engine.frame.sync_studio_drum_banks();
-                    // Fase 1 / T9.1 + Passo 4: the rack's modules ride the settings box;
+                    // Phase 1 / T9.1 + Step 4: the rack's modules ride the settings box;
                     // rebuild the frame's slots from them (a no-op when the list is
                     // unchanged, and empty for every old session, so nothing sounds).
                     let modules = engine
@@ -1128,7 +1128,7 @@ impl Audio {
                         .map(|studio| studio.settings.modules.clone())
                         .unwrap_or_default();
                     engine.frame.set_modules(&modules, None, &|_| None);
-                    // Module 5, Passo 5: the dedicated racks ride the same box, after the
+                    // Module 5, Step 5: the dedicated racks ride the same box, after the
                     // modules (a removed module's rack state is pruned with it); a no-op
                     // when the list is unchanged, and empty for every old session.
                     let dedicated = engine

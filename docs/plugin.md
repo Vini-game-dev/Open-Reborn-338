@@ -317,7 +317,7 @@ field, `orb`, a JSON object (version 1):
 | `remote_enabled` | whether the Standard Mapping (Remote MIDI) is on; true in a fresh instance, false when absent in a restored state (section 8) |
 | `remote_channel` | the Standard Mapping's MIDI channel, 0-based (15: channel 16, the default and when absent); a section's channel (0..3, MIDI 1..4) restores as 15 with `last_error` set, the rest of the state kept (section 8) |
 | `mode` | `"song"`, `"latch"`, `"gate"` or `"note"` (section 4; a new rack: song, a new single: note) |
-| `live` | Options > MIDI ao vivo (section 8.1): continuous velocity, the omni keyboard, transpose latch, the pitch bend range (2 or 12) and the mod wheel / aftertouch targets; absent in an older state: the defaults (all off, bend 2, cutoff) |
+| `live` | Options > Live MIDI (section 8.1): continuous velocity, the omni keyboard, transpose latch, the pitch bend range (2 or 12) and the mod wheel / aftertouch targets; absent in an older state: the defaults (all off, bend 2, cutoff) |
 | `preview` | the preview set (section 4.2): an object of parameter id to value, or null before the first preview; an id it lacks takes the parameter's value |
 | `routing` | Options > Output Routing (section 13.1, task-300): an object of a box's stable key ("mix.303-1" .. "mix.909", "808.bd" .. "909.rc") to whether it is checked; absent (a state of the released build) or a key absent: checked |
 
@@ -401,7 +401,7 @@ For the editor (task-201), on `OrbParams` (`OrbPlugin::orb_params`):
   the process side sees. Otherwise the editor sets the parameter.
 - `mode()`, `set_mode(m)` (task-217): pattern or note mode, kept in the state (`mode`); the
   process side reads it before each block (and at each note).
-- `midi_out()`, `set_midi_out(on)` (File > Enviar notas p/ faixa): the live MIDI output on
+- `midi_out()`, `set_midi_out(on)` (File > Send notes to track): the live MIDI output on
   or off (section 14); on, the tracks are sent at once (`send_live_tracks()`), and the editor
   rebuilds them when the song, the patterns, the mode or the single's row changes. The flag is
   runtime-only, never saved. `midi_out_status()` is the editor status line's data while
@@ -788,7 +788,7 @@ bounce) start from.
 is **on in a fresh instance** (the original's Remote MIDI Control defaults to off [G], 0x41C293,
 `docs/midi.md`; a controller's knobs should work without hunting for a switch, and a restored
 state loads exactly as it was saved — absent `remote_enabled` reads as off; no host parameter).
-Options > MIDI ao vivo in the editor turns it on and off and picks the channel. When on, it listens on the remote channel,
+Options > Live MIDI in the editor turns it on and off and picks the channel. When on, it listens on the remote channel,
 MIDI channel 16 by default (`remote_channel`); any channel but 1..4 is allowed. A section's
 channel (1..4) is refused by `set_remote_channel`; in a restored state it becomes channel 16
 with `last_error` set, and the rest of the state (song, patterns, controls) is kept. Channels
@@ -815,7 +815,7 @@ host sent (also those nothing maps, and in the preview, which ignores them): the
 
 ### 8.1 Playing live: the keyboard, the wheels and the pedal
 
-Options > MIDI ao vivo (the plugin editor only) holds the live-playing settings, kept in the
+Options > Live MIDI (the plugin editor only) holds the live-playing settings, kept in the
 state's `live` key. A fresh **single** is an instrument: Note Mode with the omni keyboard on,
 so notes on any channel of its track play it. A fresh **rack** stays in Song Mode. A note that
 arrives in Song Mode says so on the status line instead of staying silent.
@@ -833,7 +833,7 @@ arrives in Song Mode says so on the status line instead of staying silent.
   303's pattern by the note's distance from note 36 (the written pitch), clamped to ±24
   semitones; the drums and the other 303 are untouched, releasing the note returns to the
   written pitch, and the last note held wins. In Latch/Gate Pattern Mode notes above 31
-  transpose (0..31 keep selecting/gating patterns). Options > MIDI ao vivo can latch the
+  transpose (0..31 keep selecting/gating patterns). Options > Live MIDI can latch the
   transposition until the next note instead. With no transposition active the render is
   byte-identical (the corpus golden is unchanged).
 - **The wheels and the pedal** act on the 303 of the channel (on the remote channel, on the
@@ -2100,7 +2100,7 @@ to the song the engine loads, never to the file (`Song::parse` followed by `Song
 reproduces the input exactly), and the document keeps the file's bytes for the round-trip.
 Opening a song in a 303 plugin asks which 303 to load when the song has two (always ask
 with two or more instances of the kind, the first pre-selected; one instance loads
-straight in). The picker is an editor window ("Qual 303 carregar?"); the choice is kept
+straight in). The picker is an editor window ("Which 303 to load?"); the choice is kept
 for the restores, which re-filter the same way. Channel 1 plays as the picked instance's
 section channel (`docs/midi.md` section 5.1); the other section channels are dropped.
 
@@ -2115,7 +2115,7 @@ follow-up. A lane whose bytes do not decode stays empty, silently in the plugin 
 standalone warns in its status bar; surfacing the skipped lanes in the editor is a
 follow-up).
 
-**Converter para MIDI (Fase 4).** File > Converter para MIDI... writes the whole song as a
+**Convert to MIDI (Phase 4).** File > Convert to MIDI... writes the whole song as a
 type-1 MIDI file (`Reborn-338-full.mid`, through the native save dialog): the conductor
 track "Reborn 338" (the tempo as Set Tempo, the loop as two markers), one track per
 instrument plus Master, walking the arrangement bar by bar in song mode (the selected
@@ -2130,10 +2130,10 @@ repeats inside the bar (step k mod L). The range is the whole arrangement, not t
 toggle notes on the remote channel (section 11); the 909 flam is a grace note after the
 hit. What does not travel: the kits and mods, the dedicated racks' other knobs and enabled
 flags, the vintage. What D9 still covers is only the live performance *new, inside Reborn*:
-an automation recorder for that does not exist yet (Fase 4b).
+an automation recorder for that does not exist yet (Phase 4b).
 
-**Enviar notas p/ faixa (the live MIDI output).** File > Enviar notas p/ faixa (a checkable
-item, right after Converter para MIDI...) sends the song's notes to the DAW live, while the
+**Send notes to track (the live MIDI output).** File > Send notes to track (a checkable
+item, right after Convert to MIDI...) sends the song's notes to the DAW live, while the
 song plays, instead of writing a file: the same notes, channels and timing as the Converter
 (`crates/orb-plugin/src/live_out.rs`, `crates/orb-player/src/live_out.rs`; the tracks are
 built from the song and its patterns as edited, `OrbParams::build_live_tracks`, and sent as
@@ -2154,10 +2154,10 @@ song sends nothing (it has no `.rbs` to build the tracks from); pattern switches
 notes or panel buttons (Latch/Gate) are not followed — the tracks are the song as edited, as
 the export; across a song load while playing, the notes may briefly mismatch (the output is
 silenced while the new song is pending). While it is on, the editor's status line says
-what it is doing instead of staying silent: the prepared note count and "dê Play no
+what it is doing instead of staying silent: the prepared note count and "press Play in
 Ableton" while the host transport is stopped, a warning that the panel's own Play
-(preview) does not send, "sem música .rbs carregada" when there is no song to build
-from, "Enviando notas p/ faixa" while the host plays, and the count of sends the host
+(preview) does not send, "no .rbs song loaded" when there is no song to build
+from, "Sending notes to track" while the host plays, and the count of sends the host
 refused. Every wrapper declares the bus and sends through the shared
 `OrbPlugin::send_midi_out` — the singles included, so one single per track really has
 its own "Note Output". The Converter stays as the fallback: it writes the file.

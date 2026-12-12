@@ -1,4 +1,4 @@
-//! One instrument's dedicated FX rack (Module 5, Passo 5): the four effects of the
+//! One instrument's dedicated FX rack (Module 5, Step 5): the four effects of the
 //! Master strip (PCF, delay, distortion, compressor) as one instrument's own inserts,
 //! in series before the shared Master inserts. The signal path is instrument → dedicated
 //! (when the instrument has one) → Master → export; without a dedicated rack the

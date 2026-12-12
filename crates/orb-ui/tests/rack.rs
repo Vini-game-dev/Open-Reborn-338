@@ -1,4 +1,4 @@
-//! The modular rack (Module 5, Passo 1): duplicating and removing the modules a
+//! The modular rack (Module 5, Step 1): duplicating and removing the modules a
 //! song already holds, and their dedicated racks, in both skins. Runs with the
 //! `rack-modular` flag; without it the rack is the fixed one and these commands
 //! do not exist. The rack is fixed: nothing adds a module any more, so the

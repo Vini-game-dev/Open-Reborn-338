@@ -1,14 +1,14 @@
-//! The VSTi module's device (T10 Fase 1 / Passo 4): a VST3 instrument behind the
+//! The VSTi module's device (T10 Phase 1 / Step 4): a VST3 instrument behind the
 //! generic slot. A module without a plugin — no path, no `vst-host` feature, or a
 //! load that failed — is silence, never an error: the song keeps playing and the
-//! module waits for its plugin (Passo 5's load).
+//! module waits for its plugin (Step 5's load).
 //!
 //! The device owns the plugin on the audio thread and drains its slot's MIDI queue
 //! there, so no MIDI crosses a thread: `note_on`/`note_off` run in `midi_event`,
 //! `process_block` in `process`. The only lock in the path is the one the host
 //! takes inside `process_audio` for its output meter (see `output_levels`): the UI
 //! never reads the plugin's meter — the frame reads the bus peak instead — so in
-//! this design that mutex is never contended across threads; the Fase 1 test
+//! this design that mutex is never contended across threads; the Phase 1 test
 //! measures the contended worst case anyway, as an upper bound.
 
 #[cfg(all(feature = "vst-host", not(target_arch = "wasm32")))]
@@ -20,7 +20,7 @@ use crate::frame::{Block, BlockContext, ChannelDevice, SongDevice};
 use crate::rack::MidiEvent;
 use crate::rack::{ModuleDevice, ModuleSpec};
 
-/// The state blob ceiling (Fase 3's `RPLG` chunk): a blob above it is refused with
+/// The state blob ceiling (Phase 3's `RPLG` chunk): a blob above it is refused with
 /// a warning, never truncated.
 pub const PLUGIN_STATE_MAX: usize = 16 * 1024 * 1024;
 
@@ -87,7 +87,7 @@ impl VstiDevice {
             .map(|plugin| plugin.info().name.as_str())
     }
 
-    /// The plugin's raw state blob (Fase 3's `RPLG` chunk): `None` with no
+    /// The plugin's raw state blob (Phase 3's `RPLG` chunk): `None` with no
     /// plugin, on error, or over the 16 MiB cap.
     pub fn plugin_state(&self) -> Option<Vec<u8>> {
         let blob = self.plugin.as_ref()?.save_state().ok()?;
@@ -102,7 +102,7 @@ impl VstiDevice {
         }
     }
 
-    /// The plugin's declared latency, in samples (Fase 4 compensates it).
+    /// The plugin's declared latency, in samples (Phase 4 compensates it).
     pub fn latency_samples(&self) -> u32 {
         self.plugin
             .as_ref()

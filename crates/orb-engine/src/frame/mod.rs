@@ -395,7 +395,7 @@ pub trait ChannelDevice: SongDevice {
     /// queue ([`crate::rack::MidiEvent`]). The default ignores it — only the
     /// VSTi and the native kinds ([`Tb303`](crate::tb303::Tb303),
     /// [`Tr808`](crate::tr808::Tr808), [`Tr909`](crate::tr909::Tr909)) consume
-    /// the queue (the native kinds get their notes from the sequencer in Fase 1,
+    /// the queue (the native kinds get their notes from the sequencer in Phase 1,
     /// and from `live_note_*` while stopped).
     fn midi_event(&mut self, _event: &crate::rack::MidiEvent) {}
     /// Not in the original: which of the device's sounds are sounding after the last block and
@@ -1133,12 +1133,12 @@ pub struct Frame {
     /// Optional Studio instruments (the 3-M4T1C sampler); `None` keeps the original
     /// rendering exactly. Prepared outside the audio callback and swapped in whole.
     pub studio: Option<Box<crate::studio::Studio>>,
-    /// The modular rack's modules (Fase 1 / T9.1 + Passo 4): each holds its device,
+    /// The modular rack's modules (Phase 1 / T9.1 + Step 4): each holds its device,
     /// its MIDI queue and its mix state; the block loop renders them after the four
     /// fixed channels, before the sampler. An empty list (the default, and what every
     /// old song loads with) renders exactly the fixed rack.
     pub modules: Vec<crate::rack::ModuleSlot>,
-    /// The dedicated FX racks' settings, by owner (Module 5, Passo 5): the frame's
+    /// The dedicated FX racks' settings, by owner (Module 5, Step 5): the frame's
     /// carrier of the `RACK` v2 flags (modules) and the `RFXD` chunk (fixed
     /// machines) — which instruments have a dedicated rack and with which settings.
     /// Empty for every old song; the sampler's own inserts live in the Studio's bus,
@@ -1264,8 +1264,8 @@ impl Frame {
     }
 
     /// A module slot's mix state at install: the fixed channels' defaults (level 100,
-    /// pan 64 centered, no send) until the mixer learns module strips (Passo 0,
-    /// decisão 7). The targets come from the same tables the fixed channels mix with.
+    /// pan 64 centered, no send) until the mixer learns module strips (Step 0,
+    /// decision 7). The targets come from the same tables the fixed channels mix with.
     fn module_mix(tables: &Tables, vintage: bool) -> ChannelState {
         let t = &tables.level;
         let pan = &tables.pan;
@@ -1283,12 +1283,12 @@ impl Frame {
         }
     }
 
-    /// Rebuild the rack's modules from a module list (Fase 0 / T9.1): a no-op when the
+    /// Rebuild the rack's modules from a module list (Phase 0 / T9.1): a no-op when the
     /// list is the one already built, so a settings swap that only touches the sampler
     /// does not reallocate on the audio thread. `kits` resolves a drum module's kit to
     /// its sample set; the player passes a resolver that knows the mods folder in
     /// Phase 1, and until then every drum module falls back to the song's kit (or
-    /// builds silent without one). Each built module becomes a slot (Passo 4) with
+    /// builds silent without one). Each built module becomes a slot (Step 4) with
     /// its own MIDI queue and mix state, sounding from the next block.
     pub fn set_modules(
         &mut self,
@@ -1333,7 +1333,7 @@ impl Frame {
         });
     }
 
-    /// Rebuild the dedicated racks from a rack list (Module 5, Passo 5): a no-op when
+    /// Rebuild the dedicated racks from a rack list (Module 5, Step 5): a no-op when
     /// the list is the one already built, so a settings swap that only touches the
     /// sampler does not reallocate on the audio thread. A rack that appears gets fresh
     /// state; one that disappears loses its state; a settings change that keeps the
@@ -1634,7 +1634,7 @@ impl Frame {
             if let Some(w) = self.devices.channels[c].stack_word() {
                 self.stack_word = Some(w);
             }
-            // the channel's dedicated rack (Module 5, Passo 5): after the device fills
+            // the channel's dedicated rack (Module 5, Step 5): after the device fills
             // the bus, before the shared inserts — the rack belongs to this instrument
             // alone, and the shared inserts still apply after it. Without a rack the
             // bus is untouched, so old songs render byte-identically.
@@ -1725,12 +1725,12 @@ impl Frame {
                 gr += dr;
             }
         }
-        // The modular rack's modules (Fase 1 / T9.1 + Passo 4): after the four fixed
+        // The modular rack's modules (Phase 1 / T9.1 + Step 4): after the four fixed
         // channels, before the sampler — each module drains its MIDI queue into its
         // device, renders into the shared bus and mixes into l/r with its own
         // level/pan, the fixed channels' math. No shared inserts here (the mixer's
-        // routing buttons do not exist for modules yet — Passo 0, decisão 7); the
-        // dedicated rack (Passo 5) inserts before this mix. Insert/Send modules
+        // routing buttons do not exist for modules yet — Step 0, decision 7); the
+        // dedicated rack (Step 5) inserts before this mix. Insert/Send modules
         // build but do not sound in this loop, and no per-module tap is written
         // (extending `Taps` would change the ReWire/export layout — state.md).
         // An empty list renders nothing here: old songs are byte-identical.
@@ -1744,7 +1744,7 @@ impl Frame {
                 continue;
             };
             device.process(bus, &ctx);
-            // the module's dedicated rack (Module 5, Passo 5): after the device, before
+            // the module's dedicated rack (Module 5, Step 5): after the device, before
             // its meter, send and mix — as the fixed channels' racks run before theirs
             let owner = crate::studio::DedicatedOwner::Module(slot.instance.spec.id);
             if let Some(spec) = self.dedicated.iter().find(|spec| spec.owner == owner)

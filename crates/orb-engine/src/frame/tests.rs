@@ -1818,7 +1818,7 @@ mod routing {
     }
 
     /// A channel device that records the MIDI it gets and writes a constant: the
-    /// slot's probe for Passo 4 (the VSTi's proof with a real plugin is the Dexed
+    /// slot's probe for Step 4 (the VSTi's proof with a real plugin is the Dexed
     /// test, `tests/vsti_slot.rs`).
     struct Probe {
         notes: Rc<RefCell<Vec<crate::rack::MidiEvent>>>,
@@ -1856,7 +1856,7 @@ mod routing {
         (e, notes)
     }
 
-    /// Passo 4, acceptance 4: the slot passes MIDI and returns audio — the queued
+    /// Step 4, acceptance 4: the slot passes MIDI and returns audio — the queued
     /// notes reach the device in order, the constant reaches l/r (center pan, so
     /// both sides alike), the queue drains and nothing is dropped.
     #[test]
@@ -1925,7 +1925,7 @@ mod routing {
         );
     }
 
-    /// Passo 4: a silent module renders nothing new — the same block, bit for bit,
+    /// Step 4: a silent module renders nothing new — the same block, bit for bit,
     /// with and without it (old songs are byte-identical), through the real install
     /// path (`set_modules` with a plugin-less VSTi, which builds silent).
     #[test]
@@ -1949,7 +1949,7 @@ mod routing {
         assert_eq!(r0, r1);
     }
 
-    /// Passo 4: a full queue drops the event and counts it, never blocks — 300
+    /// Step 4: a full queue drops the event and counts it, never blocks — 300
     /// notes into a 256-deep queue leave 256 queued and 44 dropped.
     #[test]
     fn module_midi_queue_full_drops_and_counts() {
@@ -2005,7 +2005,7 @@ mod routing {
         }
     }
 
-    /// Passo 5: a dedicated rack with every effect off leaves the music untouched —
+    /// Step 5: a dedicated rack with every effect off leaves the music untouched —
     /// the rack is in the path but gates off, so the block is bit for bit the same.
     #[test]
     fn a_dedicated_rack_off_is_byte_identical() {
@@ -2021,7 +2021,7 @@ mod routing {
         assert_eq!(r0, r1);
     }
 
-    /// Passo 5: with the distortion on, the owner's sound changes — and only that
+    /// Step 5: with the distortion on, the owner's sound changes — and only that
     /// instrument's: a rack on channel 0 leaves channel 1 alone bit for bit.
     #[test]
     fn a_dedicated_distortion_changes_only_its_own_channel() {
@@ -2042,7 +2042,7 @@ mod routing {
         assert_eq!(r0, r1);
     }
 
-    /// Passo 5: the dedicated rack sits before the Master — with the master gain at
+    /// Step 5: the dedicated rack sits before the Master — with the master gain at
     /// zero the rack's distortion is silent too.
     #[test]
     fn a_dedicated_rack_passes_through_the_master() {
@@ -2056,7 +2056,7 @@ mod routing {
         assert_eq!(r, [0.0; BLOCK]);
     }
 
-    /// Passo 5: a module's own rack changes the module and nothing else — and a rack
+    /// Step 5: a module's own rack changes the module and nothing else — and a rack
     /// on a fixed channel leaves a module untouched.
     #[test]
     fn a_modules_dedicated_rack_changes_only_the_module() {
@@ -2083,7 +2083,7 @@ mod routing {
         assert!(l1[63] > 0.001);
     }
 
-    /// Passo 5: removing the rack returns the channel to the Master — the next
+    /// Step 5: removing the rack returns the channel to the Master — the next
     /// block is bit for bit the block of an engine that never had a rack.
     #[test]
     fn removing_a_dedicated_rack_returns_the_channel_to_the_master() {

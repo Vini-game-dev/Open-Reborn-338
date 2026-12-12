@@ -1,7 +1,7 @@
 //! The live MIDI output's tracks: what the plugin sends to the DAW while the song plays.
 //!
 //! The plugin's main thread builds them from the file export's tracks (`orb-plugin`'s
-//! `clip::full_tracks`): the same notes, channels and timing as the "Converter para MIDI"
+//! `clip::full_tracks`): the same notes, channels and timing as the "Convert to MIDI"
 //! file, only sent live instead of written. The process side's scheduler (`orb-plugin`'s
 //! `live_out::LiveOut`) walks them against the engine's position and emits the note-ons
 //! and note-offs whose tick the block covers.

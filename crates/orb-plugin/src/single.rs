@@ -111,7 +111,7 @@ pub fn pick_fixed(kind: Kind) -> Pick {
 }
 
 /// The song row the instance plays: the panel row a fixed single-machine plugin shows
-/// alone (Fase 1b) and the Converter's `only` (suite plan §6.1). The 303s are rows 0/1,
+/// alone (Phase 1b) and the Converter's `only` (suite plan §6.1). The 303s are rows 0/1,
 /// the drums row 2, the sampler row 4 (its track is named, with no device notes).
 /// `None`: the full rack — the rack itself, and a module single, whose module is no
 /// fixed row.

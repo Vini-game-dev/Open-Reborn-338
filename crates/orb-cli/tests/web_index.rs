@@ -408,7 +408,7 @@ fn styles_and_midi_left_out() {
     let styles = d.join("styles.json");
     std::fs::write(
         &styles,
-        r#"{"songs/Calm.rbs":"techno","songs/sub folder/Upper.RBS":"acid","songs/fake.rbs":"midi (não é .rbs)","songs/nope.rbs":"house"}"#,
+        r#"{"songs/Calm.rbs":"techno","songs/sub folder/Upper.RBS":"acid","songs/fake.rbs":"midi (not .rbs)","songs/nope.rbs":"house"}"#,
     )
     .unwrap();
     let out = d.join("s.json");

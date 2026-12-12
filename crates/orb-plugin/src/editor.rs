@@ -531,7 +531,7 @@ impl NiceEguiApp for EditorApp {
         if let Some(p) = &mut self.probe {
             p.frame(ui.ctx().content_rect().size(), ui.ctx().pixels_per_point());
         }
-        // a single-machine plugin shows only its own row (Fase 1b): the focus mode,
+        // a single-machine plugin shows only its own row (Phase 1b): the focus mode,
         // pinned on that row, so the Back button cannot open the whole rack; the
         // rack and a module single keep the full panel. With no instance picked
         // yet — the first open, and after File > New, which clears the pick —
@@ -1468,7 +1468,7 @@ impl EditorEmbed {
             return;
         };
         let mut close = false;
-        egui::Window::new("Reborn 338 — as outras instâncias")
+        egui::Window::new("Reborn 338 — the other instances")
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -1551,7 +1551,7 @@ impl Embed for EditorEmbed {
         Ok(())
     }
 
-    /// The whole song as a type-1 MIDI file (the "Converter para MIDI" button, suite plan
+    /// The whole song as a type-1 MIDI file (the "Convert to MIDI" button, suite plan
     /// §6.1): the song's patterns as edited.
     fn convert_full_song(&mut self) -> Result<Vec<u8>, String> {
         let Some(bytes) = self.params.song() else {
@@ -1590,7 +1590,7 @@ impl Embed for EditorEmbed {
         Ok(crate::clip::full_song(&f))
     }
 
-    /// Whether the live MIDI output ("Enviar notas p/ faixa") is on.
+    /// Whether the live MIDI output ("Send notes to track") is on.
     fn midi_out(&self) -> bool {
         self.params.midi_out()
     }
@@ -1627,7 +1627,7 @@ impl Embed for EditorEmbed {
     }
 
     /// The single-machine picker's question (D7): which instance of this plugin's kind to
-    /// load from the song that waits. The first is pre-selected; Carregar loads it, Cancelar
+    /// load from the song that waits. The first is pre-selected; Load loads it, Cancel
     /// keeps the song that plays.
     fn show_windows(&mut self, ui: &mut egui::Ui) {
         self.rebuild_live_tracks();
@@ -1644,13 +1644,13 @@ impl Embed for EditorEmbed {
         };
         let mut load: Option<crate::single::Single> = None;
         let mut cancel = false;
-        egui::Window::new(format!("Qual {} carregar?", kind.name()))
+        egui::Window::new(format!("Load which {}?", kind.name()))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ui.ctx(), |ui| {
                 ui.label(format!(
-                    "A música tem {} {} — escolha qual carregar neste plugin:",
+                    "The song has {} {}s — choose which one to load in this plugin:",
                     instances.len(),
                     kind.name()
                 ));
@@ -1660,10 +1660,10 @@ impl Embed for EditorEmbed {
                     }
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Carregar").clicked() {
+                    if ui.button("Load").clicked() {
                         load = Some(instances[*selected]);
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button("Cancel").clicked() {
                         cancel = true;
                     }
                 });
@@ -1715,7 +1715,7 @@ impl Embed for EditorEmbed {
         self.params.set_routing(r);
     }
 
-    /// Options > MIDI ao vivo, kept in the state.
+    /// Options > Live MIDI, kept in the state.
     fn live_midi(&self) -> Option<LiveMidiSettings> {
         let live = self.params.live_settings();
         Some(LiveMidiSettings {
@@ -1769,8 +1769,15 @@ impl Embed for EditorEmbed {
         }
         Some(
             match code {
-                1 => "Nota recebida em Song Mode: ela transpõe o pattern do 303 enquanto                       estiver segurada (nota 36 é o tom escrito). Para tocar o instrumento,                       mude para Note Mode.",
-                _ => "Nota recebida, mas em Song Mode o teclado não dispara a bateria. Para                       tocar, mude para Note Mode.",
+                1 => {
+                    "Note received in Song Mode: it transposes the 303's pattern while \
+                      held (note 36 is the written pitch). To play the instrument, \
+                      switch to Note Mode."
+                }
+                _ => {
+                    "Note received, but in Song Mode the keyboard does not trigger the \
+                      drums. To play, switch to Note Mode."
+                }
             }
             .into(),
         )
@@ -1846,33 +1853,33 @@ fn instance_target(t: UiLiveTarget) -> LiveTarget {
 /// old silence; events the host refused are counted on the same line.
 fn midi_out_status_text(s: &instance::MidiOutStatus) -> String {
     let notes = if s.notes == 1 {
-        "1 nota".to_string()
+        "1 note".to_string()
     } else {
-        format!("{} notas", s.notes)
+        format!("{} notes", s.notes)
     };
     let prepared = if s.notes == 1 {
-        "1 nota preparada".to_string()
+        "1 note ready".to_string()
     } else {
-        format!("{} notas preparadas", s.notes)
+        format!("{} notes ready", s.notes)
     };
     let mut text = match &s.error {
         Some(e) if e == "no song loaded" => {
-            "Enviar notas ligado, mas sem música .rbs carregada — abra uma música".into()
+            "Send notes to track is on, but no .rbs song is loaded — open a song".into()
         }
-        Some(e) => format!("Enviar notas ligado, mas não deu para preparar as notas: {e}"),
-        None if s.notes == 0 => "Enviar notas ligado, mas nenhuma nota preparada".into(),
+        Some(e) => format!("Send notes to track is on, but the notes could not be prepared: {e}"),
+        None if s.notes == 0 => "Send notes to track is on, but no notes are ready".into(),
         None if s.previewing => format!(
-            "Enviar notas ligado ({notes}), mas o Play do painel não envia — dê Play \
-             no Ableton"
+            "Send notes to track is on ({notes}), but the panel's Play does not send — \
+             press Play in Ableton"
         ),
         None if !s.host_playing => {
-            format!("Enviar notas ligado ({prepared}) — dê Play no Ableton")
+            format!("Send notes to track is on ({prepared}) — press Play in Ableton")
         }
-        None => format!("Enviando notas p/ faixa ({prepared})"),
+        None => format!("Sending notes to track ({prepared})"),
     };
     if s.dropped > 0 {
-        let events = if s.dropped == 1 { "evento" } else { "eventos" };
-        text += &format!("; o host descartou {} {events}", s.dropped);
+        let events = if s.dropped == 1 { "event" } else { "events" };
+        text += &format!("; the host dropped {} {events}", s.dropped);
     }
     text
 }
@@ -1895,10 +1902,10 @@ fn parallel_hint(
         return None;
     }
     Some(format!(
-        "O arquivo também tem {}. Abra outra faixa MIDI com este plugin, carregue o mesmo \
-         arquivo e escolha {} na pergunta: as faixas tocam juntas, no tempo do host.",
+        "The file also has {}. Open another MIDI track with this plugin, load the same \
+         file and choose {} when asked: the tracks play together, in the host's tempo.",
         others.join(", "),
-        others.join(" ou ")
+        others.join(" or ")
     ))
 }
 
@@ -1947,7 +1954,7 @@ mod tests {
         };
         assert_eq!(
             midi_out_status_text(&base),
-            "Enviar notas ligado (242 notas preparadas) — dê Play no Ableton"
+            "Send notes to track is on (242 notes ready) — press Play in Ableton"
         );
         assert_eq!(
             midi_out_status_text(&instance::MidiOutStatus {
@@ -1955,8 +1962,8 @@ mod tests {
                 host_playing: true,
                 ..base.clone()
             }),
-            "Enviar notas ligado (242 notas), mas o Play do painel não envia — dê Play \
-             no Ableton"
+            "Send notes to track is on (242 notes), but the panel's Play does not send — \
+             press Play in Ableton"
         );
         assert_eq!(
             midi_out_status_text(&instance::MidiOutStatus {
@@ -1964,7 +1971,7 @@ mod tests {
                 error: Some("no song loaded".into()),
                 ..base.clone()
             }),
-            "Enviar notas ligado, mas sem música .rbs carregada — abra uma música"
+            "Send notes to track is on, but no .rbs song is loaded — open a song"
         );
         assert_eq!(
             midi_out_status_text(&instance::MidiOutStatus {
@@ -1972,7 +1979,7 @@ mod tests {
                 dropped: 3,
                 ..base
             }),
-            "Enviando notas p/ faixa (242 notas preparadas); o host descartou 3 eventos"
+            "Sending notes to track (242 notes ready); the host dropped 3 events"
         );
     }
 

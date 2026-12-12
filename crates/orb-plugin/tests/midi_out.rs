@@ -1,5 +1,5 @@
-//! The live MIDI output ("Enviar notas p/ faixa"): the notes the plugin sends while the
-//! song plays are the notes the file export ("Converter para MIDI") writes, on the same
+//! The live MIDI output ("Send notes to track"): the notes the plugin sends while the
+//! song plays are the notes the file export ("Convert to MIDI") writes, on the same
 //! channels and at the same ticks — only sent live instead of written to a file.
 //! (`docs/plugin.md` section on the live MIDI output.)
 
@@ -113,7 +113,7 @@ fn parse1(f: &[u8]) -> (Option<u32>, Vec<Ev>) {
     (tempo, events)
 }
 
-/// The file export's bytes for the params' song (the "Converter para MIDI" path), with
+/// The file export's bytes for the params' song (the "Convert to MIDI" path), with
 /// the mode override the live output applies (the tracks match what the engine plays).
 fn export(p: &OrbParams) -> Vec<u8> {
     let bytes = p.song().expect("a song loaded");
