@@ -1,3 +1,10 @@
+## 2026-12-12 (Web cache-busting — branch `web-asset-cache-busting`, base `b1e0901`)
+
+- Diagnóstico (Elton 20:16 -03, webapp ainda com a 707 antiga após integração `70cab02` + Pages success): deploy provado certo — bundle ao vivo `/web/pkg/orb_web_bg.wasm` (Last-Modified 23:02 UTC, 36.497.799 bytes) contém "Kit Padrão 01"/"Techno 01"/"Hard Techno 01"/"Schranz 01"/"Drum and Bass 01". Causa: cache do aparelho — Pages serve `max-age=600`, nomes de asset nunca mudam, sem service worker; aba/cache do Chrome Android segurou o módulo antigo.
+- Correção: `scripts/stamp-web-assets.py` carimba `?v=<sha256[:12]>` nas URLs de `pkg/*.js`, `pkg/*_bg.wasm` e `orb_worklet.wasm` no index gerado, chamado por `build-web.sh` e `build-live-web.sh`; URL ausente falha o build. Servidor ignora a query, então index velho em cache (≤10 min) continua carregando assets válidos.
+- Testes: stamp nos dois HTML reais (3 URLs cada), modo de falha exit 1, `bash -n` nos dois scripts. Não testado: aparelho do Elton (ele confirma recarregando).
+- Falta: revisor → QC → integração → deploy Pages → verificação ao vivo das URLs carimbadas.
+
 ## 2026-12-12 (Live PA celular foco A/B — branch `live-pa-celular-foco-ab`, base `c555fcf`, NÃO mergeado)
 
 - Ordem do Elton (12/12 13:35): mockup real do Live PA no celular, foco numa instância com troca A/B grande (proposta 1 da revisão design/usabilidade, P0 celular ilegível). Confirmação da worktree 13:41.
