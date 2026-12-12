@@ -460,8 +460,19 @@ continuous parameters, their rounding and the released build's mapping and state
 (`continuous.rs`, task-275; their VST3 step counts and normalized values through the export in
 `exports.rs`), the state
 (`state.rs`, with a test mod made from the standard mod: renamed, the 808's and 909's bass drum
-and first snare swapped), no allocation in `process` (`no_alloc.rs`, a counting allocator, and
-the process side's sources checked for lock types), and the exports (`exports.rs`): it builds
+and first snare swapped), no allocation in `process` (`no_alloc.rs`, a counting allocator armed
+around the whole process side — the simulated host's modes, preview, edits, song and mod
+loads and state restore at 44.1/48/44.101 kHz, plus the conditional paths: a chosen
+controller map with the capture ring armed, a Learn binding, the live MIDI output into a
+reused buffer, a module single's notes and StudioParam automation creating the dedicated
+racks; task-409 zeroed the 409 events the song-load segment used to count — the Studio
+with its synthetic-room convolver built on the audio thread when the first settings
+box arrived, now a spare built on the main thread and replenished through the
+command queue; the same task removed the dedicated-list clone per StudioParam
+change, the per-note `Vec` of a module single, the per-block MIDI-out `Vec` and
+the controller map's per-block `try_lock` (a triple buffer now, the capture ring
+lock-free)), and the process side's sources checked for
+lock types, and the exports (`exports.rs`): it builds
 the library, loads it with the dynamic loader, checks the VST3 factory's class info and
 plays a note at frame 0 of the first playing block (task-226) through the VST3 C API. A real host, REAPER, is the opt-in
 `reaper.rs` (task-244, section 7.1). `sync.rs` (task-198) runs a simulated host transport

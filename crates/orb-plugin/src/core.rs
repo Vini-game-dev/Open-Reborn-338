@@ -328,9 +328,14 @@ struct Engine {
     /// The controller map's routing state (focused instrument,
     /// bank, smoothing): one instance in the plugin.
     controller_routing: orb_player::controllers::ControllerRouting,
-    /// The controller map id the pickup was seeded for (`None`:
-    /// no map / not seeded yet).
-    controller_seeded: Option<String>,
+    /// The controller map (Options > Controladora), owned by
+    /// the process side: the editor writes it through the
+    /// triple buffer, no lock in `process` (task-409).
+    controller_out: triple_buffer::Output<Option<orb_controllers::compiled::CompiledMap>>,
+    /// The hash of the controller map id the pickup was seeded
+    /// for (`None`: no map / not seeded yet; a hash, so seeding
+    /// allocates no `String`).
+    controller_seeded: Option<u64>,
     /// The live MIDI output's scheduler.
     live_out: LiveOut,
 }
@@ -1111,24 +1116,28 @@ impl Engine {
         self.controller_routing
             .set_context(snap.tempo, snap.playing, snap.tick);
         self.controller_routing.set_loop_on(snap.loop_on);
-        if let Ok(mut slot) = self.shared.controller.try_lock() {
-            match slot.as_mut() {
-                Some(compiled) => {
-                    let value_of = |target: &orb_controllers::Target| {
-                        let resolved = orb_controllers::targets::resolve(target, focused)?;
-                        orb_player::controllers::software_value(
-                            resolved, &snap, &[0; 33], 100, 64, 1.0,
-                        )
-                    };
-                    if self.controller_seeded.as_deref() != Some(compiled.id()) {
-                        compiled.seed_software(value_of);
-                        self.controller_seeded = Some(compiled.id().to_string());
-                    } else {
-                        compiled.refresh_software(value_of);
-                    }
+        self.controller_out.update();
+        match self.controller_out.output_buffer_mut().as_mut() {
+            Some(compiled) => {
+                let value_of = |target: &orb_controllers::Target| {
+                    let resolved = orb_controllers::targets::resolve(target, focused)?;
+                    orb_player::controllers::software_value(resolved, &snap, &[0; 33], 100, 64, 1.0)
+                };
+                // FNV-1a of the id: seeding allocates nothing
+                let id_hash = compiled
+                    .id()
+                    .bytes()
+                    .fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+                    });
+                if self.controller_seeded != Some(id_hash) {
+                    compiled.seed_software(value_of);
+                    self.controller_seeded = Some(id_hash);
+                } else {
+                    compiled.refresh_software(value_of);
                 }
-                None => self.controller_seeded = None,
             }
+            None => self.controller_seeded = None,
         }
         let dt_ms = BLOCK as f32 / ENGINE_RATE as f32 * 1000.0;
         let mut routed = orb_player::controllers::RoutedBuf::new();
@@ -1173,34 +1182,33 @@ impl Engine {
             },
             _ => return false,
         };
-        let Ok(mut slot) = self.shared.controller.try_lock() else {
-            return false;
-        };
-        let Some(compiled) = slot.as_mut() else {
-            return false;
-        };
-        let mut actions = [RtAction::default(); MAX_ACTIONS];
-        let n = compiled.feed(msg, &mut actions);
-        if !compiled.last_consumed() {
-            return false;
-        }
+        self.controller_out.update();
         let mut routed = orb_player::controllers::RoutedBuf::new();
-        for action in &actions[..n] {
-            let Some(target) = compiled.target(action.entry) else {
-                continue;
+        {
+            let Some(compiled) = self.controller_out.output_buffer_mut().as_mut() else {
+                return false;
             };
-            if target.instance == Instance::B {
-                continue;
+            let mut actions = [RtAction::default(); MAX_ACTIONS];
+            let n = compiled.feed(msg, &mut actions);
+            if !compiled.last_consumed() {
+                return false;
             }
-            let Some(resolved) =
-                orb_controllers::targets::resolve(target, self.controller_routing.focused())
-            else {
-                continue;
-            };
-            self.controller_routing
-                .apply(resolved, action.kind, &mut routed);
+            for action in &actions[..n] {
+                let Some(target) = compiled.target(action.entry) else {
+                    continue;
+                };
+                if target.instance == Instance::B {
+                    continue;
+                }
+                let Some(resolved) =
+                    orb_controllers::targets::resolve(target, self.controller_routing.focused())
+                else {
+                    continue;
+                };
+                self.controller_routing
+                    .apply(resolved, action.kind, &mut routed);
+            }
         }
-        drop(slot);
         self.apply_routed(&mut routed);
         true
     }
@@ -1362,10 +1370,10 @@ impl Engine {
                     let m = Self::with_channel(*m, 0);
                     self.send(Command::ModuleMidi {
                         module,
-                        events: vec![TimedMidi {
+                        events: orb_player::ModuleEvents::one(TimedMidi {
                             frame: 0,
                             message: m,
-                        }],
+                        }),
                     });
                     return;
                 }
@@ -1436,10 +1444,8 @@ impl Engine {
                 } => [0xb0 | channel, controller, value],
                 _ => [0, 0, 0],
             };
-            if bytes[0] != 0
-                && let Ok(mut q) = self.shared.captured.try_lock()
-            {
-                q.push(bytes);
+            if bytes[0] != 0 {
+                self.shared.captured.push(bytes);
             }
         }
         if self.controller_message(m) {
@@ -1659,6 +1665,7 @@ impl Core {
         };
         let mut mapping = StandardMapping::new();
         mapping.channel = shared.remote_channel();
+        let controller_out = shared.take_controller_out();
         Core {
             engine: Engine {
                 audio,
@@ -1700,6 +1707,7 @@ impl Core {
                 learn_value: [-1; MAX_BINDINGS],
                 shared,
                 controller_routing: orb_player::controllers::ControllerRouting::new(),
+                controller_out,
                 controller_seeded: None,
                 live_out: LiveOut::new(),
             },
@@ -1759,6 +1767,12 @@ impl Core {
     /// in order. The rest stay for the next call.
     pub fn take_midi_out(&mut self, up_to: u64) -> Vec<OutEvent> {
         self.engine.live_out.take(up_to)
+    }
+
+    /// [`Core::take_midi_out`] into the caller's reused buffer:
+    /// the process side allocates nothing (task-409).
+    pub fn take_midi_out_into(&mut self, up_to: u64, due: &mut Vec<OutEvent>) {
+        self.engine.live_out.take_into(up_to, due);
     }
 
     /// [`Core::process_with`] for a host that reports no transport and sends no MIDI.

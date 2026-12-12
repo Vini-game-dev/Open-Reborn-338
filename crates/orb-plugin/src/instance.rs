@@ -16,7 +16,9 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{
+    AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering,
+};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use base64::Engine as _;
@@ -411,62 +413,80 @@ pub struct Shared {
     keyboard_hint: AtomicU64,
     /// The MIDI Learn map and arming (`crate::learn`).
     pub learn: crate::learn::Learn,
-    /// The compiled controller map (Options > Controladora). The
-    /// editor compiles and swaps it; the process side only
-    /// `try_lock`s, so it never blocks the audio thread, and the
-    /// table itself allocates nothing per message.
-    pub controller: Mutex<Option<orb_controllers::compiled::CompiledMap>>,
+    /// The compiled controller map (Options > Controladora): a
+    /// triple buffer (task-409). The editor compiles and writes
+    /// the input (main thread only, behind the mutex); the
+    /// process side owns the output and never locks — a map
+    /// change can no longer make a note fall through to the
+    /// wrong routing while the editor held the lock.
+    controller_in: Mutex<triple_buffer::Input<Option<orb_controllers::compiled::CompiledMap>>>,
+    controller_out:
+        Mutex<Option<triple_buffer::Output<Option<orb_controllers::compiled::CompiledMap>>>>,
     /// Raw host MIDI capture for the editor's guided
     /// test/generator (armed only while that window asks): a
-    /// fixed ring the process side writes without allocating.
+    /// lock-free ring the process side writes without allocating
+    /// or locking (task-409).
     pub capture_armed: AtomicBool,
-    pub captured: Mutex<CaptureRing>,
+    pub captured: CaptureRing,
 }
 
-/// The fixed capture ring: 256 messages, oldest overwritten.
+/// The fixed capture ring: 256 messages, lock-free (one producer,
+/// the audio thread; one consumer, the editor). A full ring
+/// drops the newest message; the guided test drains it every
+/// frame, so that is past any hand.
 pub struct CaptureRing {
-    buf: [[u8; 3]; 256],
-    head: usize,
-    len: usize,
+    buf: [AtomicU32; 256],
+    /// Next slot to write (the producer's count).
+    head: AtomicUsize,
+    /// Next slot to read (the consumer's count).
+    tail: AtomicUsize,
 }
 
 impl Default for CaptureRing {
     fn default() -> Self {
         Self {
-            buf: [[0; 3]; 256],
-            head: 0,
-            len: 0,
+            buf: std::array::from_fn(|_| AtomicU32::new(0)),
+            head: AtomicUsize::new(0),
+            tail: AtomicUsize::new(0),
         }
     }
 }
 
 impl CaptureRing {
-    pub fn push(&mut self, bytes: [u8; 3]) {
-        let at = (self.head + self.len) % self.buf.len();
-        self.buf[at] = bytes;
-        if self.len == self.buf.len() {
-            self.head = (self.head + 1) % self.buf.len();
-        } else {
-            self.len += 1;
+    /// The audio thread: never blocks, never allocates.
+    pub fn push(&self, bytes: [u8; 3]) {
+        let head = self.head.load(Ordering::Relaxed);
+        let tail = self.tail.load(Ordering::Acquire);
+        if head - tail >= self.buf.len() {
+            return;
         }
+        let packed = u32::from(bytes[0]) | u32::from(bytes[1]) << 8 | u32::from(bytes[2]) << 16;
+        self.buf[head % self.buf.len()].store(packed, Ordering::Relaxed);
+        self.head.store(head + 1, Ordering::Release);
     }
 
-    pub fn clear(&mut self) {
-        self.head = 0;
-        self.len = 0;
+    pub fn clear(&self) {
+        let head = self.head.load(Ordering::Acquire);
+        self.tail.store(head, Ordering::Release);
     }
 
-    pub fn drain(&mut self) -> Vec<[u8; 3]> {
-        let out = (0..self.len)
-            .map(|i| self.buf[(self.head + i) % self.buf.len()])
-            .collect();
-        self.clear();
+    pub fn drain(&self) -> Vec<[u8; 3]> {
+        let head = self.head.load(Ordering::Acquire);
+        let mut tail = self.tail.load(Ordering::Relaxed);
+        let mut out = Vec::with_capacity(head - tail);
+        while tail < head {
+            let packed = self.buf[tail % self.buf.len()].load(Ordering::Relaxed);
+            out.push([packed as u8, (packed >> 8) as u8, (packed >> 16) as u8]);
+            tail += 1;
+        }
+        self.tail.store(tail, Ordering::Release);
         out
     }
 }
 
 impl Default for Shared {
     fn default() -> Shared {
+        let (controller_in, controller_out) = triple_buffer::triple_buffer(&None);
         Shared {
             remote_enabled: AtomicBool::new(true),
             remote_channel: AtomicU8::new(DEFAULT_REMOTE_CHANNEL),
@@ -486,14 +506,50 @@ impl Default for Shared {
             focus_section: AtomicU8::new(0),
             keyboard_hint: AtomicU64::new(0),
             learn: crate::learn::Learn::default(),
-            controller: Mutex::new(None),
+            controller_in: Mutex::new(controller_in),
+            controller_out: Mutex::new(Some(controller_out)),
             capture_armed: AtomicBool::new(false),
-            captured: Mutex::new(CaptureRing::default()),
+            captured: CaptureRing::default(),
         }
     }
 }
 
 impl Shared {
+    /// The editor/main thread writes the compiled controller map
+    /// (or clears it): the process side picks it up at its next
+    /// block, lock-free (task-409).
+    pub fn set_controller_map(&self, compiled: Option<orb_controllers::compiled::CompiledMap>) {
+        if let Ok(mut input) = self.controller_in.lock() {
+            input.write(compiled);
+        }
+    }
+
+    /// The process side takes the controller map's output at
+    /// activation (`crate::core::Core::new`). A second activation
+    /// on the same shared state gets a fresh buffer seeded with
+    /// the last written map, so the choice survives it.
+    pub fn take_controller_out(
+        &self,
+    ) -> triple_buffer::Output<Option<orb_controllers::compiled::CompiledMap>> {
+        let mut out = self
+            .controller_out
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(out) = out.take() {
+            return out;
+        }
+        let seed = self
+            .controller_in
+            .lock()
+            .map(|input| input.input_buffer().clone())
+            .unwrap_or_default();
+        let (input, output) = triple_buffer::triple_buffer(&seed);
+        if let Ok(mut slot) = self.controller_in.lock() {
+            *slot = input;
+        }
+        output
+    }
+
     /// The mode.
     pub fn mode(&self) -> Mode {
         Mode::from_u8(self.mode.load(Ordering::Relaxed))
@@ -2035,24 +2091,18 @@ impl OrbParams {
         });
         let mut m = self.main();
         m.doc.controller = choice;
-        if let Ok(mut slot) = self.shared.controller.lock() {
-            *slot = compiled;
-        }
+        self.shared.set_controller_map(compiled);
     }
 
     pub fn set_controller_capture(&self, on: bool) {
         self.shared.capture_armed.store(on, Ordering::Relaxed);
-        if !on && let Ok(mut q) = self.shared.captured.lock() {
-            q.clear();
+        if !on {
+            self.shared.captured.clear();
         }
     }
 
     pub fn take_controller_captured(&self) -> Vec<[u8; 3]> {
-        self.shared
-            .captured
-            .lock()
-            .map(|mut q| q.drain())
-            .unwrap_or_default()
+        self.shared.captured.drain()
     }
 
     /// Sets the live-playing settings; the process side takes them at once.
@@ -2526,9 +2576,7 @@ unsafe impl Params for OrbParams {
                     .ok()
                     .map(|map| orb_controllers::compiled::CompiledMap::compile(&map))
             });
-            if let Ok(mut slot) = self.shared.controller.lock() {
-                *slot = compiled;
-            }
+            self.shared.set_controller_map(compiled);
         }
         self.shared.clear_keyboard_hint();
         // the preview is not saved: a restore ends it, the restored state plays as saved

@@ -76,6 +76,9 @@ pub struct OrbPlugin {
     core: Option<Core>,
     /// The host's MIDI messages of one call ([`MAX_EVENTS`] reserved).
     events: Vec<HostEvent>,
+    /// The live MIDI output's due events of one call, reused
+    /// (task-409: it was a fresh `Vec` per call).
+    out_events: Vec<live_out::OutEvent>,
 }
 
 impl Default for OrbPlugin {
@@ -86,6 +89,7 @@ impl Default for OrbPlugin {
             params: Arc::new(OrbParams::new()),
             core: None,
             events: Vec::with_capacity(MAX_EVENTS),
+            out_events: Vec::with_capacity(1024),
         }
     }
 }
@@ -163,6 +167,7 @@ impl OrbPlugin {
             params: Arc::new(OrbParams::new_single(kind)),
             core: None,
             events: Vec::with_capacity(MAX_EVENTS),
+            out_events: Vec::with_capacity(1024),
         }
     }
 
@@ -254,7 +259,9 @@ impl OrbPlugin {
             return;
         };
         let up_to = core.frames();
-        for e in core.take_midi_out(up_to) {
+        let mut due = std::mem::take(&mut self.out_events);
+        core.take_midi_out_into(up_to, &mut due);
+        for e in due.drain(..) {
             let offset = e.frame.saturating_sub(call_start).min(call_len - 1) as u32;
             let event = if e.on {
                 NoteEvent::NoteOn {
@@ -277,6 +284,7 @@ impl OrbPlugin {
                 self.params.shared().note_midi_out_dropped();
             }
         }
+        self.out_events = due;
     }
 }
 

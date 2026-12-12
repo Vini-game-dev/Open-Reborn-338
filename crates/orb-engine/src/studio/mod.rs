@@ -121,7 +121,7 @@ impl Default for Settings {
             high_cut: 10000.0,
             width: 1.0,
             modules: Vec::new(),
-            dedicated: Vec::new(),
+            dedicated: Vec::with_capacity(12),
             bitcrush: crate::bitcrush::BitcrushSettings::default(),
         }
     }
@@ -130,8 +130,37 @@ impl Default for Settings {
 impl Settings {
     pub fn sanitize(&mut self) {
         self.sampler_bus.sanitize();
-        self.modules = crate::rack::validate(&self.modules);
-        self.dedicated = dedicated::validate_dedicated(&self.dedicated);
+        // in place (task-409): sanitize runs on the audio thread
+        // in `replace_settings`, so it builds no list; the
+        // dedicated list keeps room for the 12 racks so automation
+        // creating one does not allocate either
+        let mut seen = [0u32; crate::rack::MAX_MODULES];
+        let mut kept = 0usize;
+        self.modules.retain(|spec| {
+            if spec.id == 0 || kept >= crate::rack::MAX_MODULES || seen[..kept].contains(&spec.id) {
+                return false;
+            }
+            seen[kept] = spec.id;
+            kept += 1;
+            true
+        });
+        let mut owners: [Option<dedicated::DedicatedOwner>; 12] = [None; 12];
+        let mut kept = 0usize;
+        self.dedicated.retain(|spec| {
+            let ok = match spec.owner {
+                dedicated::DedicatedOwner::Fixed(n) => n < 4,
+                dedicated::DedicatedOwner::Module(id) => id != 0,
+            };
+            if !ok || kept >= 12 || owners[..kept].contains(&Some(spec.owner)) {
+                return false;
+            }
+            owners[kept] = Some(spec.owner);
+            kept += 1;
+            true
+        });
+        if self.dedicated.capacity() < 12 {
+            self.dedicated.reserve(12 - self.dedicated.len());
+        }
         for spec in &mut self.dedicated {
             spec.settings.sanitize();
         }

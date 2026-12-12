@@ -1149,6 +1149,11 @@ pub struct Frame {
     /// (the filter and delay tails survive it).
     dedicated_state:
         std::collections::HashMap<crate::studio::DedicatedOwner, crate::studio::DedicatedFxState>,
+    /// Spare rack states, built with the frame (task-409): a rack
+    /// appearing under automation or from a settings box takes
+    /// one instead of allocating its delay line on the audio
+    /// thread; a rack that disappears returns its state, reset.
+    dedicated_pool: Vec<crate::studio::DedicatedFxState>,
     /// The Master Rack's bitcrusher settings (best-of-three P0-7): the frame's
     /// carrier of the `BCSH` chunk. Off by default, so old songs render
     /// byte-identically.
@@ -1290,6 +1295,16 @@ impl Frame {
     /// Phase 1, and until then every drum module falls back to the song's kit (or
     /// builds silent without one). Each built module becomes a slot (Passo 4) with
     /// its own MIDI queue and mix state, sounding from the next block.
+    /// Whether the built modules already are `specs` (validated):
+    /// the settings swap's no-op check, without cloning the list
+    /// on the audio thread (task-409).
+    pub fn modules_match(&self, specs: &[crate::rack::ModuleSpec]) -> bool {
+        self.modules
+            .iter()
+            .map(|slot| &slot.instance.spec)
+            .eq(crate::rack::validated(specs))
+    }
+
     pub fn set_modules(
         &mut self,
         specs: &[crate::rack::ModuleSpec],
@@ -1298,17 +1313,16 @@ impl Frame {
             &crate::rack::ModuleSpec,
         ) -> Option<std::sync::Arc<crate::samples::SampleSet>>,
     ) {
-        let specs = crate::rack::validate(specs);
         if self
             .modules
             .iter()
             .map(|slot| &slot.instance.spec)
-            .eq(specs.iter())
+            .eq(crate::rack::validated(specs))
         {
             return;
         }
         let process = self.devices.process.clone();
-        let built = crate::rack::build_modules(&specs, samples, kits, &process);
+        let built = crate::rack::build_modules(specs, samples, kits, &process);
         let tables = self.tables.clone();
         let vintage = self.vintage;
         self.modules = built
@@ -1322,11 +1336,11 @@ impl Frame {
             .collect();
         // a removed module takes its dedicated rack's state with it (D1); the fixed
         // machines' state is untouched, and the rack list itself is `set_dedicated`'s
-        let ids: Vec<u32> = self
-            .modules
-            .iter()
-            .map(|slot| slot.instance.spec.id)
-            .collect();
+        let mut ids = [0u32; crate::rack::MAX_MODULES];
+        for (at, slot) in self.modules.iter().enumerate() {
+            ids[at] = slot.instance.spec.id;
+        }
+        let ids = &ids[..self.modules.len()];
         self.dedicated_state.retain(|owner, _| match owner {
             crate::studio::DedicatedOwner::Module(id) => ids.contains(id),
             crate::studio::DedicatedOwner::Fixed(_) => true,
@@ -1339,16 +1353,83 @@ impl Frame {
     /// state; one that disappears loses its state; a settings change that keeps the
     /// owner keeps its state (the filter and delay tails survive it).
     pub fn set_dedicated(&mut self, specs: &[crate::studio::DedicatedFxSpec]) {
-        let specs = crate::studio::dedicated::validate_dedicated(specs);
-        if self.dedicated == specs {
+        Self::dedicated_into(
+            &mut self.dedicated,
+            &mut self.dedicated_state,
+            &mut self.dedicated_pool,
+            specs,
+        );
+    }
+
+    /// [`Frame::set_dedicated`] on the frame's own fields, so
+    /// [`Frame::sync_studio_fx`] can borrow the settings box and
+    /// write the rack list in one pass. In place, reusing the
+    /// reserved capacity: the validated list is walked, never
+    /// built (task-409).
+    fn dedicated_into(
+        dedicated: &mut Vec<crate::studio::DedicatedFxSpec>,
+        state: &mut std::collections::HashMap<
+            crate::studio::DedicatedOwner,
+            crate::studio::DedicatedFxState,
+        >,
+        pool: &mut Vec<crate::studio::DedicatedFxState>,
+        specs: &[crate::studio::DedicatedFxSpec],
+    ) {
+        let validated = crate::studio::dedicated::validated_dedicated;
+        if dedicated.iter().eq(validated(specs)) {
             return;
         }
-        for spec in &specs {
-            self.dedicated_state.entry(spec.owner).or_default();
+        for spec in validated(specs) {
+            state
+                .entry(spec.owner)
+                .or_insert_with(|| pool.pop().unwrap_or_default());
         }
-        self.dedicated_state
-            .retain(|owner, _| specs.iter().any(|spec| &spec.owner == owner));
-        self.dedicated = specs;
+        let mut gone = [crate::studio::DedicatedOwner::Fixed(0); 12];
+        let mut n_gone = 0;
+        for owner in state.keys() {
+            if !validated(specs).any(|spec| &spec.owner == owner) {
+                gone[n_gone] = *owner;
+                n_gone += 1;
+            }
+        }
+        for owner in &gone[..n_gone] {
+            if let Some(mut old) = state.remove(owner) {
+                old.reset();
+                pool.push(old);
+            }
+        }
+        dedicated.clear();
+        dedicated.extend(validated(specs).cloned());
+    }
+
+    /// The dedicated racks and the bitcrusher follow the Studio
+    /// settings box (the player's StudioSettings / StudioParam /
+    /// DedicatedFx arms): read from the box in place, no clone of
+    /// the list on the audio thread (task-409).
+    pub fn sync_studio_fx(&mut self) {
+        let Self {
+            studio,
+            dedicated,
+            dedicated_state,
+            dedicated_pool,
+            bitcrush_settings,
+            bitcrush,
+            ..
+        } = self;
+        let (specs, crush) = match studio.as_ref() {
+            Some(studio) => (
+                studio.settings.dedicated.as_slice(),
+                studio.settings.bitcrush,
+            ),
+            None => (&[][..], Default::default()),
+        };
+        Self::dedicated_into(dedicated, dedicated_state, dedicated_pool, specs);
+        if *bitcrush_settings != crush {
+            if crush.enabled && !bitcrush_settings.enabled {
+                bitcrush.reset();
+            }
+            *bitcrush_settings = crush;
+        }
     }
 
     /// Set the Master Rack's bitcrusher settings (best-of-three P0-7): a no-op
@@ -1408,8 +1489,13 @@ impl Frame {
             vintage: false,
             studio: None,
             modules: Vec::new(),
-            dedicated: Vec::new(),
-            dedicated_state: std::collections::HashMap::new(),
+            // capacity for the 12 racks up front: creating one under
+            // automation must not allocate on the audio thread
+            dedicated: Vec::with_capacity(12),
+            dedicated_state: std::collections::HashMap::with_capacity(12),
+            dedicated_pool: (0..12)
+                .map(|_| crate::studio::DedicatedFxState::default())
+                .collect(),
             bitcrush_settings: Default::default(),
             bitcrush: Default::default(),
             master_meter: Default::default(),

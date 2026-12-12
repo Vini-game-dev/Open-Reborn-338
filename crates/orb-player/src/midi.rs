@@ -328,7 +328,7 @@ impl LiveNote {
         };
         Some(Command::ModuleMidi {
             module,
-            events: vec![crate::TimedMidi { frame: 0, message }],
+            events: crate::ModuleEvents::one(crate::TimedMidi { frame: 0, message }),
         })
     }
 }

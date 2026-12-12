@@ -216,7 +216,9 @@ impl ControllerRouting {
             pattern_on: [true; 5],
             transpose_latch: false,
             loop_on: false,
-            smoothed: Vec::new(),
+            // reserved up front: a knob's first move must not
+            // allocate on the audio thread (task-409)
+            smoothed: Vec::with_capacity(256),
         }
     }
 

@@ -3827,6 +3827,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "triple_buffer",
  "vst3",
  "x11rb",
 ]
