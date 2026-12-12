@@ -91,6 +91,7 @@ struct Entry {
 /// A map compiled for the real-time thread, plus the report of what
 /// did not compile into a function (the plugin lists these as
 /// "sem função no plugin" instead of guessing).
+#[derive(Clone)]
 pub struct CompiledMap {
     id: String,
     name: String,

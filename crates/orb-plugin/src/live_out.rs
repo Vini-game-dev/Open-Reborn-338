@@ -95,13 +95,17 @@ pub struct LiveOut {
     /// the loop start is the loop's continuation, not a seek).
     wrapped: bool,
     /// The outbox: the events due, mostly in frame order (a flush's offs, due now, can
-    /// sit behind events of a later frame; [`LiveOut::take`] drains by frame).
+    /// sit behind events of a later frame; [`LiveOut::take_into`] drains by frame).
     outbox: Vec<OutEvent>,
+    /// One span's events before they join the outbox, reused every
+    /// block (task-409: it was a fresh `Vec` per span).
+    evs: Vec<(f64, u8, OutEvent)>,
 }
 
 /// One span the block covers, in the tracks' coordinate: its start and end ticks,
 /// the ticks before it in the block, and the wrap cut (the tick a loop or bar wrap
 /// cuts the notes at, for the span that ends one).
+#[derive(Clone, Copy)]
 struct Span {
     start: f64,
     end: f64,
@@ -130,12 +134,15 @@ impl Default for LiveOut {
     fn default() -> Self {
         LiveOut {
             tracks_ptr: None,
-            next: Vec::new(),
-            active: Vec::new(),
+            // capacities reserved at construction: a block must
+            // not grow any of these (task-409)
+            next: Vec::with_capacity(16),
+            active: Vec::with_capacity(256),
             started: false,
             last_pos: 0.0,
             wrapped: false,
-            outbox: Vec::new(),
+            outbox: Vec::with_capacity(1024),
+            evs: Vec::with_capacity(1024),
         }
     }
 }
@@ -150,6 +157,14 @@ impl LiveOut {
     /// order. The rest stay for the next call.
     pub fn take(&mut self, up_to: u64) -> Vec<OutEvent> {
         let mut due = Vec::new();
+        self.take_into(up_to, &mut due);
+        due
+    }
+
+    /// [`LiveOut::take`] into the caller's reused buffer: the
+    /// process side allocates nothing (task-409).
+    pub fn take_into(&mut self, up_to: u64, due: &mut Vec<OutEvent>) {
+        due.clear();
         let mut i = 0;
         while i < self.outbox.len() {
             if self.outbox[i].frame <= up_to {
@@ -158,7 +173,6 @@ impl LiveOut {
                 i += 1;
             }
         }
-        due
     }
 
     /// Lets go of the notes on, emitting their offs at `frame` (the current host frame),
@@ -201,7 +215,8 @@ impl LiveOut {
             return;
         }
         // (tick, order, event): order 0 the offs, 1 the ons, as the export's `smf`.
-        let mut evs: Vec<(f64, u8, OutEvent)> = Vec::new();
+        let mut evs = std::mem::take(&mut self.evs);
+        evs.clear();
         // the offs whose end the span covers (closed at `e`: a note ending at the
         // span's end is off at it, e.g. at the bar line)
         let mut i = 0;
@@ -326,7 +341,9 @@ impl LiveOut {
                 .partial_cmp(&(b.0, b.1))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        self.outbox.extend(evs.into_iter().map(|(_, _, e)| e));
+        self.outbox.extend(evs.iter().map(|(_, _, e)| *e));
+        evs.clear();
+        self.evs = evs;
     }
 
     /// Drives the scheduler for one engine block: `tracks` the tracks to send (or none),
@@ -346,7 +363,8 @@ impl LiveOut {
         if ptr != self.tracks_ptr {
             self.flush(block_start.round().max(0.0) as u64);
             self.tracks_ptr = ptr;
-            self.next = vec![0; tracks.map_or(0, |t| t.tracks.len())];
+            self.next.clear();
+            self.next.resize(tracks.map_or(0, |t| t.tracks.len()), 0);
             self.started = false;
             self.wrapped = false;
         }
@@ -381,7 +399,20 @@ impl LiveOut {
         // The spans the block covers, in the tracks' coordinate, with the ticks before
         // each span in the block, the block's covered ticks, and the wrap cut (the tick
         // a loop or bar wrap cuts the notes at, for the span that ends one).
-        let mut spans: Vec<Span> = Vec::new();
+        // at most two spans (a wrap): a fixed array, no allocation
+        let mut spans = [Span {
+            start: 0.0,
+            end: 0.0,
+            offset: 0.0,
+            cut: None,
+        }; 2];
+        let mut n_spans = 0usize;
+        macro_rules! span {
+            ($span:expr) => {{
+                spans[n_spans] = $span;
+                n_spans += 1;
+            }};
+        }
         // the block's covered ticks: every path below that reaches the spans assigns
         // it, so it has no initial value
         let total: f64;
@@ -391,7 +422,7 @@ impl LiveOut {
             let before = pos.pos_before;
             let after = pos.pos_after;
             if after >= before {
-                spans.push(Span {
+                span!(Span {
                     start: before,
                     end: after,
                     offset: 0.0,
@@ -405,13 +436,13 @@ impl LiveOut {
                 // the loop wrapped: the end of the loop, then its start
                 let end = pos.loop_end as f64;
                 let start = pos.loop_start as f64;
-                spans.push(Span {
+                span!(Span {
                     start: before,
                     end,
                     offset: 0.0,
                     cut: Some(end),
                 });
-                spans.push(Span {
+                span!(Span {
                     start,
                     end: after,
                     offset: end - before,
@@ -423,7 +454,7 @@ impl LiveOut {
                 // the song ended: the engine stopped and located to 0. The notes up
                 // to where it would have reached played; the notes on are let go at
                 // the block's end.
-                spans.push(Span {
+                span!(Span {
                     start: before,
                     end: pos.would_be_after,
                     offset: 0.0,
@@ -446,7 +477,7 @@ impl LiveOut {
             let after = pos.pos_after.rem_euclid(BAR);
             if pos.pos_after >= pos.pos_before {
                 if after >= before {
-                    spans.push(Span {
+                    span!(Span {
                         start: before,
                         end: after,
                         offset: 0.0,
@@ -455,13 +486,13 @@ impl LiveOut {
                     total = after - before;
                 } else {
                     // the bar line: the end of the bar, then its start
-                    spans.push(Span {
+                    span!(Span {
                         start: before,
                         end: BAR,
                         offset: 0.0,
                         cut: Some(BAR),
                     });
-                    spans.push(Span {
+                    span!(Span {
                         start: 0.0,
                         end: after,
                         offset: BAR - before,
@@ -484,11 +515,11 @@ impl LiveOut {
             block_start,
             block_len,
         };
-        for (idx, span) in spans.iter().enumerate() {
+        for (idx, span) in spans[..n_spans].iter().enumerate() {
             self.emit_span(tracks, span, &map);
             // A wrap: the second span restarts the loop or the bar, so the cursor
             // restarts at its start — the notes there play again each pass.
-            if idx == 0 && spans.len() == 2 {
+            if idx == 0 && n_spans == 2 {
                 let restart = if pos.song_mode {
                     pos.loop_start as f64
                 } else {

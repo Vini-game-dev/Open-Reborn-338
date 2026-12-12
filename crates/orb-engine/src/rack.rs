@@ -164,17 +164,22 @@ impl ModuleSpec {
 /// cut at [`MAX_MODULES`]. Runs on every settings swap, so a list from an older or
 /// hand-edited session can never duplicate an id or grow without bound.
 pub fn validate(specs: &[ModuleSpec]) -> Vec<ModuleSpec> {
-    let mut kept: Vec<ModuleSpec> = Vec::new();
-    for spec in specs {
-        if spec.id == 0 || kept.len() >= MAX_MODULES {
-            continue;
+    validated(specs).cloned().collect()
+}
+
+/// The specs [`validate`] keeps, in order, without allocating:
+/// the audio thread's no-op check walks this (task-409).
+pub fn validated(specs: &[ModuleSpec]) -> impl Iterator<Item = &ModuleSpec> {
+    let mut seen: [u32; MAX_MODULES] = [0; MAX_MODULES];
+    let mut kept = 0usize;
+    specs.iter().filter(move |spec| {
+        if spec.id == 0 || kept >= MAX_MODULES || seen[..kept].contains(&spec.id) {
+            return false;
         }
-        if kept.iter().any(|kept| kept.id == spec.id) {
-            continue;
-        }
-        kept.push(spec.clone());
-    }
-    kept
+        seen[kept] = spec.id;
+        kept += 1;
+        true
+    })
 }
 
 /// One built module: its spec and the device it instantiated. Instruments are
@@ -265,9 +270,9 @@ pub fn build_modules(
     process: &ProcessState,
 ) -> Vec<ModuleInstance> {
     let mut built = Vec::new();
-    for spec in validate(specs) {
+    for spec in validated(specs) {
         let drum = |make: &dyn Fn(Arc<SampleSet>) -> Box<dyn ChannelDevice>| {
-            let set = kits(&spec).or_else(|| samples.cloned());
+            let set = kits(spec).or_else(|| samples.cloned());
             match set {
                 Some(set) => (ModuleDevice::Channel(make(set.clone())), Some(set)),
                 None => (ModuleDevice::Channel(Box::new(Silent)), None),
@@ -285,7 +290,7 @@ pub fn build_modules(
                 drum(&|set| Box::new(crate::tr909::Tr909::new(set, process.clone())))
             }
             ModuleKind::Sampler => continue,
-            ModuleKind::Vsti => (crate::vsti::load_device(&spec), None),
+            ModuleKind::Vsti => (crate::vsti::load_device(spec), None),
             ModuleKind::Pcf => (ModuleDevice::Insert(Box::new(crate::pcf::Pcf::new())), None),
             ModuleKind::Dist => (
                 ModuleDevice::Insert(Box::new(crate::dist::Distortion::new())),
@@ -301,7 +306,7 @@ pub fn build_modules(
             ),
         };
         built.push(ModuleInstance {
-            spec,
+            spec: spec.clone(),
             device,
             samples: set,
         });

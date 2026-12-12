@@ -228,6 +228,18 @@ pub struct DedicatedFxState {
     comp: [Compressor; 2],
 }
 
+impl DedicatedFxState {
+    /// Back to silence for the frame's pool (task-409): the delay
+    /// buffer is kept, only its contents and the filters' state
+    /// go, so a rack created under automation allocates nothing.
+    pub fn reset(&mut self) {
+        self.pcf = OwnPcf::default();
+        self.delay.reset();
+        self.dist = std::array::from_fn(|_| Distortion::new());
+        self.comp = std::array::from_fn(|_| Compressor::new());
+    }
+}
+
 impl Default for DedicatedFxState {
     fn default() -> Self {
         Self {
@@ -248,21 +260,30 @@ pub(crate) fn param(value: f64) -> u8 {
 /// dedicated is the bus's own inserts, not a rack here): dedupe by owner (the
 /// first wins), drop Fixed(4+) and Module(0), cap at 12 (4 fixed + 8 modules).
 pub fn validate_dedicated(specs: &[DedicatedFxSpec]) -> Vec<DedicatedFxSpec> {
-    let mut out: Vec<DedicatedFxSpec> = Vec::new();
-    for spec in specs {
+    let mut out: Vec<DedicatedFxSpec> = Vec::with_capacity(12);
+    out.extend(validated_dedicated(specs).cloned());
+    out
+}
+
+/// The specs [`validate_dedicated`] keeps, in order, without
+/// allocating: the audio thread walks this instead of building the
+/// validated list (task-409: the clone per StudioParam was the
+/// process side's allocation).
+pub fn validated_dedicated(specs: &[DedicatedFxSpec]) -> impl Iterator<Item = &DedicatedFxSpec> {
+    let mut seen: [Option<DedicatedOwner>; 12] = [None; 12];
+    let mut kept = 0usize;
+    specs.iter().filter(move |spec| {
         let ok = match spec.owner {
             DedicatedOwner::Fixed(n) => n < 4,
             DedicatedOwner::Module(id) => id != 0,
         };
-        if !ok || out.iter().any(|s| s.owner == spec.owner) {
-            continue;
+        if !ok || kept >= 12 || seen[..kept].contains(&Some(spec.owner)) {
+            return false;
         }
-        out.push(spec.clone());
-        if out.len() >= 12 {
-            break;
-        }
-    }
-    out
+        seen[kept] = Some(spec.owner);
+        kept += 1;
+        true
+    })
 }
 
 impl DedicatedFxState {

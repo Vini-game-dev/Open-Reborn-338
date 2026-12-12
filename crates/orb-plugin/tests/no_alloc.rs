@@ -318,3 +318,126 @@ fn the_process_side_holds_no_lock() {
     }
     assert!(bad.is_empty(), "{bad:?}");
 }
+
+/// The conditional paths the session above does not reach
+/// (task-409): a chosen controller map (seed/refresh/feed, the
+/// capture ring armed), a Learn binding driving its knob, the
+/// live MIDI output sending into a reused buffer, a module
+/// single's notes, and StudioParam automation creating the
+/// dedicated racks and moving the bitcrusher. None of them may
+/// allocate or free in `process`.
+#[test]
+fn conditional_paths_do_not_allocate() {
+    use orb_plugin::instance::ControllerChoice;
+
+    let p = with_song("full_mix");
+    let json = std::fs::read_to_string(
+        common::root().join("controllers/maps/behringer-bcd3000-reborn.json"),
+    )
+    .unwrap();
+    p.set_controller(Some(ControllerChoice {
+        id: "behringer-bcd3000-reborn".into(),
+        name: "Behringer BCD3000 (Reborn)".into(),
+        sha256: orb_plugin::instance::sha256_hex(json.as_bytes()),
+        json,
+    }));
+    p.set_controller_capture(true);
+    p.set_midi_out(true);
+    // a Learn binding on the 303-1 cutoff, channel 16 CC 20
+    let cutoff = orb_plugin::params::SPECS
+        .iter()
+        .position(|s| orb_plugin::params::id(s.target) == "d1c3")
+        .unwrap();
+    p.learn_arm(cutoff);
+    let mut core = activate(&p, 44_100);
+    let mut h = Host::default();
+    let (mut l, mut r) = (vec![0f32; 512], vec![0f32; 512]);
+    let mut due = Vec::with_capacity(1024);
+    let mut events = 0;
+    // capture the learn binding first (unarmed: the editor's call)
+    let capture = [HostEvent {
+        frame: 0,
+        message: Message::ControlChange {
+            channel: 15,
+            controller: 20,
+            value: 64,
+        },
+    }];
+    core.process_with(&mut l, &mut r, &p.values(), &h.transport(44_100), &capture);
+    for k in 0..200u8 {
+        // the map's EQ sweep (CC 5), the learned CC, a note, and
+        // StudioParam automation through the parameter values
+        let ev = [
+            HostEvent {
+                frame: 0,
+                message: Message::ControlChange {
+                    channel: 0,
+                    controller: 5,
+                    value: k % 128,
+                },
+            },
+            HostEvent {
+                frame: 128,
+                message: Message::ControlChange {
+                    channel: 15,
+                    controller: 20,
+                    value: ((u16::from(k) * 3) % 128) as u8,
+                },
+            },
+            HostEvent {
+                frame: 256,
+                message: Message::NoteOn {
+                    channel: 0,
+                    note: 36 + k % 24,
+                    velocity: 100,
+                },
+            },
+        ];
+        if k % 10 == 0 {
+            // dedicated FX + bitcrusher knobs move (ids by target)
+            for (id, v) in [
+                ("fx0k1", i32::from(k % 128)),
+                ("fx1k6", i32::from(k % 100)),
+                ("bc1", i32::from(k % 2)),
+                ("bc3", 1 + i32::from(k % 16)),
+            ] {
+                set(&p, id, v);
+            }
+        }
+        let t = h.transport(44_100);
+        events += armed(|| {
+            let values = p.values();
+            core.process_with(&mut l, &mut r, &values, &t, &ev);
+            core.take_midi_out_into(core.frames(), &mut due);
+        });
+        h.frames += 512;
+        h.calls += 1;
+    }
+    assert_eq!(
+        events, 0,
+        "conditional paths allocated or freed {events} times"
+    );
+
+    // a module single: notes ride Command::ModuleMidi inline
+    p.shared().set_single_module(Some(7));
+    let mut events = 0;
+    for k in 0..100u8 {
+        let ev = [HostEvent {
+            frame: 0,
+            message: Message::NoteOn {
+                channel: 0,
+                note: 36 + k % 24,
+                velocity: 100,
+            },
+        }];
+        let t = h.transport(44_100);
+        events += armed(|| {
+            let values = p.values();
+            core.process_with(&mut l, &mut r, &values, &t, &ev);
+            core.take_midi_out_into(core.frames(), &mut due);
+        });
+        h.frames += 512;
+        h.calls += 1;
+    }
+    assert_eq!(events, 0, "module single allocated or freed {events} times");
+}

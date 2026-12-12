@@ -88,6 +88,16 @@ impl Default for OwnDelay {
 }
 
 impl OwnDelay {
+    /// Silence, keeping the buffer (task-409's pool).
+    pub fn reset(&mut self) {
+        self.buf.fill([0.0; 2]);
+        self.write = 0;
+        self.gain = [0.0; 2];
+        self.fb = 0.0;
+        self.dstate = [0.0; 2];
+        self.on = false;
+    }
+
     /// One block of the row's dry bus through the delay. `frames_per_step` is the
     /// transport's sixteenth in frames (the caller derives it from the tempo).
     pub fn process(
