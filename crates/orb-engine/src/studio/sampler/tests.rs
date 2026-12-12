@@ -120,7 +120,7 @@ fn triggers_909(d: &mut Tr909, ticks: &[i32]) -> Vec<(usize, f32)> {
     let mut out = Vec::new();
     let mut before = d.sounding().hits;
     for &t in ticks {
-        d.step(t, t, TEMPO);
+        d.step(t, t, TEMPO).unwrap();
         let after = d.sounding().hits;
         for (col, (&a, &b)) in after.iter().zip(&before).enumerate() {
             if a > b {

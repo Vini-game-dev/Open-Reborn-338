@@ -137,7 +137,7 @@ fn no_device_warns() {
     ] {
         let e = stderr(name);
         assert!(!e.contains("not implemented"), "{name}: {e}");
-        assert!(!e.contains("produces silence"), "{name}: {e}");
+        assert!(!e.contains("render calls fault"), "{name}: {e}");
     }
 }
 
@@ -153,7 +153,7 @@ fn a_faulting_pcf_warns() {
         let e = String::from_utf8_lossy(&o.stderr);
         assert!(o.status.success(), "{name}: {e}");
         assert!(
-            e.contains("the original produces silence here")
+            e.contains("the original's render calls fault here")
                 && e.contains("wave 127 has pattern length 0")
                 && e.contains("0x10016811"),
             "{name}: {e}"

@@ -336,11 +336,16 @@ steps, so:
   pending pattern, then the knobs) and, for long lengths, further into the object [G: what lies
   there].
   [OB-27](original_bugs.md).
-- **orb** differs on both (`tb303.rs`, `tr808.rs`, `tr909.rs` `step`): a length of 0 skips the
-  step function's whole call (the device stays silent and on that pattern; the rest of the song
-  plays), and a step past the 16th reads zeros: on a drum no hit; on the 303 rest = 0, so it
-  plays note 0 (a C) with the gate open, no accent and no slide (`note_on`). The follow-up is
-  task-337.
+- **orb** models both (adaptado de OpenRB-338 task-337): a length of 0 faults the block
+  (`frame::Fault::PatternZeroLength`, before `last_tick` is stored, so it repeats), and a step
+  past the 16th reads the bytes after the pattern through `object_byte` (the 32 patterns, then
+  the live block, then zeros — past the live block a deviation [G], OB-27).
+- **The pattern number** [C] (adaptado de OpenRB-338 task-341): the pattern byte is copied
+  unchanged and the header is read with no bound, so pattern 32's header is the live block's
+  enable flag and pending pattern (a length of 32) and 33..255 lie past it; orb reads zeros
+  there, a length of 0 and so the divide error above. A knob byte of 128..255 is clamped to
+  127 at its table lookup in orb (the 303 resonance everywhere, by `live_value`).
+  [OB-29](original_bugs.md).
 - **The songs.** No corpus song has a pattern length of 0 or above 16. In the user's third-party
   collection (6493 files) only `rebirth.km.ru/dimych/love_sees_no_colour.rbs` has one: 909 D2
   and D3, length 32, which neither the device data nor any track event selects (its 909 plays

@@ -63,9 +63,12 @@ plays the same as a named one is written as that name.
 "$schema" says what the document is. It is the only key a document must have; every other
 key may be left out.
 
-Values. A knob is a whole number, normally 0 to 127 (ReBirth takes any number 0 to 255 and
-uses it as it is). A switch is written by its name (true, "saw", "A3"); a value no name stands
-for is written as its number in the same place. Text holds Latin-1 characters only.
+Values. A knob is a whole number, normally 0 to 127 (a document also takes 128 to 255, as a
+file may hold them; orb clamps such a value to 127 at its table lookup -- the 303's resonance
+everywhere, through `live_value`, where ReBirth scales it unclamped outside the filter-row
+lookups; docs/original_bugs.md OB-29). Write 0 to 127. A switch is written by its name
+(true, "saw", "A3"); a value no name stands for is written as its number in the same
+place. Text holds Latin-1 characters only.
 
 
 2.1 "info"
@@ -225,11 +228,14 @@ A pattern:
     length    How many steps it plays before it starts over, 1 to 16 (left out: 16).
               On the clipboard it is 1 to 16. A song document also takes 0 and 17 to 255,
               as a file may hold them; write 1 to 16. With 17 to 255 the pattern lasts
-              that many steps before it starts over. orb plays each step after the 16th
-              of a 303 as a C, no accent, no slide, and of a drum machine as silent;
-              ReBirth plays there whatever bytes follow the pattern. A machine whose
-              pattern has length 0 is silent in orb and stays on that pattern; ReBirth
-              is expected to stop rendering there, which has not been confirmed.
+              that many steps before it starts over. As in ReBirth, each step after the
+              16th reads the bytes that follow the pattern -- the next patterns, then the
+              machine's live parameter block (orb's `object_byte`; past the live block
+              orb reads zeros, where ReBirth reads its run-time state). A pattern of
+              length 0 faults the render (`Fault::PatternZeroLength`), as ReBirth's
+              divide by zero does, and repeats on every later block
+              (docs/original_bugs.md OB-27; adaptado de OpenRB-338 ca7e3b1, pingw33n,
+              GPL-3.0).
     shuffle   true: the global shuffle swings this pattern (left out: false).
     steps     A 303's 16 steps (section 4).
     lanes     A drum machine's instruments, each with 16 steps (section 5).
