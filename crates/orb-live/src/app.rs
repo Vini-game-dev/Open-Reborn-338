@@ -73,6 +73,31 @@ pub fn clamp_zoom(zoom: f32) -> f32 {
     zoom.clamp(1.0, 4.0)
 }
 
+/// Phone layout (Elton approved 12/12 13:35, design review P0): below
+/// this width two racks side by side shrink to unreadable, untouchable
+/// targets, so the phone shows ONE instance in focus with a large A/B
+/// switch instead of shrinking both.
+pub fn is_phone_width(width: f32) -> bool {
+    width < 700.0
+}
+
+/// Touch target floor of the phone layout (design skill: 44–48 px).
+pub const PHONE_TARGET: f32 = 48.0;
+
+fn initial_phone_focus() -> usize {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        match std::env::var("LIVE_PA_FOCUS").ok().as_deref() {
+            Some("B" | "b" | "1") => 1,
+            _ => 0,
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        0
+    }
+}
+
 fn initial_zoom() -> f32 {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -146,6 +171,11 @@ pub struct LiveApp {
     open_dialog: [bool; 2],
     /// Pinch/button zoom of the two-instance view (1 = both fit).
     zoom: f32,
+    /// Phone layout: which instance is on screen (large A/B switch).
+    /// Switching also moves the MIDI focus to that instance.
+    phone_focus: usize,
+    /// Set each frame from the window width; sizes touch targets.
+    phone: bool,
     tap: orb_player::live::TapTempo,
     status: Option<String>,
     frames: u64,
@@ -238,6 +268,8 @@ impl LiveApp {
             style_filter: [None, None],
             open_dialog: [false, false],
             zoom: initial_zoom(),
+            phone_focus: initial_phone_focus(),
+            phone: false,
             tap: orb_player::live::TapTempo::default(),
             status,
             frames: 0,
@@ -318,6 +350,17 @@ impl LiveApp {
                 }
             }
             let _ = self.perf.play(InstanceId::A);
+            // Screenshot hook: focus a named instrument (phone mockup).
+            if let Ok(name) = std::env::var("LIVE_PA_INSTRUMENT")
+                && let Some(instrument) = LiveInstrument::ALL
+                    .into_iter()
+                    .find(|i| i.name().eq_ignore_ascii_case(&name))
+            {
+                let idx = self.phone_focus;
+                let mut effects = Vec::new();
+                self.perf.rig.set_focus(idx, instrument, &mut effects);
+                let _ = self.perf.apply_effects(effects);
+            }
         }
     }
 
@@ -509,6 +552,143 @@ impl LiveApp {
         }
     }
 
+    /// Phone common strip: one thin neutral line — tempo, sync, master,
+    /// Rec, MIDI — without duplicating the panel's transport/BPM/volume
+    /// (design review P1). Status on its own wrapped line below.
+    fn common_bar_phone(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().interact_size.y = PHONE_TARGET;
+        ui.spacing_mut().slider_width = 110.0;
+        ui.horizontal(|ui| {
+            let bpm = self.perf.master_tempo_milli() as f32 / 1000.0;
+            ui.label(
+                RichText::new(format!("{bpm:.0} BPM"))
+                    .size(20.0)
+                    .strong()
+                    .color(egui::Color32::from_rgb(0x2b, 0x24, 0x1a)),
+            );
+            ui.label(format!("Mestre {}", self.perf.master().name()));
+            let locked = self.perf.state.phase_locked();
+            ui.label(if locked {
+                "Sync travada"
+            } else if self.perf.state.a.playing && self.perf.state.b.playing {
+                "Sync corrigindo"
+            } else {
+                "Sync auto"
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add_sized(
+                        [64.0, PHONE_TARGET],
+                        egui::Button::selectable(self.show_midi, "MIDI"),
+                    )
+                    .clicked()
+                {
+                    self.show_midi = !self.show_midi;
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if ui
+                    .add_sized(
+                        [64.0, PHONE_TARGET],
+                        egui::Button::new(if self.rec.is_some() {
+                            "■ Rec"
+                        } else {
+                            "● Rec"
+                        }),
+                    )
+                    .clicked()
+                {
+                    self.toggle_rec();
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            let mut master_gain = self.perf.state.master_gain;
+            ui.label("Master");
+            if ui
+                .add(egui::Slider::new(&mut master_gain, 0.0..=1.0).show_value(false))
+                .changed()
+            {
+                self.perf.state.master_gain = master_gain;
+            }
+            ui.label(format!("{:.0}%", master_gain * 100.0));
+            if self.zoom > 1.0 {
+                ui.label(format!("{:.0}%", self.zoom * 100.0));
+                if ui
+                    .add_sized([96.0, PHONE_TARGET], egui::Button::new("Enquadrar"))
+                    .clicked()
+                {
+                    self.zoom = 1.0;
+                }
+            }
+        });
+        if let Some(status) = &self.status {
+            ui.label(RichText::new(status.clone()).size(12.0));
+        }
+        #[cfg(target_arch = "wasm32")]
+        ui.label("Web: sem MIDI/Rec no navegador — app nativo tem.");
+    }
+
+    /// Large A/B switch of the phone layout: each half is a 56 px target
+    /// naming the instance, its master/slave role, song and play state;
+    /// the instance on screen is filled (never color alone: the label
+    /// also says "na tela"). Switching moves the MIDI focus with it.
+    fn ab_switch(&mut self, ui: &mut Ui) {
+        let width = ui.available_width();
+        let each = (width - 8.0) / 2.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            for id in [InstanceId::A, InstanceId::B] {
+                let idx = id.index();
+                let on_screen = self.phone_focus == idx;
+                let state = self.perf.state.instance(id);
+                let role = if self.perf.master() == id {
+                    "MESTRE"
+                } else {
+                    "ESCRAVA"
+                };
+                let title = state.title.clone().unwrap_or_else(|| "sem música".into());
+                let play = if state.playing { "▶" } else { "■" };
+                let title: String = title.chars().take(18).collect();
+                let text = format!(
+                    "{} · {role}{}\n{title} {play}",
+                    id.name(),
+                    if on_screen { " · na tela" } else { "" }
+                );
+                let (fill, ink) = if on_screen {
+                    (
+                        egui::Color32::from_rgb(0x4a, 0x3f, 0x30),
+                        egui::Color32::from_rgb(0xf2, 0xee, 0xe2),
+                    )
+                } else {
+                    (
+                        egui::Color32::from_rgb(0xf2, 0xee, 0xe2),
+                        egui::Color32::from_rgb(0x2b, 0x24, 0x1a),
+                    )
+                };
+                let button = egui::Button::new(RichText::new(text).size(15.0).strong().color(ink))
+                    .fill(fill)
+                    .stroke(egui::Stroke::new(
+                        1.5,
+                        egui::Color32::from_rgb(0x4a, 0x3f, 0x30),
+                    ));
+                if ui.add_sized([each, 56.0], button).clicked() && !on_screen {
+                    self.phone_focus = idx;
+                    let instrument = self.perf.rig.instances[idx].focus;
+                    let mut effects = Vec::new();
+                    self.perf.rig.set_focus(idx, instrument, &mut effects);
+                    let _ = self.perf.apply_effects(effects);
+                    self.status = Some(format!(
+                        "Na tela: instância {} · foco {}",
+                        id.name(),
+                        instrument.name()
+                    ));
+                    #[cfg(not(target_arch = "wasm32"))]
+                    self.persist();
+                }
+            }
+        });
+    }
+
     fn common_bar(&mut self, ui: &mut Ui, now: f64) {
         ui.horizontal_wrapped(|ui| {
             ui.heading("Live PA");
@@ -613,6 +793,12 @@ impl LiveApp {
 
     fn column(&mut self, ui: &mut Ui, id: InstanceId, now: f64) {
         let idx = id.index();
+        if self.phone {
+            // Touch targets 48 px tall across the phone column.
+            ui.spacing_mut().interact_size.y = PHONE_TARGET;
+            ui.spacing_mut().button_padding = egui::vec2(10.0, 8.0);
+            ui.spacing_mut().slider_width = 150.0;
+        }
         let focused = self.perf.rig.focus_instance == idx;
         let is_master = self.perf.master() == id;
         ui.horizontal_wrapped(|ui| {
@@ -632,8 +818,10 @@ impl LiveApp {
                     ui.spinner();
                 }
             });
-            ui.heading(format!("Instância {}", id.name()));
-            ui.label(if is_master { "MESTRE" } else { "ESCRAVA" });
+            if !self.phone {
+                ui.heading(format!("Instância {}", id.name()));
+                ui.label(if is_master { "MESTRE" } else { "ESCRAVA" });
+            }
             if ui.selectable_label(focused, "Foco MIDI").clicked() {
                 let instrument = self.perf.rig.instances[idx].focus;
                 let mut effects = Vec::new();
@@ -679,44 +867,118 @@ impl LiveApp {
             let bpm = self.perf.state.effective_bpm(id);
             let (bar, total) = self.perf.state.instance(id).bar();
             let (elapsed, remaining) = self.perf.state.instance(id).times(bpm);
-            ui.label(format!(
-                "{bpm:.1} BPM · compasso {bar}/{total} · {elapsed} / -{remaining}"
-            ));
-            let mut gain = self.perf.state.instance(id).gain;
-            if ui
-                .add(egui::Slider::new(&mut gain, 0.0..=1.0).text("Volume"))
-                .changed()
-            {
-                self.perf.state.instance_mut(id).gain = gain;
+            if self.phone {
+                ui.label(format!("{bpm:.0} BPM · {bar}/{total} · {elapsed}"));
+            } else {
+                ui.label(format!(
+                    "{bpm:.1} BPM · compasso {bar}/{total} · {elapsed} / -{remaining}"
+                ));
             }
-            let meter = self.perf.state.instance(id).meter;
-            ui.add(egui::ProgressBar::new(meter).desired_width(70.0));
-        });
-        // focus instrument + live mode (same settings as standalone/plugin)
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Instrumento:");
-            for instrument in LiveInstrument::ALL {
-                let selected = self.perf.rig.instances[idx].focus == instrument;
-                if ui.selectable_label(selected, instrument.name()).clicked() {
-                    let mut effects = Vec::new();
-                    self.perf.rig.set_focus(idx, instrument, &mut effects);
-                    let _ = self.perf.apply_effects(effects);
+            if !self.phone {
+                let mut gain = self.perf.state.instance(id).gain;
+                if ui
+                    .add(egui::Slider::new(&mut gain, 0.0..=1.0).text("Volume"))
+                    .changed()
+                {
+                    self.perf.state.instance_mut(id).gain = gain;
                 }
-            }
-            let mut mode = self.perf.rig.instances[idx].settings.mode;
-            ComboBox::from_id_salt(format!("mode-{idx}"))
-                .selected_text(mode.name())
-                .show_ui(ui, |ui| {
-                    for m in LiveMode::ALL {
-                        ui.selectable_value(&mut mode, m, m.name());
-                    }
-                });
-            if mode != self.perf.rig.instances[idx].settings.mode {
-                let mut settings = self.perf.rig.instances[idx].settings;
-                settings.mode = mode;
-                self.set_live_settings(id, settings);
+                let meter = self.perf.state.instance(id).meter;
+                ui.add(
+                    egui::ProgressBar::new(meter)
+                        .desired_width(70.0)
+                        .desired_height(12.0),
+                );
             }
         });
+        if self.phone {
+            ui.horizontal(|ui| {
+                ui.label("Volume");
+                let mut gain = self.perf.state.instance(id).gain;
+                if ui
+                    .add(egui::Slider::new(&mut gain, 0.0..=1.0).show_value(false))
+                    .changed()
+                {
+                    self.perf.state.instance_mut(id).gain = gain;
+                }
+                ui.label(format!("{:.0}%", gain * 100.0));
+                let meter = self.perf.state.instance(id).meter;
+                ui.add(
+                    egui::ProgressBar::new(meter)
+                        .desired_width(70.0)
+                        .desired_height(12.0),
+                );
+            });
+        }
+        // focus instrument + live mode (same settings as standalone/plugin)
+        if self.phone {
+            // Five 48 px instrument targets across the phone width; the
+            // focused instrument is filled and named below the row.
+            let each = (ui.available_width() - 32.0) / 5.0;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                for instrument in LiveInstrument::ALL {
+                    let selected = self.perf.rig.instances[idx].focus == instrument;
+                    if ui
+                        .add_sized(
+                            [each, PHONE_TARGET],
+                            egui::Button::selectable(
+                                selected,
+                                RichText::new(instrument.name()).size(16.0).strong(),
+                            ),
+                        )
+                        .clicked()
+                    {
+                        let mut effects = Vec::new();
+                        self.perf.rig.set_focus(idx, instrument, &mut effects);
+                        let _ = self.perf.apply_effects(effects);
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(format!(
+                    "Foco: {} · modo",
+                    self.perf.rig.instances[idx].focus.name()
+                ));
+                let mut mode = self.perf.rig.instances[idx].settings.mode;
+                ComboBox::from_id_salt(format!("mode-{idx}"))
+                    .selected_text(mode.name())
+                    .show_ui(ui, |ui| {
+                        for m in LiveMode::ALL {
+                            ui.selectable_value(&mut mode, m, m.name());
+                        }
+                    });
+                if mode != self.perf.rig.instances[idx].settings.mode {
+                    let mut settings = self.perf.rig.instances[idx].settings;
+                    settings.mode = mode;
+                    self.set_live_settings(id, settings);
+                }
+            });
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Instrumento:");
+                for instrument in LiveInstrument::ALL {
+                    let selected = self.perf.rig.instances[idx].focus == instrument;
+                    if ui.selectable_label(selected, instrument.name()).clicked() {
+                        let mut effects = Vec::new();
+                        self.perf.rig.set_focus(idx, instrument, &mut effects);
+                        let _ = self.perf.apply_effects(effects);
+                    }
+                }
+                let mut mode = self.perf.rig.instances[idx].settings.mode;
+                ComboBox::from_id_salt(format!("mode-{idx}"))
+                    .selected_text(mode.name())
+                    .show_ui(ui, |ui| {
+                        for m in LiveMode::ALL {
+                            ui.selectable_value(&mut mode, m, m.name());
+                        }
+                    });
+                if mode != self.perf.rig.instances[idx].settings.mode {
+                    let mut settings = self.perf.rig.instances[idx].settings;
+                    settings.mode = mode;
+                    self.set_live_settings(id, settings);
+                }
+            });
+        }
         // Classic rack
         let layout_size = self.perf.skin.layout().size;
         let width = ui.available_width();
@@ -1395,6 +1657,7 @@ impl eframe::App for LiveApp {
         if zoom_delta != 1.0 {
             self.zoom = clamp_zoom(self.zoom * zoom_delta);
         }
+        self.phone = is_phone_width(rect.width());
         egui::Panel::top("common")
             .frame(
                 egui::Frame::default()
@@ -1402,7 +1665,11 @@ impl eframe::App for LiveApp {
                     .inner_margin(6.0),
             )
             .show(ui, |ui| {
-                self.common_bar(ui, now);
+                if self.phone {
+                    self.common_bar_phone(ui);
+                } else {
+                    self.common_bar(ui, now);
+                }
             });
         if self.show_midi {
             egui::Panel::right("midi")
@@ -1416,38 +1683,45 @@ impl eframe::App for LiveApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::default().inner_margin(6.0))
             .show(ui, |ui| {
-                let avail = ui.available_rect_before_wrap();
-                // Always two Reborns side by side inside the background
-                // window — on the phone too; pinch zoom + drag pan focus
-                // one instrument instead of stacking the instances.
-                let content_w = (avail.width() * self.zoom).max(avail.width());
-                let half = content_w / 2.0;
-                let layout = self.perf.skin.layout().size;
-                let rack_w = (half - 20.0).max(80.0);
-                let rack_h = (rack_w * layout.y / layout.x).min(620.0 * self.zoom);
-                let content_h = avail.height().max(rack_h + 560.0);
-                egui::ScrollArea::both()
-                    .id_salt("two-reborns")
-                    .scroll_source(egui::containers::scroll_area::ScrollSource {
-                        drag: if self.zoom > 1.0 {
-                            egui::containers::scroll_area::DragScroll::Always
-                        } else {
-                            egui::containers::scroll_area::DragScroll::OnTouch
-                        },
-                        ..Default::default()
-                    })
-                    .show(ui, |ui| {
-                        let (content, _) = ui.allocate_exact_size(
-                            egui::vec2(content_w, content_h),
-                            egui::Sense::hover(),
-                        );
-                        for (i, id) in [InstanceId::A, InstanceId::B].into_iter().enumerate() {
+                if self.phone {
+                    // Phone (Elton approved 12/12 13:35): ONE instance
+                    // in focus at readable/touchable size, large A/B
+                    // switch on top; pinch zoom + drag pan remain as the
+                    // complement for one instrument band.
+                    self.ab_switch(ui);
+                    ui.add_space(6.0);
+                    let avail = ui.available_rect_before_wrap();
+                    let content_w = (avail.width() * self.zoom).max(avail.width());
+                    let layout = self.perf.skin.layout().size;
+                    let rack_w = (content_w - 20.0).max(80.0);
+                    let rack_h = rack_w * layout.y / layout.x;
+                    let content_h = avail.height().max(rack_h + 560.0);
+                    let id = InstanceId::from_index(self.phone_focus);
+                    // Vertical-only at 100% bounds the column width;
+                    // both axes only when zoomed (pan complement).
+                    let scroll = if self.zoom > 1.0 {
+                        egui::ScrollArea::both()
+                    } else {
+                        egui::ScrollArea::vertical()
+                    };
+                    scroll
+                        .id_salt("phone-focus")
+                        .scroll_source(egui::containers::scroll_area::ScrollSource {
+                            drag: if self.zoom > 1.0 {
+                                egui::containers::scroll_area::DragScroll::Always
+                            } else {
+                                egui::containers::scroll_area::DragScroll::OnTouch
+                            },
+                            ..Default::default()
+                        })
+                        .show(ui, |ui| {
+                            let (content, _) = ui.allocate_exact_size(
+                                egui::vec2(content_w, content_h),
+                                egui::Sense::hover(),
+                            );
                             let rect = egui::Rect::from_min_size(
-                                egui::pos2(
-                                    content.min.x + i as f32 * half + 4.0,
-                                    content.min.y + 4.0,
-                                ),
-                                egui::vec2(half - 8.0, content_h - 8.0),
+                                egui::pos2(content.min.x + 2.0, content.min.y + 2.0),
+                                egui::vec2(content_w - 4.0, content_h - 4.0),
                             );
                             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                                 egui::Frame::default()
@@ -1455,13 +1729,59 @@ impl eframe::App for LiveApp {
                                     .corner_radius(6.0)
                                     .inner_margin(6.0)
                                     .show(ui, |ui| {
-                                        ui.set_min_width(half - 20.0);
-                                        ui.set_max_width(half - 20.0);
+                                        ui.set_width(content_w - 16.0);
                                         self.column(ui, id, now);
                                     });
                             });
-                        }
-                    });
+                        });
+                } else {
+                    let avail = ui.available_rect_before_wrap();
+                    // Desktop: two Reborns side by side inside the
+                    // background window; pinch zoom + drag pan focus one
+                    // instrument.
+                    let content_w = (avail.width() * self.zoom).max(avail.width());
+                    let half = content_w / 2.0;
+                    let layout = self.perf.skin.layout().size;
+                    let rack_w = (half - 20.0).max(80.0);
+                    let rack_h = (rack_w * layout.y / layout.x).min(620.0 * self.zoom);
+                    let content_h = avail.height().max(rack_h + 560.0);
+                    egui::ScrollArea::both()
+                        .id_salt("two-reborns")
+                        .scroll_source(egui::containers::scroll_area::ScrollSource {
+                            drag: if self.zoom > 1.0 {
+                                egui::containers::scroll_area::DragScroll::Always
+                            } else {
+                                egui::containers::scroll_area::DragScroll::OnTouch
+                            },
+                            ..Default::default()
+                        })
+                        .show(ui, |ui| {
+                            let (content, _) = ui.allocate_exact_size(
+                                egui::vec2(content_w, content_h),
+                                egui::Sense::hover(),
+                            );
+                            for (i, id) in [InstanceId::A, InstanceId::B].into_iter().enumerate() {
+                                let rect = egui::Rect::from_min_size(
+                                    egui::pos2(
+                                        content.min.x + i as f32 * half + 4.0,
+                                        content.min.y + 4.0,
+                                    ),
+                                    egui::vec2(half - 8.0, content_h - 8.0),
+                                );
+                                ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                                    egui::Frame::default()
+                                        .fill(egui::Color32::from_rgb(0xe8, 0xe2, 0xd4))
+                                        .corner_radius(6.0)
+                                        .inner_margin(6.0)
+                                        .show(ui, |ui| {
+                                            ui.set_min_width(half - 20.0);
+                                            ui.set_max_width(half - 20.0);
+                                            self.column(ui, id, now);
+                                        });
+                                });
+                            }
+                        });
+                }
                 self.perf.flush(ui);
             });
         let ctx = ui.ctx().clone();
@@ -1510,6 +1830,14 @@ mod tests {
         assert_eq!(clamp_zoom(0.5), 1.0);
         assert_eq!(clamp_zoom(2.0), 2.0);
         assert_eq!(clamp_zoom(9.0), 4.0);
+    }
+
+    #[test]
+    fn phone_width_focuses_one_instance() {
+        assert!(is_phone_width(390.0));
+        assert!(is_phone_width(699.0));
+        assert!(!is_phone_width(700.0));
+        assert!(!is_phone_width(1600.0));
     }
 
     #[test]

@@ -1,3 +1,11 @@
+## 2026-12-12 (Live PA celular foco A/B — branch `live-pa-celular-foco-ab`, base `c555fcf`, NÃO mergeado)
+
+- Ordem do Elton (12/12 13:35): mockup real do Live PA no celular, foco numa instância com troca A/B grande (proposta 1 da revisão design/usabilidade, P0 celular ilegível). Confirmação da worktree 13:41.
+- **Layout celular (<700 px)**: UMA instância em foco em largura total, seletor A/B grande (56 px, papel MESTRE/ESCRAVA + música + tocando, "na tela" em texto, troca move o foco MIDI), faixa fina neutra (BPM, mestre, sync, Rec, MIDI, master em %, status), alvos de toque 48 px (Arquivo/Foco MIDI/Pause/Stop/instrumentos 303-1..707 em linha), instrumento focado nomeado, volume em %, zoom/pan como complemento (200% com Enquadrar). Desktop inalterado (dois lados). Sem modo DJ/preto, skin Clássica.
+- Iterações com screenshot: linha de transporte expandia a coluna além da tela (min-content do wrapped) — volume em linha própria no celular e scroll vertical a 100% (ambos os eixos só com zoom).
+- Evidência Linux Xvfb 390x844 demo A/B: `~/workspace/scratch-live-pa-celular-foco/mockup-celular-{a,b,zoom}.png`. Testes: orb-live lib 3/3 (incl. limiar celular), clippy escopado `--all-targets -D warnings` limpo, fmt nightly pinado limpo. Não testado: aparelho real do Elton (toque/pinch), web no navegador do celular.
+- Falta: aprovação visual do Elton → revisor → QC → integração. Sem merge/deploy nesta frente.
+
 ## 2026-12-12 (Cara nova do single — branch `plugin-single-cara-nova`, base `de80c46`, NÃO mergeado)
 
 - Ordem do Elton: depois do P2, cara nova do single; plano completo, iterar/testar no Linux, entregar completo. Investigação dos singles (11/12) como escopo.
