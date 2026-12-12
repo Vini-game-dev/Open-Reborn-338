@@ -156,7 +156,9 @@ pub enum Theme {
     #[default]
     Modern,
     /// The upstream OpenRB-338's modern panel, Reborn-branded (`skin::svg::classic`):
-    /// the upstream layout exactly, no horizontal effects strip, no sampler row.
+    /// the upstream layout, no horizontal effects strip, with the RBR 707
+    /// row after the 909 (Elton, 12/12/2026: the new 707 inside the rack
+    /// in every skin).
     Classic,
     /// The classic layout with our skin (`skin::svg::classic_modern`): the
     /// five-row classic-modern table (`assets/ui/classic-modern.tsv` — the

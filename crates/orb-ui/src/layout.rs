@@ -66,7 +66,7 @@ mod tests {
         // (8 each, mixer1-4), and the sampler row (88: pattern_s3m 17,
         // ondamoler 58 — no wave screen, plus the 707's 4 sequencer knobs —
         // mixs3m 13). The rack is fixed: no `+` button.
-        assert_eq!(c.len(), 784);
+        assert_eq!(c.len(), 800);
         assert!(c.iter().all(|c| c.w > 0.0 && c.h > 0.0));
         let play = c.iter().find(|c| c.id == "transport.play").unwrap();
         assert_eq!((play.x, play.y, play.w, play.h), (112.0, 21.0, 32.0, 25.0));
@@ -84,7 +84,7 @@ mod tests {
         let at = |id: &str| rows.iter().find(|c| c.id == id).unwrap().part.clone();
         assert_eq!(at("ondamoler.bg"), "bg_ondamoler_707");
         assert_eq!(at("ondamoler.step1"), "step707_0");
-        assert_eq!(at("ondamoler.bd_level"), "knob_707o");
+        assert_eq!(at("ondamoler.bd_level"), "-"); // ORG slider, skin-painted
         assert_eq!(at("ondamoler.bd_tune"), "knob_707");
         assert_eq!(at("pattern_s3m.bg"), "bg_pattern_707");
         assert_eq!(at("pattern_s3m.steps"), "lcd707_0..9,lcd707_blank");

@@ -2607,6 +2607,7 @@ mod tests {
             lanes: [const { None }; 11],
             ext: std::array::from_fn(|_| rbs::SmplPatternExt::default()),
             song: Vec::new(),
+            kit: String::new(),
         });
         let doc = Doc {
             song: Some(song.write().expect("the song writes")),

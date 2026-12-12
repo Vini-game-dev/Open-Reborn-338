@@ -68,7 +68,18 @@ pub enum StudioUiEvent {
     Load { lane: usize },
     /// A lane's pad or step key: audition its `step` (0 the whole sample).
     Audition { lane: usize, step: usize },
+    /// The kit bar chose a kit by name: the app applies its samples (the
+    /// embedded kit) or keeps the lanes as they are ("User").
+    Kit { name: String },
 }
+
+/// The 707 kit bar's catalog: the embedded kit and the user's own lanes.
+/// Append-only, like the controller library's maps: a kit added later
+/// never renames an earlier one, so a saved name keeps its meaning.
+/// The kit bar's catalog, in order: the embedded kits of
+/// `default_kit::KITS` (append style kits before "User"), then "User"
+/// (the lanes as LOADed by hand; loading a sample selects it).
+pub const SAMPLER_KITS: [&str; 2] = ["Kit Padrão 01", "User"];
 
 /// A loaded sample: the file name, the format (the extension, lower case) and the
 /// original bytes, as the SMPL chunk stores them.
@@ -461,6 +472,17 @@ pub struct Panel {
     pub sampler_song_bar: i32,
     /// The loaded sample of each instrument lane, by lane 0..=10 (BD..RC).
     pub sampler_samples: [Option<SampleRef>; 11],
+    /// The kit bar's kit name (SMPL v4); empty on a song saved before the
+    /// kit bar, shown as "User" when lanes carry samples.
+    pub sampler_kit: String,
+    /// The 707 row's page: 0 ORG (the level sliders), 1 PANEL 1 (tune/decay
+    /// knobs), 2 PANEL 2 (the sequencer knobs). UI only, never saved.
+    pub sampler_page: u8,
+    /// ALT edit mode: a step click writes the alternate (strong) value 2,
+    /// the red diagonal of the approved row. UI only, never saved.
+    pub sampler_alt_mode: bool,
+    /// The kit list overlay is open (UI only).
+    pub sampler_kit_list: bool,
     /// The row's own PCF's pattern step (1..=25), the S·PCF plate's display.
     pub s3m_pcf_pattern: u8,
     /// The row's own delay's length in sixteenth steps (1..=16), the S·DLY plate's display.
@@ -769,7 +791,8 @@ impl Panel {
     /// a module 808's too).
     fn control_default(c: &crate::skin::Ctl) -> Option<ControlDefault> {
         match c.kind.as_str() {
-            "knob" => Some(ControlDefault::Knob(match (c.section.as_str(), c.name()) {
+            // a slider is a knob in a track (the 707 ORG levels): same state
+            "knob" | "slider" => Some(ControlDefault::Knob(match (c.section.as_str(), c.name()) {
                 // the row's own delay plate's feedback knob at the art's demo value
                 ("s3m_delay", "feedback") => 420,
                 // the 3-M4T1C's LEVEL/TUNE/DECAY knobs: the 909's parameter defaults
@@ -886,6 +909,10 @@ impl Panel {
             sampler_song: Vec::new(),
             sampler_song_bar: -1,
             sampler_samples: std::array::from_fn(|_| None),
+            sampler_kit: String::new(),
+            sampler_page: 0,
+            sampler_alt_mode: false,
+            sampler_kit_list: false,
             s3m_pcf_pattern: 25,
             s3m_delay_steps: 3,
             meters: HashMap::new(),
@@ -1088,6 +1115,10 @@ impl Panel {
     // ---- knobs, faders, switches --------------------------------------------------------
 
     pub fn knob(&self, id: &str) -> i32 {
+        // the ORG row's OH slider shares the 909's single HH level byte
+        if id == "ondamoler.oh_level" {
+            return self.knob("ondamoler.hh_level");
+        }
         // a MIX column knob reads its canonical id
         if let Some(target) = mix_target(id) {
             let target = target.clone();
@@ -1121,6 +1152,10 @@ impl Panel {
     /// selector ([`SELECTOR_808`]) selects instrument `(11 * v + 63) / 127` of its value v and
     /// sends nothing (docs/ui_spec.md section 6).
     pub fn set_knob(&mut self, id: &str, p: i32) {
+        if id == "ondamoler.oh_level" {
+            self.set_knob("ondamoler.hh_level", p);
+            return;
+        }
         let p = p.clamp(0, KNOB_MAX);
         // a MIX column knob is the mixer's channel or the dedicated rack's
         if let Some(target) = mix_target(id) {
@@ -1335,6 +1370,16 @@ impl Panel {
     /// The new value a mouse down on a 3-M4T1C step gives, from the current step and
     /// modifiers (the 909's cycling, with the AC row's accent value 2).
     pub fn step_sampler_new_value(&self, step: usize, m: behavior::Mods) -> u8 {
+        if self.sampler_alt_mode && self.sampler_inst > 0 {
+            // ALT: the alternate (strong) hit, value 2 (4 with flam), the
+            // red diagonal; clicking again clears it back to a plain hit.
+            return match self.sampler_step(self.sampler_inst, step) {
+                2 => 0,
+                4 => 3,
+                3 => 4,
+                _ => 2,
+            };
+        }
         behavior::tr909_step_value(
             self.sampler_step(self.sampler_inst, step),
             self.sampler_inst == 0,
@@ -1813,6 +1858,7 @@ impl Panel {
         self.sampler_pattern = 0;
         self.sampler_bank = 0;
         self.sampler_inst = 1;
+        self.sampler_kit = smpl.kit.clone();
         for (name, byte) in SAMPLER_KNOB_BYTES {
             let v = (i32::from(smpl.params[byte]) * 1000) / 127;
             self.knobs.insert(format!("ondamoler.{name}"), v);
@@ -1843,6 +1889,7 @@ impl Panel {
         self.sampler_song_bar = -1;
         self.sampler_enabled = true;
         self.sampler_samples = std::array::from_fn(|_| None);
+        self.sampler_kit = String::new();
         self.sampler_pattern = 0;
         self.sampler_bank = 0;
         self.sampler_inst = 1;
@@ -1982,6 +2029,10 @@ impl Panel {
             }
             // the sampler's pattern column: its own on switch and shuffle
             ("pattern_s3m", "on") => self.sampler_enabled,
+            ("ondamoler", "page_org") => self.sampler_page == 0,
+            ("ondamoler", "page_panel1") => self.sampler_page == 1,
+            ("ondamoler", "page_panel2") => self.sampler_page == 2,
+            ("ondamoler", "alt_mode") => self.sampler_alt_mode,
             ("pattern_s3m", "shuffle") => self.sampler_pattern_shuffle(),
             // The sampler bus's routing buttons are its own flags, not the machines'
             // shared PCF/COMP routing (which one channel owns).
@@ -2132,6 +2183,17 @@ impl Panel {
                     };
                     self.emit(Event::Studio(StudioUiEvent::Load { lane }));
                 }
+                "kit_prev" => self.step_sampler_kit(-1),
+                "kit_next" => self.step_sampler_kit(1),
+                "kit_list" => self.sampler_kit_list = !self.sampler_kit_list,
+                "ptn_prev" => self.step_sampler_pattern(-1),
+                "ptn_next" => self.step_sampler_pattern(1),
+                "bank_prev" => self.step_sampler_bank(-1),
+                "bank_next" => self.step_sampler_bank(1),
+                "page_org" => self.sampler_page = 0,
+                "page_panel1" => self.sampler_page = 1,
+                "page_panel2" => self.sampler_page = 2,
+                "alt_mode" => self.sampler_alt_mode = !self.sampler_alt_mode,
                 _ => {}
             },
             // the sampler's dedicated rack is DIST and COMP only (no delay, no PCF:
@@ -2313,6 +2375,69 @@ impl Panel {
         }
     }
 
+    /// The kit bar's shown kit name: the saved name, or "User" once a lane
+    /// carries a sample, or the embedded kit on a fresh row.
+    pub fn sampler_kit_name(&self) -> &str {
+        if !self.sampler_kit.is_empty() {
+            &self.sampler_kit
+        } else if self.sampler_samples.iter().any(|s| s.is_some()) {
+            "User"
+        } else {
+            SAMPLER_KITS[0]
+        }
+    }
+
+    /// The selected lane's sample name for the kit bar ("" on the AC pad
+    /// or an empty lane: the LCD shows a dash).
+    pub fn sampler_sample_name(&self) -> &str {
+        self.sampler_inst
+            .checked_sub(1)
+            .and_then(|lane| self.sampler_samples.get(lane))
+            .and_then(|s| s.as_ref())
+            .map_or("", |s| s.name.as_str())
+    }
+
+    /// Choose a kit by name from the catalog (the list overlay): the app
+    /// applies it through the Kit event.
+    pub fn choose_sampler_kit(&mut self, name: &str) {
+        self.sampler_kit_list = false;
+        if self.sampler_kit_name() != name {
+            self.sampler_kit = name.to_string();
+            self.emit(Event::Studio(StudioUiEvent::Kit {
+                name: name.to_string(),
+            }));
+            self.emit(Event::Studio(StudioUiEvent::Edit));
+        }
+    }
+
+    fn step_sampler_kit(&mut self, d: i32) {
+        let cur = SAMPLER_KITS
+            .iter()
+            .position(|k| *k == self.sampler_kit_name())
+            .unwrap_or(1) as i32;
+        let n = SAMPLER_KITS.len() as i32;
+        let next = SAMPLER_KITS[((cur + d) % n + n) as usize % SAMPLER_KITS.len()];
+        self.choose_sampler_kit(next);
+    }
+
+    fn step_sampler_pattern(&mut self, d: i32) {
+        self.sampler_pattern = ((i32::from(self.sampler_pattern) + d).rem_euclid(32)) as u8;
+        self.sampler_bank = self.sampler_pattern / 8;
+        self.emit(Event::Studio(StudioUiEvent::Edit));
+        if self.transport.recording && self.transport.song_mode {
+            self.record_sampler_pattern();
+        }
+    }
+
+    fn step_sampler_bank(&mut self, d: i32) {
+        self.sampler_bank = ((i32::from(self.sampler_bank) + d).rem_euclid(4)) as u8;
+        self.sampler_pattern = self.sampler_bank * 8 + self.sampler_pattern % 8;
+        self.emit(Event::Studio(StudioUiEvent::Edit));
+        if self.transport.recording && self.transport.song_mode {
+            self.record_sampler_pattern();
+        }
+    }
+
     fn press_303(&mut self, k: usize, name: &str, now: f64) {
         let pattern = self.rows[k].pattern;
         let s = &mut self.synth[k];
@@ -2461,6 +2586,15 @@ impl Panel {
     /// it is off; while it is on, the knobs it covers (every knob of the drum
     /// machine but the 909's FLAM). A sound's SOLO and MUTE lamps show on both faces.
     pub fn hidden(&self, c: &crate::skin::Ctl) -> bool {
+        if c.section == "ondamoler" {
+            // The 707 row's pages: ORG shows the level sliders, PANEL 1 the
+            // tune/decay knobs, PANEL 2 the sequencer knobs. The kit bar,
+            // pads and steps always show.
+            let page = c.param("page").and_then(|p| p.parse::<u8>().ok());
+            if let Some(page) = page {
+                return page != self.sampler_page;
+            }
+        }
         match c.section.as_str() {
             "tr808f" => !self.flipped(0),
             "tr909f" => !self.flipped(1),
@@ -2982,6 +3116,50 @@ mod tests {
             kind: kind.into(),
             ..Default::default()
         }
+    }
+
+    /// The 707 kit bar: kit prev/next cycles the catalog and emits the
+    /// Kit event, PTN/BANCO step pattern/bank together, ALT toggles the
+    /// alternate step value, pages hide the other pages' controls.
+    #[test]
+    fn kit_bar_steps_kit_pattern_bank_alt_and_pages() {
+        let mut p = Panel::new();
+        assert_eq!(p.sampler_kit_name(), SAMPLER_KITS[0]);
+        p.press("ondamoler.kit_next", 0.0);
+        assert_eq!(p.sampler_kit_name(), "User");
+        assert!(p.events.iter().any(|e| matches!(
+            e,
+            Event::Studio(StudioUiEvent::Kit { name }) if name == "User"
+        )));
+        p.press("ondamoler.kit_next", 0.0);
+        assert_eq!(p.sampler_kit_name(), SAMPLER_KITS[0]);
+        p.press("ondamoler.ptn_next", 0.0);
+        assert_eq!((p.sampler_pattern, p.sampler_bank), (1, 0));
+        p.press("ondamoler.bank_next", 0.0);
+        assert_eq!((p.sampler_pattern, p.sampler_bank), (9, 1));
+        p.press("ondamoler.bank_prev", 0.0);
+        assert_eq!((p.sampler_pattern, p.sampler_bank), (1, 0));
+        // ALT: plain -> alternate -> off, flam preserved
+        p.sampler_inst = 1;
+        p.set_step_sampler(0, 1);
+        p.press("ondamoler.alt_mode", 0.0);
+        assert!(p.sampler_alt_mode);
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 2);
+        p.set_step_sampler(0, 3);
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 4);
+        p.set_step_sampler(0, 4);
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 3);
+        // pages: ORG sliders show on page 0 only
+        let mut slider = ctl("ondamoler.bd_level", "ondamoler", "slider");
+        slider.params = crate::skin::Params::parse("page=0 span=36").unwrap();
+        assert!(!p.hidden(&slider));
+        p.press("ondamoler.page_panel1", 0.0);
+        assert_eq!(p.sampler_page, 1);
+        assert!(p.hidden(&slider));
+        // OH slider alias shares the HH level
+        p.set_knob("ondamoler.oh_level", 700);
+        assert_eq!(p.knob("ondamoler.hh_level"), 700);
+        assert_eq!(p.knob("ondamoler.oh_level"), 700);
     }
 
     /// A module band's controls never rewrite a fixed row's state (Module 5, Passo 1):
@@ -3957,7 +4135,7 @@ mod tests {
             for c in crate::layout::controls() {
                 if matches!(
                     c.kind.as_str(),
-                    "knob" | "lfoknob" | "fader" | "display" | "area" | "wave"
+                    "knob" | "lfoknob" | "fader" | "display" | "area" | "wave" | "lcd" | "slider"
                 ) {
                     // a knob's parts are composed (its body and its pointer), not named
                     continue;
