@@ -226,9 +226,15 @@ The engine runs only at 44.1 kHz, in blocks of 64 frames; the host's buffers can
   a note fell before the play position, where the host drops it (task-226 round 3: a 909
   bass drum at frame 0 after 7777 stopped frames came 33 frames early). The output is a
   function of the events' frames alone: buffer sizes 1, 63, 64, 512 and 4096 give the same
-  samples (`tests/timing.rs`); not when a block starts exactly on a step's tick while the
-  plugin follows the host's position (section 7.1, task-263). A call of no frames takes no changes; they are seen at the next
-  call.
+  samples (`tests/timing.rs`), also while the plugin follows the host's position, where a
+  block can start exactly on a step's tick (125 BPM: bar 2 at block 1323): the position is
+  extrapolated from the first call of the host's run, not from the call in force (section 8.2,
+  adaptado de OpenRB-338 task-263; `buffer_sizes_give_the_same_output_on_an_exact_tick`, calls
+  of 64, 256, 512 and 1024 frames at 48 kHz). That holds for a host whose positions lie on a
+  constant-tempo line to within a thousandth of a host frame; a host with coarser or jittered
+  positions starts a new run at every call, and at an exact tick its output still depends on
+  where it splits its calls (section 8.2). A call of no frames takes no changes; they are seen
+  at the next call.
 - **The mode** (task-217, task-218; a setting of the state, not a parameter, section 5) is
   read before each block and at each section note. In **Song Mode** the whole song plays
   while the host plays, following its arrangement (pattern changes), automations (TRAK and
@@ -698,17 +704,15 @@ drives it. Pinned to **REAPER 7.86** (7.86.0_f6d0464u, macOS arm64); the RPP for
     held key (the item's all-notes-off it ignored); the in-process host sends no such note-off.
     The in-process events carry the all-notes-off REAPER writes at each item's
     end (`E ... b0 7b 00`, on channel 1), a no-op in every case since nothing is held there.
-- **120 BPM, not 125** (found by this test): at 125 BPM a block starts exactly on bar 2's tick
-  768 (the host's tick at block `m` is `m * tempo * 512 / 110250`; block 1323), and the
-  plugin's position there, extrapolated from the start of the host's call, comes out as 768.0
-  or 767.9999999999999 by the call's start. The output then depends on the host's buffer size
-  from that bar line on: in-process, Latch Pattern Mode at 48 kHz differs between calls of 256
-  and 512 frames from output frame 92161 (up to 0.16), and the note-mode clock's PCF at
-  44.1 kHz (the 808 case) between calls of 64 and 1024 frames from frame 84608 (up to 0.12);
-  REAPER's VST3 and CLAP renders at 48 kHz matched different call sizes. Section 4's claim that
-  the output does not depend on the buffer sizes holds only away from such exact ticks
-  (task-263). At 120 BPM the first block that starts on a whole tick that is a multiple of 24
-  is 11025 (16 s), after every render's end.
+- **120 BPM** (chosen when this test found task-263's issue, kept since): at 125 BPM a block
+  starts exactly on bar 2's tick 768 (the host's tick at block `m` is
+  `m * tempo * 512 / 110250`; block 1323), and the plugin's position there, then extrapolated
+  from the start of the host's call in force, came out as 768.0 or 767.9999999999999 by the
+  call's start, so the output depended on the host's buffer size from that bar line on.
+  Since task-263 (adaptado de OpenRB-338) the position is extrapolated from the first call of
+  the host's run (section 8.2), and such a tick no longer depends on the calls (`timing.rs`
+  and `note_clock.rs` check 125 BPM in-process). At 120 BPM no block starts on a whole tick
+  that is a multiple of 24 before block 11025 (16 s), after every render's end.
 
 ### 7.2 CLAP was dropped: removing the old bundle (task-278)
 
@@ -774,6 +778,23 @@ quarter notes). Engine block `m` belongs to host timeline frame `h = 64m * rate 
 the last record that starts at or before `h`, extrapolated at its tempo while the host plays
 (`src/core.rs`, `Engine::sync`):
 
+- **The anchor** (adaptado de OpenRB-338 task-263, `HostClock`): the position is extrapolated
+  not from that record but from the first record of its run, `p + (h - start) * bpm / 60 / rate`
+  with the anchor's `start` and `p` (the same f64 expression, in the same operand order, from
+  another record). A record continues the run when its tempo is the anchor's and its position
+  lies within a thousandth of a host frame of the anchor's extrapolated to its start; any
+  other record (the start, a seek, a loop jump, a tempo change) is a new anchor, and a stop
+  or a missing position ends the run. Each record's position is the host's own rounded f64, so
+  from the record in force a block that starts exactly on a tick (125 BPM: tick 768 at block
+  1323) came out as 768.0 or 767.9999999999999 by where the host had split its calls, and the
+  step there sounded in one block or the next. From the anchor the block's position is the
+  host timeline's alone, for a host whose positions agree with its tempo to within a
+  thousandth of a frame. A host with coarser or jittered positions (for example, positions
+  kept in f32) starts a new run at every call, so the block's position is again extrapolated
+  from the call in force, and at an exact tick the output still depends on the host's call
+  sizes, as before task-263. Ours keeps its own playing measure (the flag or the position
+  rolling) and `ClockMode` Follow/FreeRun/Hold: the run ends when the host is not playing by
+  that measure, not by the raw flag.
 - **Tempo**: the host's, rounded to BPM*1000 (song msg 35 `{4, v}`, the TopHat path's store),
   even while the host is stopped (hosts report it then); the song's own tempo when the host
   reports none (the newest song's tempo when it was first seen: a loaded song brings its own).
@@ -806,8 +827,8 @@ the last record that starts at or before `h`, extrapolated at its tempo while th
   but its position does not move at all (the song advances by the internal clock at the
   host's tempo, so it does not freeze on the same pattern); Hold when the host is stopped.
 - An offline bounce reads nothing but the calls' frames and transports: two renders of the same
-  timeline are identical, and with a host whose positions do not depend on where its buffers
-  start, so are different buffer sizes (`sync.rs`).
+  timeline are identical, and so are different buffer sizes (`sync.rs`; at an exact tick
+  `timing.rs`, task-263).
 
 **Notes.** A note-on (velocity above 0) 0..31 on MIDI channel 1..4 (303-1 = 1, 303-2 = 2,
 808 = 3, 909 = 4; a keyboard or DAW track on its default channel 1 reaches 303-1) in Latch

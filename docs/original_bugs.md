@@ -391,7 +391,7 @@ status is a judgment call.
   reads it before the next chase.
 - **Home.** `docs/initial_investigation.md` section 5.3.
 
-### OB-27: the 303, 808 and 909 step functions bound neither the pattern length nor the step [C: the code; G: the effect]
+### OB-27: the 303, 808 and 909 step functions bound neither the pattern length nor the step [C]
 
 - **What.** The step position is the unsigned `(t - base) mod (48*len)` and the step that over
   48, with no check of the length (0..255 from the file) or of the step against the 16 steps a
@@ -403,20 +403,26 @@ status is a judgment call.
   exe's header parse copies the length unchanged (`sub_434202`, `sub_432E6E`, `sub_43363E`).
 - **Trigger.** A song whose device plays a pattern of length 0 or 17..255 (its data or a track
   event selects it). The panel sets 1..16 only.
-- **Effect.** Length 0: a divide error on every call of the step function, before the bar-line
-  latch, so the device never leaves the pattern, enabled or not; the render call faults as in
-  OB-6 and the export repeats a stale buffer (OB-8) [G: by analogy with OB-6, not run]. Length
-  17..255: step 16 is the next pattern's shuffle flag and length, then its steps shifted by two
-  bytes (a drum step 16 has AC, byte 0, = the next pattern's shuffle flag and the bass drum,
-  byte 1, = its length, so the bass drum hits whenever that length is not 0); past pattern
-  31 the device's live parameter block (303 `+0xC7C`, 808 `+0x1890`, 909 `+0x1891`) and the
-  object beyond [G: its content].
-- **Corpus.** None. In the user's third-party collection only `love_sees_no_colour.rbs` holds such
-  patterns (909 D2 and D3, length 32), and it never plays them.
-- **orb.** Deviates on both, to be modeled by task-337: `tb303.rs`, `tr808.rs`, `tr909.rs`
-  `step` return at once on a length of 0 (that device is silent and stays on the pattern; the
-  song plays on) and read zeros for a step past the 16th (no hit on a drum; on the 303 a C with
-  the gate open, since rest is 0).
+- **Effect.** Length 0: a divide error on every call of the step function, before anything is
+  stored and before the bar-line latch, so the device never leaves the pattern, enabled or not.
+  The exception leaves the clock's step loop (0x1001F433..0x1001F473) before the last tick is
+  stored (0x1001F479), so the devices after it do not step and every later block faults again;
+  the render call faults as in OB-6, and the export repeats its last written chunk (OB-8), or
+  is all zeros when the fault comes from the start. Length 17..255: step 16 is the next
+  pattern's shuffle flag and length, then its steps shifted by two bytes (a drum step 16 has
+  AC, byte 0, = the next pattern's shuffle flag and the bass drum, byte 1, = its length, so
+  the bass drum hits whenever that length is not 0); past pattern 31 the device's live
+  parameter block (303 `+0xC7C`, 12 bytes; 808 `+0x1890`, 32; 909 `+0x1891`, 33), then the
+  panel's changed flags and the object's run-time state [G: their bytes].
+- **Corpus.** None here (no new corpus references were taken for this port). In the user's
+  third-party collection only `love_sees_no_colour.rbs` holds such patterns (909 D2 and D3,
+  length 32), and it never plays them.
+- **orb.** Models both (adaptado de OpenRB-338 task-337): `frame::Fault::PatternZeroLength`
+  ends the block and the render call as the original's exception does (`Engine::fault` records
+  it, `orb render` warns), and a step reads the bytes after its pattern from the 32 patterns
+  and the live block (`object_byte`). Past the live block orb reads zeros, a deviation [G]:
+  the original reads the changed flags and its run-time state there. The sampler (707) is not
+  a step device of the original and does not change: the block aborts before it renders.
 - **Home.** `docs/song_load.md` section 4.6, "The pattern length".
 
 ### OB-28: the 303's tune table and pitch table are read with no bound [C: the code; G: the effect past FILT]
@@ -453,6 +459,43 @@ status is a judgment call.
   `tb303.rs` `TUNE_TABLE` carries the 32 i16 after the table, from the file at the preferred
   base (checked against the CD's DLL by `tables::tests::static_tables_match_dll`). task-335.
 - **Home.** `docs/initial_investigation.md` section 6.1 ("Pitch table").
+
+### OB-29: song-file bytes above their range index the drum and mixer tables with no bound [C: the code; G: the effect]
+
+- **What.** The DLL uses a pattern-mode parameter byte as a table index with no bound, though
+  the tables hold the 0..127 range only (or 32 patterns): a byte of 128..255 reads past the
+  table. Adaptado de OpenRB-338 task-341 (addresses from its re-reading of each instruction).
+- **Where.** The pattern number: the step functions read the header at `+0x3C + 98p` (303,
+  0x100253BA), `+0x50 + 194p` (808, 0x100276AA), `+0x51 + 194p` (909, 0x1002AADA). The 808
+  (`sub_1002A0B4`, `sub_1002A1E4`, `sub_1002A004`): tone `TONE8[tone >> 4]` (0x1002A171), decay
+  `DEC16[decay >> 3]` (0x1002A18A), snare tone `SD[(tone*5) >> 7]` (0x1002A268), tom tune
+  `T808[tune]` (0x1002A070, u16[128]). The 909 (`sub_1002DB24`, `sub_1002DC54`, `sub_1002DA24`,
+  `sub_1002D8B4`): bass attack `C8[(attack << 3) >> 7]` (0x1002DBBC), decays
+  `DT[(d << 4) >> 7]` (0x1002DC00, 0x1002DADD, 0x1002D8E3), snare tune `SD[(tune*5) >> 7]`
+  (0x1002DCCD), tom/crash/ride tune `T909[tune]` (0x1002DAFB, u16[128]). The mixer
+  (`sub_10012C14`): `PAN[level*128 + pan]` (0x10012CA7), `T[level]` (0x10012CCD, 0x10012D1A),
+  `T[send]` (0x10012CD4), `T[master]` (0x100130DF). The 303 resonance rows too (2.0
+  `sub_10023800`, Vintage 0x1002401B).
+- **Trigger.** A crafted `.rbs` whose pattern-mode chunk holds such a byte; a TRAK event cannot
+  (0..127), and the panel sends 0..127.
+- **Effect.** A pattern number of 32..255 plays a pattern whose header and steps come from the
+  live block and the object, or divides by a length of 0 (OB-27). A knob of 128..255 gives a
+  gain, decay, coefficient, pitch step or sample slot from unrelated memory [G: the sound].
+- **Corpus.** None.
+- **orb.** The pattern number is modeled: the header of pattern 32..255 is read through
+  `object_byte` (`header`; the plugin's gate, `frame::gate_arm`, reads it the same way), so
+  pattern 32 plays from the live block (a length of 32) and 33..255 fault
+  `frame::Fault::PatternZeroLength` on the zeros past the live block (the OB-27 deviation
+  [G]). The knob bytes are clamped to 127 at the lookup, a deviation from the original:
+  `Tr808::bass_or_cymbal`, `snare`, `tom`, `Tr909::dt`, `bass`, `snare`, `pitched`, and
+  `Frame::mixer_update` (level, pan, send, master); the tom tune index, masked `& 127` before,
+  is clamped too. **Divergence kept:** the 303 resonance is clamped to 127 everywhere by
+  `Tb303::live_value` (our mod feature), where the original scales it unclamped outside its
+  filter-row lookups; a resonance of 128..255 therefore renders exactly as 127 here. Tests:
+  `crates/orb-engine/tests/byte_overrun.rs`.
+- **Not changed.** The 909 bass tune picks the sample slot `25 + tune/32` (0x1002DB3E): 128..255
+  reads slots 29..32, the same slots in orb, so no panic and no clamp.
+- **Home.** `docs/song_load.md` section 4.6 ("The pattern number").
 
 ## 3. Export (Rebirth.exe)
 
