@@ -101,10 +101,12 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod control;
+pub mod controllers;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod devices;
 pub mod dj;
 pub mod eq;
+pub mod live;
 pub mod live_out;
 pub mod midi;
 /// Native MIDI input/output (midir), the standalone app's MIDI source and the master clock output
@@ -229,6 +231,14 @@ pub enum Command {
     LiveControl {
         device: Device,
         control: LiveControl,
+    },
+    /// One live drum hit over the playing pattern ([`Engine::live_hit`]): the
+    /// 808/909 performance input of the standalone and the Live PA. Not a
+    /// message of the original's; inert until sent.
+    LiveHit {
+        device: Device,
+        note: u8,
+        velocity: u8,
     },
     /// The pattern gate of a 303, the 808 or the 909 at the current tick: the plugin's Gate
     /// Pattern Mode (task-218; [`Engine::set_gate`]). Not a message of the original's.
@@ -362,6 +372,20 @@ pub enum Command {
     /// carries the bus). Unlike the four mixer channels, the sampler's send is not
     /// in the song file: it is a live Studio setting, like the bus's gain and pan.
     SamplerReverb(u8),
+    /// One Studio setting as a host parameter's integer
+    /// ([`studio::StudioParam`]: the sampler/707, its bus and own
+    /// inserts, a fixed machine's dedicated FX rack, the Master Rack's
+    /// bitcrusher, the convolution reverb): the process side patches
+    /// the frame's Studio settings in place and tells the frame when
+    /// the dedicated list or the bitcrusher changed. No Studio yet:
+    /// nothing to patch, the value is dropped (the settings box that
+    /// creates the Studio carries the values). A value the settings
+    /// already read as changes nothing, and a dedicated rack appears
+    /// only when a value leaves its default.
+    StudioParam {
+        param: studio::StudioParam,
+        value: i32,
+    },
     /// The pattern editor's notes for a rack module by id (not a message of the
     /// original's): into the slot's MIDI queue ([`Engine::module_midi`]), for the
     /// block loop to drain into the module's device.
@@ -379,6 +403,76 @@ pub enum Command {
     /// the garbage queue. The web player never sends it ([`wire::write_command`] writes
     /// nothing for it, as for [`Command::Preview`]).
     LiveTracks(Box<live_out::LiveTracks>),
+}
+
+/// Debug by hand: the live rig's tests and status lines name commands,
+/// and several variants carry boxes that must never be printed whole.
+impl std::fmt::Debug for Command {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Command::Play => write!(f, "Play"),
+            Command::Stop => write!(f, "Stop"),
+            Command::Locate(tick) => write!(f, "Locate({tick})"),
+            Command::Position(ticks) => write!(f, "Position({ticks})"),
+            Command::Note {
+                device,
+                note,
+                velocity,
+            } => write!(
+                f,
+                "Note {{ device: {device:?}, note: {note}, velocity: {velocity} }}"
+            ),
+            Command::NotesOff(device) => write!(f, "NotesOff({device:?})"),
+            Command::LiveControl { device, control } => {
+                write!(
+                    f,
+                    "LiveControl {{ device: {device:?}, control: {control:?} }}"
+                )
+            }
+            Command::LiveHit {
+                device,
+                note,
+                velocity,
+            } => write!(
+                f,
+                "LiveHit {{ device: {device:?}, note: {note}, velocity: {velocity} }}"
+            ),
+            Command::Gate { device, gate } => {
+                write!(f, "Gate {{ device: {device:?}, gate: {gate:?} }}")
+            }
+            Command::Tempo(milli) => write!(f, "Tempo({milli})"),
+            Command::Shuffle(v) => write!(f, "Shuffle({v})"),
+            Command::Param {
+                device,
+                ctrl,
+                value,
+            } => write!(
+                f,
+                "Param {{ device: {device:?}, ctrl: {ctrl}, value: {value} }}"
+            ),
+            Command::DeviceParam {
+                device,
+                ctrl,
+                value,
+            } => write!(
+                f,
+                "DeviceParam {{ device: {device:?}, ctrl: {ctrl}, value: {value} }}"
+            ),
+            Command::MixerChannel {
+                channel,
+                field,
+                value,
+            } => write!(
+                f,
+                "MixerChannel {{ channel: {channel}, field: {field}, value: {value} }}"
+            ),
+            Command::StudioAudition { lane, step } => {
+                write!(f, "StudioAudition {{ lane: {lane}, step: {step} }}")
+            }
+            Command::Record(on) => write!(f, "Record({on})"),
+            _ => write!(f, "Command"),
+        }
+    }
 }
 
 /// A sample for the preview player ([`Command::Preview`]).
@@ -487,6 +581,13 @@ impl LiveBlock {
 
     pub fn as_slice(&self) -> &[u8] {
         &self.bytes[..self.len as usize]
+    }
+
+    /// A block from raw bytes (tests, synthetic snapshots).
+    pub fn from_bytes(b: &[u8]) -> Self {
+        let mut block = Self::default();
+        block.set(b);
+        block
     }
 }
 
@@ -996,6 +1097,11 @@ impl Audio {
             } => self.target().live_note(device, note, velocity),
             Command::NotesOff(device) => self.target().live_notes_off(device),
             Command::LiveControl { device, control } => self.target().live_control(device, control),
+            Command::LiveHit {
+                device,
+                note,
+                velocity,
+            } => self.target().live_hit(device, note, velocity),
             Command::Gate { device, gate } => self.target().set_gate(device, gate),
             Command::SongMode(on) => self.target().set_song_mode(on as u8),
             Command::Record(on) => self.target().set_record(on as u8),
@@ -1209,6 +1315,26 @@ impl Audio {
             Command::SamplerReverb(value) => {
                 if let Some(studio) = self.target().frame.studio.as_mut() {
                     studio.settings.sampler_bus.reverb_send = value as f64 / 127.0;
+                }
+            }
+            Command::StudioParam { param, value } => {
+                let engine = self.target();
+                let changed = match engine.frame.studio.as_mut() {
+                    Some(studio) => param.set(&mut studio.settings, value),
+                    None => false,
+                };
+                if changed {
+                    // the dedicated list or the bitcrusher: the frame's
+                    // own copies follow the settings (a no-op when they
+                    // already hold them)
+                    let (dedicated, bitcrush) = match engine.frame.studio.as_ref() {
+                        Some(studio) => {
+                            (studio.settings.dedicated.clone(), studio.settings.bitcrush)
+                        }
+                        None => (Vec::new(), Default::default()),
+                    };
+                    engine.frame.set_dedicated(&dedicated);
+                    engine.frame.set_bitcrush(bitcrush);
                 }
             }
             Command::StudioAudition { lane, step } => {

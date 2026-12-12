@@ -23,6 +23,7 @@ Manuals (the sources the skills point to):
 - [reborn-motor](reborn-motor/SKILL.md) — bit-exact engine, `.rbs`/`.rbse`/`.rbsx` formats, golden corpus.
 - [reborn-ui-arte](reborn-ui-arte/SKILL.md) — vector art pipeline, layout, geometry, skins.
 - [reborn-midi](reborn-midi/SKILL.md) — standalone MIDI, MIDI → patterns, MIDI pattern editor, plugin MIDI.
+- [reborn-controllers](reborn-controllers/SKILL.md) — controller library (205 maps), recognition/download, scanner and automatic map generator.
 - [reborn-vst3-suite](reborn-vst3-suite/SKILL.md) — the suite of 5 VST3 plugins: interlinked racks, MIDI flows, phases.
 - [reborn-plugins-opensource](reborn-plugins-opensource/SKILL.md) — open-source plugin state of the art 2026 and what to adopt.
 - [reborn-bitcrusher-meters](reborn-bitcrusher-meters/SKILL.md) — F38-BCSH bitcrusher + meters with CLIP.

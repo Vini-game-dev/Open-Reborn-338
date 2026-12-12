@@ -72,8 +72,11 @@ pub enum Kit {
 }
 
 /// What host notes on the section channels do and when the patterns play, outside the
-/// preview (task-217, task-218, `docs/plugin.md` section 4): a setting of the plugin's state,
-/// not a host parameter, so automation cannot change it.
+/// preview (task-217, task-218, `docs/plugin.md` section 4): a setting of the plugin's state
+/// and a host parameter (`mode`, 0 Song, 1 Latch, 2 Gate, 3 Note), so automation can change
+/// it. A state saved before the parameter existed loads with the parameter at its Song
+/// default and the saved mode governing until automation (or the panel's selector) moves
+/// the parameter: the process side applies the parameter only when its value changes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
@@ -115,6 +118,27 @@ impl Mode {
             1 => Mode::Gate,
             3 => Mode::Song,
             _ => Mode::Note,
+        }
+    }
+
+    /// The `mode` host parameter's value (0 Song, 1 Latch, 2 Gate,
+    /// 3 Note, `params::display`'s order).
+    pub fn param_value(self) -> i32 {
+        match self {
+            Mode::Song => 0,
+            Mode::Latch => 1,
+            Mode::Gate => 2,
+            Mode::Note => 3,
+        }
+    }
+
+    /// The mode of a `mode` parameter value.
+    pub fn from_param(v: i32) -> Mode {
+        match v {
+            1 => Mode::Latch,
+            2 => Mode::Gate,
+            3 => Mode::Note,
+            _ => Mode::Song,
         }
     }
 }
@@ -244,6 +268,30 @@ pub struct Doc {
     pub routing: OutputRouting,
     /// Options > Live MIDI: the live-playing settings.
     pub live: LiveSettings,
+    /// The MIDI Learn map (`crate::learn`): exact (channel, CC) to a
+    /// parameter id; empty until the first learn.
+    pub learn: Vec<crate::learn::Binding>,
+    /// Options > Controller: the manually chosen controller map
+    /// (the VST3 host gives no device identity, so there is no
+    /// automatic recognition in the plugin). The map JSON is
+    /// embedded, so the project reopens offline and on another
+    /// machine exactly as saved.
+    pub controller: Option<ControllerChoice>,
+    /// The single-machine plugin's picked instance (303-1/303-2, or a module):
+    /// saved so a restore re-filters the song to the same machine instead of
+    /// falling back to the first. `None`: the rack, or no pick yet (an old
+    /// state has no such key and loads exactly as before).
+    pub single_instance: Option<crate::single::Single>,
+}
+
+/// A chosen controller map, kept in the state (id + hash + the
+/// embedded JSON).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ControllerChoice {
+    pub id: String,
+    pub name: String,
+    pub sha256: String,
+    pub json: String,
 }
 
 impl Default for Doc {
@@ -261,6 +309,9 @@ impl Default for Doc {
             samples: Default::default(),
             routing: OutputRouting::default(),
             live: LiveSettings::default(),
+            learn: Vec::new(),
+            controller: None,
+            single_instance: None,
         }
     }
 }
@@ -312,8 +363,8 @@ pub fn check_remote_channel(c: u8) -> Result<(), String> {
     Ok(())
 }
 
-/// The settings the main thread shares with the process side (atomics only).
-#[derive(Debug)]
+/// The settings the main thread shares with the process side (atomics, plus the
+/// compiled controller map behind a try-lock).
 pub struct Shared {
     remote_enabled: AtomicBool,
     remote_channel: AtomicU8,
@@ -358,6 +409,60 @@ pub struct Shared {
     /// (0: none; the process side sets it when a note lands where it does
     /// not play the instrument, the editor shows it for a few seconds).
     keyboard_hint: AtomicU64,
+    /// The MIDI Learn map and arming (`crate::learn`).
+    pub learn: crate::learn::Learn,
+    /// The compiled controller map (Options > Controller). The
+    /// editor compiles and swaps it; the process side only
+    /// `try_lock`s, so it never blocks the audio thread, and the
+    /// table itself allocates nothing per message.
+    pub controller: Mutex<Option<orb_controllers::compiled::CompiledMap>>,
+    /// Raw host MIDI capture for the editor's guided
+    /// test/generator (armed only while that window asks): a
+    /// fixed ring the process side writes without allocating.
+    pub capture_armed: AtomicBool,
+    pub captured: Mutex<CaptureRing>,
+}
+
+/// The fixed capture ring: 256 messages, oldest overwritten.
+pub struct CaptureRing {
+    buf: [[u8; 3]; 256],
+    head: usize,
+    len: usize,
+}
+
+impl Default for CaptureRing {
+    fn default() -> Self {
+        Self {
+            buf: [[0; 3]; 256],
+            head: 0,
+            len: 0,
+        }
+    }
+}
+
+impl CaptureRing {
+    pub fn push(&mut self, bytes: [u8; 3]) {
+        let at = (self.head + self.len) % self.buf.len();
+        self.buf[at] = bytes;
+        if self.len == self.buf.len() {
+            self.head = (self.head + 1) % self.buf.len();
+        } else {
+            self.len += 1;
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.head = 0;
+        self.len = 0;
+    }
+
+    pub fn drain(&mut self) -> Vec<[u8; 3]> {
+        let out = (0..self.len)
+            .map(|i| self.buf[(self.head + i) % self.buf.len()])
+            .collect();
+        self.clear();
+        out
+    }
 }
 
 impl Default for Shared {
@@ -380,6 +485,10 @@ impl Default for Shared {
             aftertouch_target: AtomicU8::new(0),
             focus_section: AtomicU8::new(0),
             keyboard_hint: AtomicU64::new(0),
+            learn: crate::learn::Learn::default(),
+            controller: Mutex::new(None),
+            capture_armed: AtomicBool::new(false),
+            captured: Mutex::new(CaptureRing::default()),
         }
     }
 }
@@ -390,7 +499,10 @@ impl Shared {
         Mode::from_u8(self.mode.load(Ordering::Relaxed))
     }
 
-    fn set_mode(&self, m: Mode) {
+    /// Sets the mode (the panel's selector, or the `mode` parameter
+    /// changing under automation: the process side writes it here and
+    /// takes it at the next block).
+    pub fn set_mode(&self, m: Mode) {
         self.mode.store(m.to_u8(), Ordering::Relaxed);
     }
 
@@ -629,6 +741,18 @@ struct Saved {
     /// which loads with the defaults (and its remote switch as saved).
     #[serde(default)]
     live: LiveSettings,
+    /// The MIDI Learn map; absent in a state of the released build,
+    /// which loads with no bindings.
+    #[serde(default)]
+    learn: Vec<crate::learn::Binding>,
+    /// Options > Controller; absent: no map (a state of the
+    /// released build loads exactly as saved).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    controller: Option<ControllerChoice>,
+    /// The single's picked instance (`fixed:1` is 303-2); absent in an old
+    /// state, which loads with no pick, exactly as before.
+    #[serde(default)]
+    single_instance: Option<String>,
 }
 
 impl Doc {
@@ -679,6 +803,9 @@ impl Doc {
                 .collect(),
             routing: routing::to_saved(&self.routing),
             live: self.live.sanitized(),
+            learn: self.learn.clone(),
+            controller: self.controller.clone(),
+            single_instance: self.single_instance.map(|i| i.to_state()),
         };
         serde_json::to_string(&s).expect("the document serializes")
     }
@@ -747,6 +874,12 @@ impl Doc {
             samples,
             routing: routing::from_saved(&s.routing),
             live: s.live.sanitized(),
+            learn: s.learn,
+            controller: s.controller,
+            single_instance: s
+                .single_instance
+                .as_deref()
+                .and_then(crate::single::Single::from_state),
         })
     }
 }
@@ -922,6 +1055,7 @@ fn dedicated_specs(song: &rbs::Song) -> Vec<orb_engine::studio::DedicatedFxSpec>
 /// song file does not parse.
 fn studio_of_doc(
     doc: &Doc,
+    kind: Option<crate::single::Kind>,
 ) -> (
     Option<Box<orb_engine::studio::Settings>>,
     Vec<(u8, orb_engine::studio::audio_file::Wave)>,
@@ -934,9 +1068,18 @@ fn studio_of_doc(
             let Ok(song) = rbs::Song::parse(bytes) else {
                 return (None, waves);
             };
-            if let Some(smpl) = &song.smpl {
+            // a single that is not the sampler never sounds it: its patterns
+            // and waves stay out (the file's bytes are untouched, as in
+            // `single::filter`); the sampler single and the rack keep them
+            let sampler = kind.is_none() || kind == Some(crate::single::Kind::Sampler);
+            if !sampler {
+                // the default settings carry the default kit's patterns
+                settings.sampler_patterns = Box::new([0; 32 * 194]);
+            }
+            if sampler && let Some(smpl) = &song.smpl {
                 settings.sampler_patterns = Box::new(smpl.patterns);
                 settings.sampler_params = smpl.params;
+                settings.sampler_ext = smpl.ext;
                 for (lane, sample) in smpl.lanes.iter().enumerate() {
                     let Some(sample) = sample else {
                         continue;
@@ -950,6 +1093,9 @@ fn studio_of_doc(
             // lane): they ride after the file's waves, so the lane's wave is the loaded
             // one, and a state restore sends them without the editor open
             for (lane, sample) in doc.samples.iter().enumerate() {
+                if !sampler {
+                    break;
+                }
                 let Some(sample) = sample else {
                     continue;
                 };
@@ -958,6 +1104,7 @@ fn studio_of_doc(
                 }
             }
             settings.dedicated = dedicated_specs(&song);
+            settings.bitcrush = orb_ui::document::bitcrush_of(song.bcsh.as_ref());
             // The Studio convolver's sends: the song's mixer reverb sends, 0..1.
             for (c, ch) in song.mixer.channels.iter().enumerate() {
                 settings.sends[c] = ch.reverb_send as f64 / 127.0;
@@ -965,7 +1112,16 @@ fn studio_of_doc(
             (Some(settings), waves)
         }
         None => {
+            // a new song's default kit is the sampler's: only the sampler
+            // single (and the rack) loads it
+            let sampler = kind.is_none() || kind == Some(crate::single::Kind::Sampler);
+            if !sampler {
+                settings.sampler_patterns = Box::new([0; 32 * 194]);
+            }
             for (lane, _name, bytes) in orb_ui::default_kit::KIT {
+                if !sampler {
+                    break;
+                }
                 if let Ok(wave) = Wave::decode(bytes) {
                     waves.push((lane as u8, wave));
                 }
@@ -980,6 +1136,27 @@ pub fn values_of(e: &Engine) -> [i32; COUNT] {
         *x = params::engine_byte(e, s.target).map_or(s.default as i32, |b| params::value_of(s, b));
     }
     v
+}
+
+/// Lays the Studio parameters of `values` over `settings` (a value the
+/// settings already read as changes nothing).
+fn overlay_studio(settings: &mut orb_engine::studio::Settings, values: &[i32; COUNT]) {
+    for (s, &v) in SPECS.iter().zip(values) {
+        if let params::Target::Studio(p) = s.target {
+            p.set(settings, v);
+        }
+    }
+}
+
+/// The Studio parameters' values in `settings`, written into `values`:
+/// a loaded song's own sampler, racks and bitcrusher (the engine of a
+/// load holds no Studio yet, so [`values_of`] cannot read them).
+fn studio_values(settings: &orb_engine::studio::Settings, values: &mut [i32; COUNT]) {
+    for (s, x) in SPECS.iter().zip(values.iter_mut()) {
+        if let params::Target::Studio(p) = s.target {
+            *x = p.get(settings);
+        }
+    }
 }
 
 /// The engine's four pattern arrays.
@@ -1017,6 +1194,22 @@ fn apply_to(e: &mut Engine, c: Command) {
             value,
         } => e.mixer_channel(channel, field, value),
         Command::Shuffle(v) => e.set_shuffle(v),
+        Command::StudioParam { param, value } => {
+            // no Studio yet: the settings box that creates it carries
+            // the values (the send_studio overlay)
+            let changed = match e.frame.studio.as_mut() {
+                Some(studio) => param.set(&mut studio.settings, value),
+                None => false,
+            };
+            if changed {
+                let (dedicated, bitcrush) = match e.frame.studio.as_ref() {
+                    Some(studio) => (studio.settings.dedicated.clone(), studio.settings.bitcrush),
+                    None => (Vec::new(), Default::default()),
+                };
+                e.frame.set_dedicated(&dedicated);
+                e.frame.set_bitcrush(bitcrush);
+            }
+        }
         _ => {}
     }
 }
@@ -1239,7 +1432,7 @@ impl Main {
         let e = self.build_doc(&player, values);
         assert!(player.send(Command::Load(e)).is_ok(), "an empty queue");
         self.player = Some(player);
-        self.send_studio();
+        self.send_studio(Some(values));
         audio
     }
 
@@ -1259,14 +1452,22 @@ impl Main {
 
     /// Sends the document's Studio settings and sampler waves after a Load: the sampler's
     /// patterns, parameters and waves and the dedicated racks, from the song file (the default
-    /// kit's waves for a new song). Nothing when the instance has no player yet — activation
-    /// sends them. A full queue drops the rest: the engine keeps its old Studio.
-    fn send_studio(&mut self) {
-        let (settings, waves) = studio_of_doc(&self.doc);
-        if let Some(settings) = settings
-            && self.send(Command::StudioSettings(settings)).is_err()
-        {
-            return;
+    /// kit's waves for a new song). The Studio parameters' current `values` are laid over
+    /// the document's settings first: the box replaces the settings whole, so without the
+    /// overlay an activation or a state restore would lose the host's automated sampler,
+    /// FX, bitcrusher and reverb values (a value the settings already read as changes
+    /// nothing, and no dedicated rack appears for a default). Nothing when the instance
+    /// has no player yet — activation sends them. A full queue drops the rest: the engine
+    /// keeps its old Studio.
+    fn send_studio(&mut self, values: Option<&[i32; COUNT]>) {
+        let (settings, waves) = studio_of_doc(&self.doc, self.kind);
+        if let Some(mut settings) = settings {
+            if let Some(values) = values {
+                overlay_studio(&mut settings, values);
+            }
+            if self.send(Command::StudioSettings(settings)).is_err() {
+                return;
+            }
         }
         for (lane, wave) in waves {
             if self
@@ -1290,7 +1491,7 @@ impl Main {
             if let Err(err) = self.send(Command::Load(e)) {
                 self.last_error = Some(err);
             }
-            self.send_studio();
+            self.send_studio(Some(values));
         }
     }
 
@@ -1299,7 +1500,7 @@ impl Main {
     fn build_song(&mut self, song: Option<Vec<u8>>) -> Result<(Box<Engine>, Doc), String> {
         let mut doc = Doc {
             patterns: if song.is_none() {
-                template_patterns()
+                crate::single::filter_template(template_patterns(), self.kind, self.instance)
             } else {
                 Default::default()
             },
@@ -1313,7 +1514,10 @@ impl Main {
             preview: None,
             routing: self.doc.routing,
             live: self.doc.live,
+            controller: self.doc.controller.clone(),
             samples: Default::default(),
+            learn: self.doc.learn.clone(),
+            single_instance: self.instance,
         };
         let samples = self.samples();
         let e = match &self.player {
@@ -1643,8 +1847,8 @@ impl OrbParams {
     }
 
     /// The live MIDI output's tracks, from the file export's tracks
-    /// (`clip::full_tracks`): the same notes, channels and timing as the "Converter
-    /// para MIDI" file, only the instrument tracks (no conductor, no Master, no
+    /// (`clip::full_tracks`): the same notes, channels and timing as the "Convert to
+    /// MIDI" file, only the instrument tracks (no conductor, no Master, no
     /// sampler track). The song mode is the plugin's current mode (Song or not), so the
     /// tracks match what the engine plays. A new song with no .rbs, or a song that does
     /// not parse, is an error — the same limitation as the Converter.
@@ -1816,6 +2020,41 @@ impl OrbParams {
         self.main().doc.live
     }
 
+    /// Options > Controller: the chosen map, kept in the state.
+    pub fn controller(&self) -> Option<ControllerChoice> {
+        self.main().doc.controller.clone()
+    }
+
+    /// Choose (or clear) the controller map: compiled here, on the
+    /// editor/main thread, never on the audio thread.
+    pub fn set_controller(&self, choice: Option<ControllerChoice>) {
+        let compiled = choice.as_ref().and_then(|c| {
+            orb_controllers::ControllerMap::from_json(&c.json)
+                .ok()
+                .map(|m| orb_controllers::compiled::CompiledMap::compile(&m))
+        });
+        let mut m = self.main();
+        m.doc.controller = choice;
+        if let Ok(mut slot) = self.shared.controller.lock() {
+            *slot = compiled;
+        }
+    }
+
+    pub fn set_controller_capture(&self, on: bool) {
+        self.shared.capture_armed.store(on, Ordering::Relaxed);
+        if !on && let Ok(mut q) = self.shared.captured.lock() {
+            q.clear();
+        }
+    }
+
+    pub fn take_controller_captured(&self) -> Vec<[u8; 3]> {
+        self.shared
+            .captured
+            .lock()
+            .map(|mut q| q.drain())
+            .unwrap_or_default()
+    }
+
     /// Sets the live-playing settings; the process side takes them at once.
     pub fn set_live_settings(&self, live: LiveSettings) {
         let live = live.sanitized();
@@ -1854,12 +2093,63 @@ impl OrbParams {
     }
 
     /// Sets the mode (the panel's mode selector; File > Open and File > New keep it, task-228);
-    /// the process side takes it at its next engine block.
+    /// the process side takes it at its next engine block. The editor also gestures the
+    /// `mode` parameter, so the host's value follows the selector.
     pub fn set_mode(&self, mode: Mode) {
         let mut m = self.main();
         m.doc.mode = mode;
         self.shared.set_mode(mode);
         self.shared.clear_keyboard_hint();
+    }
+
+    /// Arms a MIDI Learn for parameter `i` ([`SPECS`] order): the next
+    /// CC the process side sees is captured for it (`crate::learn`).
+    pub fn learn_arm(&self, i: usize) {
+        self.shared.learn.arm(i);
+    }
+
+    /// Disarms a MIDI Learn without capturing.
+    pub fn learn_disarm(&self) {
+        self.shared.learn.disarm();
+    }
+
+    /// The parameter a learn is armed for, if any.
+    pub fn learn_armed(&self) -> Option<usize> {
+        self.shared.learn.armed()
+    }
+
+    /// What parameter `i` is bound to, as (channel 0-based, CC).
+    pub fn learn_bound(&self, i: usize) -> Option<(u8, u8)> {
+        self.shared.learn.bound(i)
+    }
+
+    /// Removes parameter `i`'s binding, kept in the state.
+    pub fn learn_clear(&self, i: usize) {
+        self.shared.learn.clear(i);
+        self.learn_persist();
+    }
+
+    /// Removes every binding, kept in the state.
+    pub fn learn_clear_all(&self) {
+        self.shared.learn.clear_all();
+        self.learn_persist();
+    }
+
+    /// The learn map as bindings, for the menu's count.
+    pub fn learn_bindings(&self) -> Vec<crate::learn::Binding> {
+        self.shared.learn.bindings()
+    }
+
+    /// The last capture as (sequence, channel, CC, parameter index);
+    /// the editor watches the sequence, persists and reports.
+    pub fn learn_captured(&self) -> Option<(u64, u8, u8, usize)> {
+        self.shared.learn.captured()
+    }
+
+    /// Writes the shared learn map into the document, so the state
+    /// saves it (after a capture or a clear).
+    pub fn learn_persist(&self) {
+        self.main().doc.learn = self.shared.learn.bindings();
     }
 
     /// Whether the preview runs (the panel's Play, task-217). Not saved: a restore ends it.
@@ -2003,13 +2293,29 @@ impl OrbParams {
 
     fn load(&self, song: Option<Vec<u8>>) -> Result<Vec<(String, i32)>, String> {
         let mut m = self.main();
-        if song.is_none() {
-            m.instance = None;
-            self.shared.set_single_channel(None);
-            self.shared.set_single_module(None);
+        if song.is_none() && m.kind.is_some() {
+            // File > New keeps the picked instance (303-2 stays 303-2), or
+            // defaults to the kind's first: the template is filtered to it
+            // and channel 1 keeps playing it
+            m.instance = m.instance.or(Some(crate::single::Single::Fixed(0)));
+            self.shared
+                .set_single_channel(single_channel_of(m.kind, m.instance));
+            self.shared
+                .set_single_module(single_module_of(m.kind, m.instance));
         }
         let (e, doc) = m.build_song(song)?;
-        let values = values_of(&e);
+        let mut values = values_of(&e);
+        // the song's own Studio values (its sampler, dedicated racks
+        // and bitcrusher) and its mode: the engine of a load holds no
+        // Studio yet, so values_of read the defaults for them
+        if let (Some(settings), _) = studio_of_doc(&doc, m.kind) {
+            studio_values(&settings, &mut values);
+        }
+        for (s, x) in SPECS.iter().zip(values.iter_mut()) {
+            if s.target == params::Target::Mode {
+                *x = doc.mode.param_value();
+            }
+        }
         m.send(Command::Load(e))?;
         let mut doc = doc;
         // the old song's preview set is not this song's: the next preview starts from the new
@@ -2019,7 +2325,7 @@ impl OrbParams {
             self.shared.set_preview_values(&values);
         }
         m.doc = doc;
-        m.send_studio();
+        m.send_studio(Some(&values));
         drop(m);
         self.bump();
         Ok(self.ids.iter().cloned().zip(values).collect())
@@ -2151,8 +2457,15 @@ unsafe impl Params for OrbParams {
     }
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {
+        // the saved document follows the process side: the mode
+        // automation last set and the learn map as captured, so a
+        // restore brings back what was playing
+        let mut doc = self.main().doc.clone();
+        doc.single_instance = self.main().instance;
+        doc.mode = self.shared.mode();
+        doc.learn = self.shared.learn.bindings();
         let mut m = BTreeMap::new();
-        m.insert(STATE_KEY.to_string(), self.main().doc.to_json());
+        m.insert(STATE_KEY.to_string(), doc.to_json());
         m
     }
 
@@ -2188,11 +2501,35 @@ unsafe impl Params for OrbParams {
                 }
             }
         }
+        // the single's picked instance comes back with the state, so the
+        // restore re-filters to the same machine (303-2 stays 303-2); an old
+        // state has no pick and loads as before
+        m.instance = if m.kind.is_some() {
+            m.doc.single_instance
+        } else {
+            None
+        };
+        self.shared
+            .set_single_channel(single_channel_of(m.kind, m.instance));
+        self.shared
+            .set_single_module(single_module_of(m.kind, m.instance));
         self.shared.set_remote_enabled(m.doc.remote_enabled);
         self.shared.set_remote_channel(m.doc.remote_channel);
         self.shared.set_mode(m.doc.mode);
         self.shared.set_routing(&m.doc.routing);
         self.shared.set_live(&m.doc.live);
+        self.shared.learn.load(&m.doc.learn);
+        self.shared.learn.disarm();
+        {
+            let compiled = m.doc.controller.as_ref().and_then(|c| {
+                orb_controllers::ControllerMap::from_json(&c.json)
+                    .ok()
+                    .map(|map| orb_controllers::compiled::CompiledMap::compile(&map))
+            });
+            if let Ok(mut slot) = self.shared.controller.lock() {
+                *slot = compiled;
+            }
+        }
         self.shared.clear_keyboard_hint();
         // the preview is not saved: a restore ends it, the restored state plays as saved
         self.shared.set_previewing(false);
@@ -2254,6 +2591,46 @@ pub fn migrate_state(state: &mut PluginState) {
 #[cfg(test)]
 mod tests {
     use super::{Doc, LiveSettings, LiveTarget, Mode, OrbParams};
+
+    /// The sampler does not leak into a single that is not the sampler: its
+    /// patterns and waves stay out of the Studio settings; the sampler
+    /// single and the rack keep them, and a new song's default kit likewise.
+    #[test]
+    fn the_sampler_does_not_leak_into_other_singles() {
+        use super::studio_of_doc;
+        use crate::single::Kind;
+
+        let mut song = rbs::Song::empty();
+        song.smpl = Some(rbs::Smpl {
+            patterns: [7; 32 * 194],
+            params: [0; 33],
+            lanes: [const { None }; 11],
+            ext: std::array::from_fn(|_| rbs::SmplPatternExt::default()),
+            song: Vec::new(),
+        });
+        let doc = Doc {
+            song: Some(song.write().expect("the song writes")),
+            ..Default::default()
+        };
+        for kind in [Some(Kind::Tb303), Some(Kind::Tr808), Some(Kind::Tr909)] {
+            let (settings, waves) = studio_of_doc(&doc, kind);
+            let settings = settings.expect("settings");
+            assert!(
+                settings.sampler_patterns.iter().all(|b| *b == 0),
+                "{kind:?} sampler patterns emptied"
+            );
+            assert!(waves.is_empty(), "{kind:?} no sampler waves");
+        }
+        for kind in [Some(Kind::Sampler), None] {
+            let (settings, _) = studio_of_doc(&doc, kind);
+            assert_eq!(settings.expect("settings").sampler_patterns[0], 7);
+        }
+        // a new song: the default kit only for the sampler single and the rack
+        let new = Doc::default();
+        assert!(studio_of_doc(&new, Some(Kind::Tr808)).1.is_empty());
+        assert!(!studio_of_doc(&new, Some(Kind::Sampler)).1.is_empty());
+        assert!(!studio_of_doc(&new, None).1.is_empty());
+    }
 
     #[test]
     fn the_default_mode_is_song() {

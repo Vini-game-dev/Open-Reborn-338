@@ -38,8 +38,8 @@ use orb_engine::song::Song;
 use orb_player::{Command, Snapshot, Tracks};
 use orb_ui::app::{App, FOCUS_MARGIN};
 use orb_ui::embed::{
-    Embed, LiveMidiSettings, LiveModTarget as UiLiveTarget, MARGIN_X, MARGIN_Y, MENU_H, PluginMode,
-    SongView,
+    Embed, LearnControl, LearnStatus, LiveMidiSettings, LiveModTarget as UiLiveTarget, MARGIN_X,
+    MARGIN_Y, MENU_H, PluginMode, SongView,
 };
 use orb_ui::layout::{MIN_WINDOW_H, MIN_WINDOW_W, PANEL_H, PANEL_W};
 use orb_ui::link::{Link, Port};
@@ -59,13 +59,15 @@ pub const DEFAULT_SIZE: (u32, u32) = (
     PANEL_H as u32 + MENU_H as u32 + 2 * MARGIN_Y as u32,
 );
 
-/// The focused row's layout size (logical points): every row's focused skin is 592 x 115
-/// (`SvgSkin::focused_skin`, orb-ui `the_focused_skin_holds_one_row`).
-const FOCUSED_ROW_SIZE: (f32, f32) = (592.0, 115.0);
+/// The single row's layout size (logical points): the compact transport strip
+/// (592 x 50 plus a 2-point gap) over every row's focused skin (592 x 115,
+/// `SvgSkin::single_skin`, orb-ui `the_single_skin_holds_the_transport_and_one_row`).
+const FOCUSED_ROW_SIZE: (f32, f32) = (592.0, 167.0);
 
-/// The single-machine editor's window (logical points): the focused row fitted in the panel
-/// area with the menu bar and the focus margin around it, so a single opens as its own
-/// window, only its instrument, without the rack's dark empty area: 656 x 169.
+/// The single-machine editor's window (logical points): its transport strip and
+/// focused row fitted in the panel area with the menu bar and the focus margin
+/// around it, so a single opens as its own window, only its instrument and its
+/// transport, without the rack's dark empty area: 656 x 221.
 pub fn single_size() -> (u32, u32) {
     (
         (FOCUSED_ROW_SIZE.0 + 2.0 * MARGIN_X + 2.0 * FOCUS_MARGIN) as u32,
@@ -323,12 +325,14 @@ impl OrbEditor {
 
     /// The size the state keeps, or [`DEFAULT_SIZE`] (logical points). A single opens at
     /// its instrument's size ([`single_size`]): a saved size from when the single showed
-    /// the full rack (at least the rack's minimum height) is discarded, a saved single size
-    /// kept, so the single never reopens as the tall rack window.
+    /// the full rack (at least the rack's minimum height) is discarded, and so is a saved
+    /// size shorter than the single with its transport strip (the old 656 x 169 window
+    /// would crop it); a saved single size in between is kept, so the single never
+    /// reopens as the tall rack window nor too short for its transport.
     pub fn logical_size(&self) -> (u32, u32) {
         if self.is_single() {
             if let Some((w, h)) = self.params.editor_size()
-                && h < MIN_WINDOW_H as u32
+                && (single_size().1..MIN_WINDOW_H as u32).contains(&h)
             {
                 return (w, h);
             }
@@ -1190,6 +1194,15 @@ pub struct PluginPort {
     gui: GuiContext,
     snapshot: Snapshot,
     tracks: Tracks,
+    /// The last Studio settings box the panel sent: an edit's box is
+    /// diffed against it, and the Studio parameters that changed are
+    /// set through the host, so a sampler/FX edit in the panel is
+    /// recorded and saved like any other control (before the Studio
+    /// parameters existed the box was dropped here and the edit never
+    /// reached the engine). The first box only sets the baseline: it
+    /// is the panel's opening state, not an edit, and must not
+    /// overwrite the host's automation.
+    last_studio: Option<Box<orb_engine::studio::Settings>>,
 }
 
 impl PluginPort {
@@ -1199,12 +1212,43 @@ impl PluginPort {
             gui,
             snapshot: Snapshot::default(),
             tracks: Tracks::default(),
+            last_studio: None,
         }
+    }
+
+    /// A Studio settings box from the panel: the Studio parameters
+    /// whose value changed since the last box are set through the
+    /// host (the preview set while the preview runs). The box itself
+    /// is not forwarded: it would replace the settings whole and
+    /// erase the host's automated values the panel does not show.
+    /// Step and pattern edits of the sampler are not parameters and
+    /// stay panel-side, as before.
+    fn studio_box(&mut self, settings: Box<orb_engine::studio::Settings>) {
+        if let Some(last) = &self.last_studio {
+            for (i, s) in SPECS.iter().enumerate() {
+                let Target::Studio(p) = s.target else {
+                    continue;
+                };
+                let (was, now) = (p.get(last), p.get(&settings));
+                if was != now {
+                    if self.params.previewing() {
+                        let _ = self.params.set_preview_value(i, now);
+                    } else {
+                        set_param(&self.params, &self.gui, i, now);
+                    }
+                }
+            }
+        }
+        self.last_studio = Some(settings);
     }
 }
 
 impl Port for PluginPort {
     fn send(&mut self, c: Command) -> Result<(), Command> {
+        if let Command::StudioSettings(settings) = c {
+            self.studio_box(settings);
+            return Ok(());
+        }
         let p = &self.params;
         // a failure (a full queue) drops the change: the panel then follows the engine
         let _ = match c {
@@ -1295,6 +1339,90 @@ fn mod_files() -> std::sync::MutexGuard<'static, BTreeMap<String, PathBuf>> {
     FILES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The host parameter a panel control sets, for MIDI Learn: the
+/// devices' knobs (`orb_ui::link::controls`), the mixer and master,
+/// the shuffle, the sampler row's knobs and bus, and the dedicated FX
+/// plates (`fx_<machine>_<plate>.<knob>`, the sampler's `s3m_*`).
+/// `None` for a control that is no parameter (a pattern button, a
+/// step, a module's knob: modules have no host parameters).
+fn param_of_control(id: &str) -> Option<usize> {
+    use orb_engine::studio::StudioParam;
+    use orb_ui::link::MixerTarget;
+    let target = if id == "transport.shuffle" {
+        Target::Shuffle
+    } else if let Some(m) = orb_ui::link::mixer_target(id) {
+        match m {
+            MixerTarget::Global(0) => Target::Master,
+            MixerTarget::Global(1) => Target::CompId,
+            MixerTarget::Global(2) => Target::PcfId,
+            MixerTarget::Global(_) => return None,
+            MixerTarget::Channel(c, k) => Target::Channel(c, k),
+        }
+    } else if let Some(name) = id.strip_prefix("mixer5.") {
+        // the sampler's MIX column is its bus
+        let field = match name {
+            "mute" => 0,
+            "level" => 1,
+            "pan" => 2,
+            "delay" => 3,
+            "reverb" => 4,
+            "dist" => 5,
+            "pcf" => 6,
+            "comp" => 7,
+            _ => return None,
+        };
+        Target::Studio(StudioParam::SamplerBus(field))
+    } else if let Some(name) = id.strip_prefix("ondamoler.") {
+        let byte = orb_ui::model::sampler_knob_byte(name)?;
+        Target::Studio(StudioParam::SamplerKnob(byte as u8))
+    } else if let Some(rest) = id.strip_prefix("fx_").or_else(|| id.strip_prefix("s3m_")) {
+        // fx_tb303_1_pcf.freq, s3m_dist.amount: the owner, the plate,
+        // the knob
+        let (owner, rest) = if id.starts_with("s3m_") {
+            (orb_engine::studio::FX_SAMPLER, rest)
+        } else {
+            let mut found = None;
+            for (prefix, owner) in [
+                ("tb303_1_", 0),
+                ("tb303_2_", 1),
+                ("tr808_", 2),
+                ("tr909_", 3),
+            ] {
+                if let Some(rest) = rest.strip_prefix(prefix) {
+                    found = Some((owner, rest));
+                    break;
+                }
+            }
+            found?
+        };
+        let (plate, knob) = rest.split_once('.')?;
+        let knob = match (plate, knob) {
+            ("pcf", "on") => 0,
+            ("pcf", "freq") => 1,
+            ("pcf", "q") => 2,
+            ("pcf", "amt") => 3,
+            ("pcf", "dec") => 4,
+            ("delay", "on") => 5,
+            ("delay", "feedback") => 6,
+            ("delay", "pan") => 7,
+            ("delay", "steps") => 8,
+            ("delay", "triplet") => 9,
+            ("dist", "on") => 10,
+            ("dist", "amount") => 11,
+            ("dist", "shape") => 12,
+            ("comp", "on") => 13,
+            ("comp", "ratio") => 14,
+            ("comp", "threshold") => 15,
+            _ => return None,
+        };
+        Target::Studio(StudioParam::Fx { owner, knob })
+    } else {
+        let (device, ctrl) = *orb_ui::link::controls().get(id)?;
+        Target::Ctrl(device, ctrl)
+    };
+    SPECS.iter().position(|s| s.target == target)
+}
+
 /// The plugin's side of the panel.
 pub struct EditorEmbed {
     params: Arc<OrbParams>,
@@ -1316,6 +1444,10 @@ pub struct EditorEmbed {
     midi_out_fingerprint: Option<u64>,
     /// The keyboard hint last shown, as (sequence, until when).
     hint_until: Cell<(u64, Option<Instant>)>,
+    /// The MIDI Learn capture last persisted (its sequence) and the
+    /// line it earned, shown for a few seconds.
+    learn_seen: u64,
+    learn_hint: Option<(String, Instant)>,
 }
 
 impl EditorEmbed {
@@ -1330,6 +1462,8 @@ impl EditorEmbed {
             drag: None,
             midi_out_fingerprint: None,
             hint_until: Cell::new((0, None)),
+            learn_seen: 0,
+            learn_hint: None,
         }
     }
 
@@ -1631,6 +1765,24 @@ impl Embed for EditorEmbed {
     /// keeps the song that plays.
     fn show_windows(&mut self, ui: &mut egui::Ui) {
         self.rebuild_live_tracks();
+        // a MIDI Learn capture: persist the map and say what was bound
+        if let Some((seq, channel, cc, param)) = self.params.learn_captured()
+            && seq != self.learn_seen
+        {
+            self.learn_seen = seq;
+            self.params.learn_persist();
+            if let Some(spec) = SPECS.get(param) {
+                self.learn_hint = Some((
+                    format!(
+                        "MIDI Learn: {} ← CC {} on channel {}",
+                        params::name(spec.target),
+                        cc,
+                        channel + 1
+                    ),
+                    Instant::now() + Duration::from_secs(8),
+                ));
+            }
+        }
         self.show_hint(ui);
         let Some((_bytes, instances, selected)) = &mut self.pending_single else {
             return;
@@ -1694,7 +1846,9 @@ impl Embed for EditorEmbed {
     }
 
     fn mode(&self) -> Option<PluginMode> {
-        Some(match self.params.mode() {
+        // the process side's mode: automation of the `mode` parameter
+        // moves the selector too
+        Some(match self.params.shared().mode() {
             Mode::Song => PluginMode::Song,
             Mode::Latch => PluginMode::Latch,
             Mode::Gate => PluginMode::Gate,
@@ -1748,10 +1902,56 @@ impl Embed for EditorEmbed {
         self.params.set_focused_section(row);
     }
 
+    fn has_controller(&self) -> bool {
+        true
+    }
+
+    fn controller_name(&self) -> Option<String> {
+        self.params.controller().map(|c| c.name)
+    }
+
+    fn controller_json(&self) -> Option<String> {
+        self.params.controller().map(|c| c.json)
+    }
+
+    fn set_controller(&mut self, choice: Option<(String, String, String, String)>) {
+        self.params
+            .set_controller(choice.map(|(id, name, sha256, json)| {
+                crate::instance::ControllerChoice {
+                    id,
+                    name,
+                    sha256,
+                    json,
+                }
+            }));
+    }
+
+    fn set_controller_capture(&mut self, on: bool) {
+        self.params.set_controller_capture(on);
+    }
+
+    fn take_controller_captured(&mut self) -> Vec<[u8; 3]> {
+        self.params.take_controller_captured()
+    }
+
     /// The keyboard hint, for a few seconds after the note that earned it:
     /// in Song Mode a 303 note transposes instead of playing, and a drum
     /// note does not play at all — say so instead of staying silent.
     fn live_hint(&self) -> Option<String> {
+        if let Some((text, until)) = &self.learn_hint
+            && Instant::now() < *until
+        {
+            return Some(text.clone());
+        }
+        if let Some(param) = self.params.learn_armed()
+            && let Some(spec) = SPECS.get(param)
+        {
+            return Some(format!(
+                "MIDI Learn: move a controller control to bind it to {} (Options > \
+                 Live MIDI cancels).",
+                params::name(spec.target)
+            ));
+        }
         let (seq, code) = self.params.keyboard_hint();
         if code == 0 {
             return None;
@@ -1784,12 +1984,58 @@ impl Embed for EditorEmbed {
     }
 
     fn set_mode(&mut self, mode: PluginMode) {
-        self.params.set_mode(match mode {
+        let mode = match mode {
             PluginMode::Song => Mode::Song,
             PluginMode::Latch => Mode::Latch,
             PluginMode::Gate => Mode::Gate,
             PluginMode::Note => Mode::Note,
-        });
+        };
+        self.params.set_mode(mode);
+        // the host's `mode` parameter follows the selector, so the
+        // saved state and the automation lane agree with the panel
+        if let Some(i) = SPECS.iter().position(|s| s.target == Target::Mode) {
+            set_param(&self.params, &self.gui, i, mode.param_value());
+        }
+    }
+
+    fn learn_control(&self, control_id: &str) -> Option<LearnControl> {
+        let i = param_of_control(control_id)?;
+        Some(LearnControl {
+            name: params::name(SPECS[i].target),
+            bound: self.params.learn_bound(i).map(|(c, cc)| (c + 1, cc)),
+            armed: self.params.learn_armed() == Some(i),
+        })
+    }
+
+    fn learn_arm(&mut self, control_id: &str) {
+        if let Some(i) = param_of_control(control_id) {
+            self.params.learn_arm(i);
+        }
+    }
+
+    fn learn_clear(&mut self, control_id: &str) {
+        if let Some(i) = param_of_control(control_id) {
+            self.params.learn_clear(i);
+        }
+    }
+
+    fn learn_status(&self) -> Option<LearnStatus> {
+        Some(LearnStatus {
+            bindings: self.params.learn_bindings().len(),
+            armed: self
+                .params
+                .learn_armed()
+                .and_then(|i| SPECS.get(i))
+                .map(|s| params::name(s.target)),
+        })
+    }
+
+    fn learn_clear_all(&mut self) {
+        self.params.learn_clear_all();
+    }
+
+    fn learn_disarm(&mut self) {
+        self.params.learn_disarm();
     }
 
     /// The pattern drag-out (task-203): the clip's file, for the native drag after the frame.
@@ -2049,11 +2295,12 @@ mod tests {
         assert!(e.to_string().contains("set_parent panicked: boom"), "{e}");
     }
 
-    /// The single's window is its focused row (592 x 115) fitted in the panel area with
-    /// the menu bar and the focus margin around it: 656 x 169, not the rack's 656 x 762.
+    /// The single's window is its transport strip and focused row (592 x 167) fitted in
+    /// the panel area with the menu bar and the focus margin around it: 656 x 221, not
+    /// the rack's 656 x 762.
     #[test]
     fn single_size_is_the_focused_row_fitted() {
-        assert_eq!(single_size(), (656, 169));
+        assert_eq!(single_size(), (656, 221));
         assert_ne!(single_size(), DEFAULT_SIZE);
     }
 
@@ -2075,8 +2322,11 @@ mod tests {
         // a saved single size is kept, as is a resized single window
         p.set_editor_size(single_size());
         assert_eq!(e.logical_size(), single_size());
-        p.set_editor_size((700, 200));
-        assert_eq!(e.logical_size(), (700, 200));
+        p.set_editor_size((700, 260));
+        assert_eq!(e.logical_size(), (700, 260));
+        // the old transport-less single size (656 x 169) is too short now
+        p.set_editor_size((656, 169));
+        assert_eq!(e.logical_size(), single_size());
         // the rack keeps its size
         let r = OrbEditor::new(Arc::new(OrbParams::new()));
         assert_eq!(r.logical_size(), DEFAULT_SIZE);
@@ -2103,7 +2353,7 @@ mod tests {
         }
 
         let s = OrbEditor::new(Arc::new(OrbParams::new_single(Kind::Tr808)));
-        assert_eq!(min_h(s.hint()), 169.0);
+        assert_eq!(min_h(s.hint()), 221.0);
         let r = OrbEditor::new(Arc::new(OrbParams::new()));
         assert_eq!(min_h(r.hint()), 485.0);
     }
@@ -2112,8 +2362,8 @@ mod tests {
     /// would clamp it back to the rack's height.
     #[test]
     fn adjust_logical_min_lets_a_single_window_through() {
-        assert_eq!(adjust_logical_min((656.0, 169.0), 169.0), (656.0, 169.0));
-        assert_eq!(adjust_logical_min((656.0, 100.0), 169.0), (656.0, 169.0));
-        assert_eq!(adjust_logical((656.0, 169.0)), (656.0, 485.0));
+        assert_eq!(adjust_logical_min((656.0, 221.0), 221.0), (656.0, 221.0));
+        assert_eq!(adjust_logical_min((656.0, 100.0), 221.0), (656.0, 221.0));
+        assert_eq!(adjust_logical((656.0, 221.0)), (656.0, 485.0));
     }
 }

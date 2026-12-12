@@ -56,6 +56,8 @@ built in, so no file of the original program is needed.
 - **VST3 suite** — the full rack plus focused one-machine singles (303, 808, 909, sampler),
   same engine, one installer. The rack has the Mix plus 26 aux outputs besides it (4
   per-device and 22 drum outputs). Singles are the way to give each machine its own DAW track.
+  Each single opens with its own compact transport strip (preview play/stop, tempo, shuffle,
+  mode) over the one machine — no rack leftovers.
 - **`orb` CLI** — render a song's loop to audio far faster than real time, inspect songs
   (also as JSON), convert songs to/from editable JSON, and recrypt/unpack/pack mods.
 
@@ -71,12 +73,33 @@ app:
   default), pitch bend (±2 semitones by default, ±12 optional).
 - While a song plays, a held note on a 303 section transposes its pattern (±24 semitones);
   release returns to the written pitch. Drums and the other 303 are untouched.
+- **MIDI Learn in the plugin**: right-click a knob or fader, choose Learn, move a controller
+  CC — the binding is captured on its exact channel, with soft takeover, and saved in the
+  plugin state. The Studio (707 patterns and knobs, per-machine FX racks, bitcrusher,
+  reverb) and the Song/Latch/Gate/Note mode are host parameters too, so the DAW can automate
+  them; parameter IDs are append-only, old projects load exactly as saved.
 - **Send notes to track** streams the playing song's notes out of the plugin into your DAW
   while the host transport runs, with a visible status line. It covers 303-1, 303-2, 808 and
   909; the 707/sampler send no notes. In Ableton, use one single per track — the rack
   collapses to one clip; Reaper separates by channel. MIDI export writes a type-1 `.mid`
   with notes, velocities, CC automation, tempo and markers per machine (the sampler track
   in the export is empty).
+
+## Controllers
+
+A library of **205 controller maps** (old and new hardware) lives in
+[`controllers/`](controllers/README.md), one JSON file per device with its source credit,
+license and confidence. The standalone and Live PA recognize a connected device by its port
+name, download its map from this repository (hash-checked, cached for offline use) and apply
+it; an unknown device falls back to the generic path and MIDI Learn. In the plugin — where
+the host hides which device sent a message — you pick the map manually in
+Options > Controller, and it is embedded in the plugin state so the project reopens offline.
+Precedence is always Learn > map > Standard Mapping, with soft takeover so a knob never
+jumps. A built-in **device scanner** lists what is connected, tests a found map control by
+control, and if the device is unknown or the map misbehaves, a guided generator walks you
+through moving each control and produces a map file you can import anywhere and save in the
+instance. Maps are data converted from credited sources (Mixxx, Ardour, manufacturer MIDI
+charts, community maps); no foreign code is copied. Details: [docs/controllers.md](docs/controllers.md).
 
 ## Catalog and radio
 
@@ -136,7 +159,11 @@ don't need the original CD file around (see `orb help mod`).
   [raw-window-metal](vendor/raw-window-metal) (rust-windowing) carry small fixes documented
   in [docs/plugin.md](docs/plugin.md).
 - **Mixxx** — behavioural reference only for live-performance ideas (sync, learn, library);
-  reimplemented in Rust, no Mixxx code copied.
+  reimplemented in Rust, no Mixxx code copied. Controller map data is converted from Mixxx,
+  Ardour and open-audiovisual mapping data, manufacturer MIDI charts and community maps —
+  each map in [`controllers/maps/`](controllers/maps) carries its own source, license and
+  confidence; the BCD3000 Traktor variant comes from srDomoKun's map (via
+  heritagelive/BCD3000TRAKTOR).
 - **DW-303 by mo0kid** — audited as a circuit-modelled 303 reference; not part of the
   current engine.
 - Rust ecosystem: cpal, midir, clap, serde, resvg, symphonia, rubato, rtrb, ureq, flacenc,

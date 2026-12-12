@@ -58,11 +58,16 @@ The full rack, three skins, catalog browsing, MIDI Clock master/slave, Standard 
 Mapping, MIDI Learn, live playing. This is where keyboards and controllers connect.
 
 ### Live PA
-Two complete instances side by side — left side instance A, right side instance B, each a
-full instrument with its own song, mod and controls — locked to the same tempo and sync, for
-playing live together with the running patterns. There is deliberately **no DJ mode** (no
-decks, crossfader, cue or Auto Mix). The browser version at `/live/` plays both instances
-but has no MIDI (Web MIDI is unavailable there); use the native app for controllers.
+Two complete instances side by side inside one window — left side instance A, right side
+instance B, each a full Classic-skin rack with a compact 707 strip, its own song, mod and
+controls — locked to the same tempo and sync, for playing live together with the running
+patterns. One thin neutral strip on top carries tempo, sync, the master instance and device
+status. Loading a song works exactly as in the standalone (each instance's File menu).
+There is deliberately **no DJ mode** (no decks, crossfader, cue, waveform or Auto Mix) and
+no black DJ-style theme. On a phone, pinch to zoom, drag to pan, double-tap an instrument
+to focus it. The browser version at `/live/` plays both instances but has no MIDI (Web MIDI
+is unavailable there); use the native app for controllers and keyboards, where the focused
+instrument per side switches from the controller or by touch.
 
 ### Web app
 The instrument in the browser (`/web/`), with catalog and radio, save/export of songs. No
@@ -71,7 +76,9 @@ MIDI in the browser.
 ### VST3 suite
 Five plugins from one installer: the full rack and four focused singles (303, 808, 909,
 sampler/Reborn 3-M4T1C), same engine. The rack exposes the Mix plus 26 aux outputs besides
-it (4 per-device + 22 drum). A single shows only its machine's panel. For one DAW track per
+it (4 per-device + 22 drum). A single shows only its machine, with a compact transport strip
+on top (preview play/stop, tempo, shuffle, mode selector) and no rack leftovers; the picked
+303 instance is saved in the state. For one DAW track per
 machine, load singles — in Ableton a rack recording collapses to a single clip; Reaper can
 separate the rack by MIDI channel. Ableton hides multiple plugin windows by default:
 Settings > Plug-Ins > Plug-In Windows — Multiple Plug-In Windows On, Auto-Hide Off.
@@ -102,10 +109,31 @@ Shared behaviour across plugin, standalone and Live PA, where it fits each app:
   gate, CC 120/123 clears a section. These act even with remote control switched off.
 - **Velocity**: accent threshold at velocity 100 by default; optional continuous velocity.
   Very high notes fold down by octaves instead of going silent.
-- **MIDI Learn** (standalone/Live PA): bind a controller CC to a panel control, with soft
-  takeover so values don't jump; bindings persist and can be cleared.
+- **MIDI Learn**: in the standalone/Live PA, bind a controller CC or note/pad to a panel
+  control; in the plugin, right-click a knob or fader and choose Learn. Bindings capture the
+  exact channel, use soft takeover so values don't jump, persist (in the plugin state, in
+  the standalone/Live profile), and can be removed one by one or cleared. The Studio (707,
+  per-machine FX racks, bitcrusher, reverb) and the mode are plugin host parameters, so the
+  DAW automates them like any other knob; parameter IDs are append-only.
 - **Clock**: standalone and Live PA follow or send MIDI Clock; two instances sync over
   MIDI, and Live PA's two instances are locked internally.
+
+### Controllers: library, scanner and map generator
+
+205 controller maps ship in [`controllers/`](../controllers/README.md), one JSON per device
+with source credit, license and confidence. The standalone and Live PA recognize a connected
+device by port name, download its map from this repository (SHA-256 checked, cached offline)
+and apply it per source and instance; unknown devices fall back to generic + Learn. The
+plugin cannot see which device sent a message (VST3 events carry no origin), so there you
+pick the map manually in Options > Controller; it is embedded in the plugin state and
+reopens offline, and actions with no plugin equivalent are listed as having no function
+there. Precedence everywhere: Learn > map > Standard Mapping/aliases, exact channel, soft
+takeover, ~5 ms smoothing. The **device scanner** (Options > Controller) lists connected
+devices and their map state, tests a found map control by control, and — for an unknown
+device or a misbehaving map — opens a guided generator: move each control when asked and it
+writes a validated map file, saved in the instance/profile and exportable/importable in any
+app. Nothing is uploaded; offering a generated map to the public library is your move.
+Format and rules: [docs/controllers.md](controllers.md).
 
 ## 6. Send notes to track and MIDI export
 

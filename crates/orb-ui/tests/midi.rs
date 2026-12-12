@@ -91,25 +91,60 @@ fn midi_pattern_selection_shows_on_the_panel() {
     assert_eq!(h.panel.rows[3].enabled, !on);
 }
 
-/// MIDI standalone R1, step 2: the runtime turns device-channel notes into the player's
-/// live-note commands — `Command::Note` for the fixed devices, `Command::ModuleMidi` for
-/// the sampler when its module id is known — and drops the sampler's notes without one.
+/// Standalone/Live PA parity (Elton 11/12): the shared runtime
+/// translates notes by channel into live commands — transpose/hits in
+/// Song mode, the instrument's note in Note mode, the 707 via the Studio.
 #[test]
 fn midi_runtime_translates_live_notes_to_commands() {
     use orb_engine::song::Device;
     use orb_player::Command;
+    use orb_player::live::{Destination, LiveMode, SourceConfig, SourceRole};
     use orb_ui::midi::MidiRuntime;
     use orb_ui::settings::MidiSettings;
 
     let mut h = Harness::new();
+    let snap = *h.link.player().snapshot();
+    // Song (the default): a held note on channel 1 transposes the 303-1;
+    // channel 5 hits the 707's BD lane over the pattern.
     let mut runtime = MidiRuntime::new();
     runtime.configure(&MidiSettings::default());
-    runtime.set_sampler_module(Some(7));
-    runtime.feed(0, &[0x90, 60, 100, 0x94, 36, 90, 0x80, 60, 0]);
-    let snap = *h.link.player().snapshot();
-    let cmds = runtime.tick(&snap);
+    runtime.set_source(SourceConfig {
+        id: "Keyboard".into(),
+        role: SourceRole::Keyboard,
+        destination: Destination::Channels,
+    });
+    let tick = runtime.feed("Keyboard", 0, &[0x90, 48, 100], &mut h.panel, &snap);
     assert!(
-        cmds.iter().any(|c| matches!(
+        tick.commands
+            .iter()
+            .any(|c| matches!(c, Command::LiveControl { .. })),
+        "channel 1 transposes: {:?}",
+        tick.commands
+    );
+    let tick = runtime.feed("Keyboard", 0, &[0x94, 36, 90], &mut h.panel, &snap);
+    assert!(
+        tick.commands
+            .iter()
+            .any(|c| matches!(c, Command::StudioAudition { lane: 0, .. })),
+        "channel 5 hits the 707: {:?}",
+        tick.commands
+    );
+    // Note: the instrument plays the note (and the note-off releases it).
+    let mut settings = MidiSettings::default();
+    let mut live = settings.live_settings();
+    live.mode = LiveMode::Note;
+    settings.set_live_settings(live);
+    let mut runtime = MidiRuntime::new();
+    runtime.configure(&settings);
+    let tick = runtime.feed(
+        "Keyboard",
+        0,
+        &[0x90, 60, 100, 0x80, 60, 0],
+        &mut h.panel,
+        &snap,
+    );
+    assert!(
+        tick.commands.iter().any(|c| matches!(
             c,
             Command::Note {
                 device: Device::Tb303_1,
@@ -117,10 +152,11 @@ fn midi_runtime_translates_live_notes_to_commands() {
                 velocity: 100,
             }
         )),
-        "channel 1 note-on plays 303-1"
+        "Note mode plays the 303-1: {:?}",
+        tick.commands
     );
     assert!(
-        cmds.iter().any(|c| matches!(
+        tick.commands.iter().any(|c| matches!(
             c,
             Command::Note {
                 device: Device::Tb303_1,
@@ -128,34 +164,8 @@ fn midi_runtime_translates_live_notes_to_commands() {
                 velocity: 0,
             }
         )),
-        "the note-off is a velocity-0 note"
-    );
-    assert!(
-        cmds.iter()
-            .any(|c| matches!(c, Command::ModuleMidi { module: 7, .. })),
-        "channel 5 goes to the sampler module"
-    );
-
-    // without a sampler module the sampler's notes are dropped, the fixed ones still play
-    let mut runtime = MidiRuntime::new();
-    runtime.configure(&MidiSettings::default());
-    runtime.feed(0, &[0x94, 36, 90, 0x90, 60, 100]);
-    let snap = *h.link.player().snapshot();
-    let cmds = runtime.tick(&snap);
-    assert!(
-        cmds.iter()
-            .all(|c| !matches!(c, Command::ModuleMidi { .. })),
-        "no sampler module, no ModuleMidi"
-    );
-    assert!(
-        cmds.iter().any(|c| matches!(
-            c,
-            Command::Note {
-                device: Device::Tb303_1,
-                ..
-            }
-        )),
-        "303-1 still plays"
+        "the note-off releases: {:?}",
+        tick.commands
     );
 }
 
@@ -197,7 +207,7 @@ fn midi_window_opens_from_the_menu_command() {
             })
             .collect();
     }
-    for needle in ["MIDI", "Ports", "Sync", "Remote", "Learn"] {
+    for needle in ["MIDI", "Device scanner", "Playing live"] {
         assert!(
             shown.iter().any(|t| t.contains(needle)),
             "the window shows {needle}: {shown:?}"

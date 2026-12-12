@@ -3693,6 +3693,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "orb-controllers"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "ureq",
+]
+
+[[package]]
 name = "orb-engine"
 version = "0.1.0"
 dependencies = [
@@ -3723,6 +3733,7 @@ dependencies = [
  "orb-ui",
  "rbm",
  "rbs",
+ "rfd",
  "serde",
  "serde_json",
  "wasm-bindgen",
@@ -3739,6 +3750,7 @@ dependencies = [
  "js-sys",
  "midir",
  "orb-cli",
+ "orb-controllers",
  "orb-engine",
  "orb-player",
  "orb-ui",
@@ -3773,6 +3785,7 @@ dependencies = [
  "crossbeam-channel",
  "js-sys",
  "midir",
+ "orb-controllers",
  "orb-engine",
  "orb-testkit",
  "rbm",
@@ -3803,6 +3816,7 @@ dependencies = [
  "nice-plug-egui",
  "objc2 0.6.5",
  "orb-cli",
+ "orb-controllers",
  "orb-engine",
  "orb-player",
  "orb-ui",
@@ -3849,6 +3863,7 @@ dependencies = [
  "image",
  "js-sys",
  "orb-cli",
+ "orb-controllers",
  "orb-engine",
  "orb-player",
  "orb-testkit",

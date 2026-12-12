@@ -129,6 +129,13 @@ pub enum Cmd {
     /// Options > Live MIDI (a plugin's editor only): the live-playing
     /// settings as the submenu left them.
     LiveMidi(LiveMidiSettings),
+    /// Options > Live MIDI > Clear MIDI Learn (a plugin's editor
+    /// only): every learned binding goes.
+    LearnClearAll,
+    /// Options > Live MIDI > Cancel MIDI Learn: disarm the capture.
+    LearnDisarm,
+    /// Options > Controller: scanner, guided test, map generator.
+    Controller,
     /// Help > About.
     About,
     /// "Choose File..." of the Mods menu: the browser for a mod.
@@ -880,50 +887,21 @@ impl App {
             self.settled = true;
             return;
         }
-        // the rack comes with the song (its RACK chunk): the frame's registry builds it
-        // when the next settings box goes out, below
-        self.modules = document::modules_of(&opened.source);
+        // the Studio comes with the song (SMPL/RACK/RFXD/BCSH), applied by
+        // the shared path the Live PA instances use too
+        let mut studio = crate::studio::StudioState::default();
+        let studio_load = studio.from_song(&mut self.panel, &opened.source);
+        self.modules = studio.modules;
         #[cfg(feature = "rack-modular")]
         self.reset_next_module_id();
-        // the dedicated racks come with the song too (its RACK/RFXD chunks): the
-        // panel carries their settings, the settings box their sound
         #[cfg(feature = "rack-modular")]
         {
-            self.dedicated_fx.clear();
-            for (owner, fx) in document::dedicated_fx_of(&opened.source) {
-                if let Some(prefix) = self.dedicated_prefix(owner) {
-                    self.panel.apply_dedicated(&prefix, &fx);
-                    self.dedicated_fx.insert(owner);
-                }
-            }
+            self.dedicated_fx = studio.dedicated_fx;
         }
-        // the Master Rack's bitcrusher comes with the song too (its BCSH chunk):
-        // a song without one loads it off with its defaults
-        self.bitcrush = document::bitcrush_of(opened.source.bcsh.as_ref());
-        // the 3-M4T1C comes with the song too (its SMPL chunk): its patterns,
-        // parameters and samples land on the panel, each sample decoded into the
-        // player; a song without one loads the sampler empty. A lane over the
-        // 16 MiB cap, or a sample the hand decoder does not know, stays empty,
-        // with a warning — the load never fails for it.
-        let mut skipped: Vec<String> = Vec::new();
-        match &opened.source.smpl {
-            Some(smpl) => {
-                skipped.extend(self.panel.apply_smpl(smpl));
-                let samples: Vec<(usize, String, std::sync::Arc<Vec<u8>>)> = self
-                    .panel
-                    .sampler_samples
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, s)| s.as_ref().map(|s| (i, s.name.clone(), s.bytes.clone())))
-                    .collect();
-                for (lane, name, bytes) in samples {
-                    match orb_engine::studio::audio_file::Wave::decode(&bytes) {
-                        Ok(wave) => self.studio_wave_done(lane, wave),
-                        Err(_) => skipped.push(name),
-                    }
-                }
-            }
-            None => self.panel.clear_sampler(),
+        self.bitcrush = studio.bitcrush;
+        let skipped = studio_load.skipped;
+        for (lane, wave) in studio_load.waves {
+            self.studio_wave_done(lane, wave);
         }
         if !skipped.is_empty() {
             self.status = Some(format!(
@@ -1823,9 +1801,23 @@ impl App {
                 }
             }
             Cmd::OutputRouting => self.show_routing(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Cmd::Controller => self.show_controller(),
+            #[cfg(target_arch = "wasm32")]
+            Cmd::Controller => {}
             Cmd::LiveMidi(settings) => {
                 if let Some(e) = self.embed() {
                     e.set_live_midi(settings);
+                }
+            }
+            Cmd::LearnClearAll => {
+                if let Some(e) = self.embed() {
+                    e.learn_clear_all();
+                }
+            }
+            Cmd::LearnDisarm => {
+                if let Some(e) = self.embed() {
+                    e.learn_disarm();
                 }
             }
             Cmd::About => self.show_about(),
@@ -3045,10 +3037,11 @@ impl App {
                     *cmd = Some(Cmd::Master);
                 }
                 if let Some(settings) = self.embed().and_then(|e| e.live_midi()) {
+                    let learn = self.embed().and_then(|e| e.learn_status());
                     ui.separator();
                     let b = egui::containers::menu::SubMenuButton::new("Live MIDI");
                     b.ui(ui, |ui| {
-                        live_midi_menu(ui, settings, cmd);
+                        live_midi_menu(ui, settings, learn.as_ref(), cmd);
                     });
                 }
                 if has_routing {
@@ -3057,6 +3050,10 @@ impl App {
                     if item(ui, &text, None) {
                         *cmd = Some(Cmd::OutputRouting);
                     }
+                }
+                ui.separator();
+                if item(ui, "Controller...", None) {
+                    *cmd = Some(Cmd::Controller);
                 }
                 return;
             }
@@ -3091,6 +3088,10 @@ impl App {
                 }
                 if item(ui, "MIDI...", None) {
                     *cmd = Some(Cmd::MidiSettings);
+                    ui.close();
+                }
+                if item(ui, "Controller...", None) {
+                    *cmd = Some(Cmd::Controller);
                     ui.close();
                 }
             }
@@ -3138,7 +3139,12 @@ impl App {
 /// Options > Live MIDI: the remote control switch and channel, and how
 /// the keyboard plays (transpose, wheels, pedal, velocity, omni). Every
 /// choice is one [`Cmd::LiveMidi`] with the settings as left.
-fn live_midi_menu(ui: &mut Ui, settings: LiveMidiSettings, cmd: &mut Option<Cmd>) {
+fn live_midi_menu(
+    ui: &mut Ui,
+    settings: LiveMidiSettings,
+    learn: Option<&crate::embed::LearnStatus>,
+    cmd: &mut Option<Cmd>,
+) {
     let mut s = settings;
     let mut changed = false;
     if ui
@@ -3236,6 +3242,37 @@ fn live_midi_menu(ui: &mut Ui, settings: LiveMidiSettings, cmd: &mut Option<Cmd>
     if changed {
         *cmd = Some(Cmd::LiveMidi(s));
         ui.close();
+    }
+    // MIDI Learn: right-click a knob to bind a CC to it; here the
+    // map's state and clearing it whole
+    if let Some(learn) = learn {
+        ui.separator();
+        match &learn.armed {
+            Some(name) => {
+                ui.label(format!("MIDI Learn: {name} — move a control…"));
+                if item(ui, "Cancel MIDI Learn", None) {
+                    *cmd = Some(Cmd::LearnDisarm);
+                }
+            }
+            None => {
+                ui.label(format!(
+                    "MIDI Learn: {} {} (right-click a knob)",
+                    learn.bindings,
+                    if learn.bindings == 1 {
+                        "control"
+                    } else {
+                        "controls"
+                    }
+                ))
+                .on_hover_text(
+                    "Right-click a knob, MIDI Learn, and move the controller's \
+                     control. The map is saved in the plugin state.",
+                );
+                if learn.bindings > 0 && item(ui, "Clear MIDI Learn", None) {
+                    *cmd = Some(Cmd::LearnClearAll);
+                }
+            }
+        }
     }
 }
 

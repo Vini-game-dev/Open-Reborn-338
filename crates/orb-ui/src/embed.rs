@@ -170,6 +170,79 @@ pub trait Embed: Send {
     fn live_hint(&self) -> Option<String> {
         None
     }
+    /// MIDI Learn for the panel control `control_id`: what the
+    /// right-click menu shows (the parameter's name and its binding,
+    /// as (channel 1..16, CC)), or `None` when the control is no host
+    /// parameter (the default: no learn menu anywhere).
+    fn learn_control(&self, control_id: &str) -> Option<LearnControl> {
+        let _ = control_id;
+        None
+    }
+    /// The right-click menu chose MIDI Learn for `control_id`: the
+    /// next CC the plugin hears is captured for it.
+    fn learn_arm(&mut self, control_id: &str) {
+        let _ = control_id;
+    }
+    /// The right-click menu chose to remove `control_id`'s binding.
+    fn learn_clear(&mut self, control_id: &str) {
+        let _ = control_id;
+    }
+    /// The Live MIDI submenu's learn line: how many bindings, and
+    /// whether a learn is armed (and for what); `None` (the default)
+    /// when the plugin has no learn.
+    fn learn_status(&self) -> Option<LearnStatus> {
+        None
+    }
+    /// The submenu chose to clear every binding.
+    fn learn_clear_all(&mut self) {}
+    /// The submenu chose to cancel an armed learn.
+    fn learn_disarm(&mut self) {}
+    /// Options > Controller (the plugin's editor only): the
+    /// chosen map's name, or `None` for no map. The window exists
+    /// only when [`Embed::has_controller`] is true.
+    fn has_controller(&self) -> bool {
+        false
+    }
+    fn controller_name(&self) -> Option<String> {
+        None
+    }
+    /// The chosen map's embedded JSON (for the no-function list).
+    fn controller_json(&self) -> Option<String> {
+        None
+    }
+    /// Apply a chosen/generated/imported map (id, name, sha256,
+    /// embedded JSON), or clear it with `None`. Saved in the
+    /// plugin state.
+    fn set_controller(&mut self, choice: Option<(String, String, String, String)>) {
+        let _ = choice;
+    }
+    /// Capture raw host MIDI for the guided test/generator.
+    fn set_controller_capture(&mut self, on: bool) {
+        let _ = on;
+    }
+    fn take_controller_captured(&mut self) -> Vec<[u8; 3]> {
+        Vec::new()
+    }
+}
+
+/// One control's MIDI Learn state, for its right-click menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LearnControl {
+    /// The parameter's name ("303-1 Cutoff").
+    pub name: String,
+    /// Its binding as (MIDI channel 1..16, CC), if any.
+    pub bound: Option<(u8, u8)>,
+    /// A learn is armed for this control, waiting for a CC.
+    pub armed: bool,
+}
+
+/// The MIDI Learn map's state, for the Live MIDI submenu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LearnStatus {
+    /// How many bindings the map holds.
+    pub bindings: usize,
+    /// The parameter a learn is armed for, by name.
+    pub armed: Option<String>,
 }
 
 /// What the mod wheel or aftertouch offsets on a 303.
@@ -625,7 +698,10 @@ impl App {
         if self.plugin.is_none() {
             return;
         }
-        self.mode_selector(ui, view);
+        // on a single's transport strip the plate starts at x 0, not the
+        // rack transport's x 16: the mode selector, Bar and LEDs follow it
+        let dx = if self.single_transport() { -16.0 } else { 0.0 };
+        self.mode_selector(ui, view, dx);
         let snap = self.link.as_mut().map(|l| *l.player().snapshot());
         let Some(p) = &mut self.plugin else {
             return;
@@ -635,6 +711,7 @@ impl App {
         {
             // 3 cells of 9 x 16, centered in the display, as the panel's displays
             let ((x, y, w, h), n) = (PLUGIN_BAR, 3);
+            let x = x + dx;
             let x0 = x + (w - 9.0 * n as f32) / 2.0;
             for (i, d) in crate::behavior::digit_frames(p.position, n)
                 .into_iter()
@@ -654,10 +731,12 @@ impl App {
         let midi_lit = now < p.midi_until;
         p.leds = (sync, midi_lit);
         let (x, y, w, h) = SYNC_LED;
+        let x = x + dx;
         if sync {
             crate::app::paint_part(ui, "led_transport_on", view.rect(x, y, w, h));
         }
         let (x, y, w, h) = MIDI_LED;
+        let x = x + dx;
         if midi_lit {
             crate::app::paint_part(ui, "led_transport_on", view.rect(x, y, w, h));
         }
@@ -677,7 +756,7 @@ impl App {
     /// - no keys (the plugin takes none).
     ///
     /// Nothing is hit while the file browser, a prompt or the error box is open.
-    fn mode_selector(&mut self, ui: &mut Ui, view: &View) {
+    fn mode_selector(&mut self, ui: &mut Ui, view: &View, dx: f32) {
         let Some(p) = &self.plugin else {
             return;
         };
@@ -685,6 +764,7 @@ impl App {
         let current = MODE_ITEMS.iter().position(|(m, _)| *m == mode).unwrap_or(3);
         let k = crate::art::knob_design("knob_gray");
         let (cx, cy) = PLUGIN_MODE_KNOB;
+        let cx = cx + dx;
         let s = PLUGIN_MODE_SCALE;
         let knob = view.rect(cx - k.cx * s, cy - k.cy * s, k.w * s, k.h * s);
         // the drag area is the collar's square; the rows start at its right edge
@@ -693,7 +773,7 @@ impl App {
         let pivot = Vec2::new(k.cx / k.w, k.cy / k.h);
         let angle = PLUGIN_MODE_ANGLES[current].to_radians();
         crate::app::paint_part_rotated(ui, "knob_gray_pointer", knob, Some((angle, pivot)));
-        let (lx, ly) = (PLUGIN_MODE_LED_X, PLUGIN_MODE_ROWS[current]);
+        let (lx, ly) = (PLUGIN_MODE_LED_X + dx, PLUGIN_MODE_ROWS[current]);
         crate::app::paint_part(ui, "led_mode_on", view.rect(lx - 5.5, ly - 5.5, 11.0, 11.0));
         for (i, y) in PLUGIN_MODE_ROWS.into_iter().enumerate() {
             let state = if i == current { "on" } else { "off" };
