@@ -73,13 +73,16 @@ pub enum StudioUiEvent {
     Kit { name: String },
 }
 
-/// The 707 kit bar's catalog: the embedded kit and the user's own lanes.
-/// Append-only, like the controller library's maps: a kit added later
-/// never renames an earlier one, so a saved name keeps its meaning.
-/// The kit bar's catalog, in order: the embedded kits of
-/// `default_kit::KITS` (append style kits before "User"), then "User"
-/// (the lanes as LOADed by hand; loading a sample selects it).
-pub const SAMPLER_KITS: [&str; 2] = ["Kit Padrão 01", "User"];
+/// The 707 kit bar's catalog, in order: the embedded kits of
+/// `default_kit::KITS`, then "User" (the lanes as they are). Append-only.
+pub const SAMPLER_KITS: [&str; 6] = [
+    "Kit Padrão 01",
+    "Techno 01",
+    "Hard Techno 01",
+    "Schranz 01",
+    "Drum and Bass 01",
+    "User",
+];
 
 /// A loaded sample: the file name, the format (the extension, lower case) and the
 /// original bytes, as the SMPL chunk stores them.
@@ -2414,7 +2417,7 @@ impl Panel {
         let cur = SAMPLER_KITS
             .iter()
             .position(|k| *k == self.sampler_kit_name())
-            .unwrap_or(1) as i32;
+            .unwrap_or(SAMPLER_KITS.len() - 1) as i32;
         let n = SAMPLER_KITS.len() as i32;
         let next = SAMPLER_KITS[((cur + d) % n + n) as usize % SAMPLER_KITS.len()];
         self.choose_sampler_kit(next);
@@ -3125,14 +3128,19 @@ mod tests {
     fn kit_bar_steps_kit_pattern_bank_alt_and_pages() {
         let mut p = Panel::new();
         assert_eq!(p.sampler_kit_name(), SAMPLER_KITS[0]);
-        p.press("ondamoler.kit_next", 0.0);
-        assert_eq!(p.sampler_kit_name(), "User");
-        assert!(p.events.iter().any(|e| matches!(
-            e,
-            Event::Studio(StudioUiEvent::Kit { name }) if name == "User"
-        )));
+        // kit next cycles the four style kits, then "User", then wraps
+        for name in &SAMPLER_KITS[1..] {
+            p.press("ondamoler.kit_next", 0.0);
+            assert_eq!(p.sampler_kit_name(), *name);
+            assert!(p.events.iter().any(|e| matches!(
+                e,
+                Event::Studio(StudioUiEvent::Kit { name: n }) if n == name
+            )));
+        }
         p.press("ondamoler.kit_next", 0.0);
         assert_eq!(p.sampler_kit_name(), SAMPLER_KITS[0]);
+        p.press("ondamoler.kit_prev", 0.0);
+        assert_eq!(p.sampler_kit_name(), "User");
         p.press("ondamoler.ptn_next", 0.0);
         assert_eq!((p.sampler_pattern, p.sampler_bank), (1, 0));
         p.press("ondamoler.bank_next", 0.0);

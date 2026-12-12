@@ -89,10 +89,11 @@ pub const KIT: [(usize, &str, &[u8]); 11] = [
 ];
 
 /// One embedded kit of the 707's kit bar: a name and its eleven lanes.
-/// The kits front appends style kits (techno, hard techno, DnB) here and
-/// their names to `model::SAMPLER_KITS` (before "User"); the kit bar,
-/// prev/next, list and LOAD then work with no other change. Only own or
-/// free samples with credit are embedded — factory libraries
+/// Style kits (techno, hard techno, schranz, drum and bass) are built by
+/// `tools/707-kits/build_kits.py` from the author's sample library
+/// (reborn-338-samples + Drive pool), pure AIFF, unique source per lane;
+/// provenance per sample is in `assets/samples/kits/catalog.json`. Only
+/// own or free samples with credit are embedded — factory libraries
 /// (Ableton/Kontakt/BFD/Reason) stay in the user's local library and
 /// enter by LOAD/drag-drop, never in the repository.
 pub struct KitDef {
@@ -100,11 +101,262 @@ pub struct KitDef {
     pub lanes: &'static [(usize, &'static str, &'static [u8])],
 }
 
-/// Every embedded kit, in kit-bar order (append-only).
-pub const KITS: &[KitDef] = &[KitDef {
-    name: "Kit Padrão 01",
-    lanes: &KIT,
-}];
+const TECHNO_01: [(usize, &str, &[u8]); 11] = [
+    (
+        0,
+        "BD.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/BD.aif"),
+    ),
+    (
+        1,
+        "SD.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/SD.aif"),
+    ),
+    (
+        2,
+        "LT.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/LT.aif"),
+    ),
+    (
+        3,
+        "MT.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/MT.aif"),
+    ),
+    (
+        4,
+        "HT.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/HT.aif"),
+    ),
+    (
+        5,
+        "RS.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/RS.aif"),
+    ),
+    (
+        6,
+        "CP.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/CP.aif"),
+    ),
+    (
+        7,
+        "CH.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/CH.aif"),
+    ),
+    (
+        8,
+        "OH.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/OH.aif"),
+    ),
+    (
+        9,
+        "CC.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/CC.aif"),
+    ),
+    (
+        10,
+        "RC.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/RC.aif"),
+    ),
+];
+
+const HARD_TECHNO_01: [(usize, &str, &[u8]); 11] = [
+    (
+        0,
+        "BD.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/BD.aif"),
+    ),
+    (
+        1,
+        "SD.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/SD.aif"),
+    ),
+    (
+        2,
+        "LT.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/LT.aif"),
+    ),
+    (
+        3,
+        "MT.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/MT.aif"),
+    ),
+    (
+        4,
+        "HT.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/HT.aif"),
+    ),
+    (
+        5,
+        "RS.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/RS.aif"),
+    ),
+    (
+        6,
+        "CP.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/CP.aif"),
+    ),
+    (
+        7,
+        "CH.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/CH.aif"),
+    ),
+    (
+        8,
+        "OH.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/OH.aif"),
+    ),
+    (
+        9,
+        "CC.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/CC.aif"),
+    ),
+    (
+        10,
+        "RC.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/RC.aif"),
+    ),
+];
+
+const SCHRANZ_01: [(usize, &str, &[u8]); 11] = [
+    (
+        0,
+        "BD.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/BD.aif"),
+    ),
+    (
+        1,
+        "SD.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/SD.aif"),
+    ),
+    (
+        2,
+        "LT.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/LT.aif"),
+    ),
+    (
+        3,
+        "MT.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/MT.aif"),
+    ),
+    (
+        4,
+        "HT.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/HT.aif"),
+    ),
+    (
+        5,
+        "RS.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/RS.aif"),
+    ),
+    (
+        6,
+        "CP.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/CP.aif"),
+    ),
+    (
+        7,
+        "CH.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/CH.aif"),
+    ),
+    (
+        8,
+        "OH.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/OH.aif"),
+    ),
+    (
+        9,
+        "CC.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/CC.aif"),
+    ),
+    (
+        10,
+        "RC.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/RC.aif"),
+    ),
+];
+
+const DRUM_AND_BASS_01: [(usize, &str, &[u8]); 11] = [
+    (
+        0,
+        "BD.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/BD.aif"),
+    ),
+    (
+        1,
+        "SD.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/SD.aif"),
+    ),
+    (
+        2,
+        "LT.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/LT.aif"),
+    ),
+    (
+        3,
+        "MT.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/MT.aif"),
+    ),
+    (
+        4,
+        "HT.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/HT.aif"),
+    ),
+    (
+        5,
+        "RS.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/RS.aif"),
+    ),
+    (
+        6,
+        "CP.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/CP.aif"),
+    ),
+    (
+        7,
+        "CH.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/CH.aif"),
+    ),
+    (
+        8,
+        "OH.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/OH.aif"),
+    ),
+    (
+        9,
+        "CC.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/CC.aif"),
+    ),
+    (
+        10,
+        "RC.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/RC.aif"),
+    ),
+];
+
+/// Every embedded kit, in kit-bar order (append-only; names mirror
+/// `model::SAMPLER_KITS` before "User").
+pub const KITS: &[KitDef] = &[
+    KitDef {
+        name: "Kit Padrão 01",
+        lanes: &KIT,
+    },
+    KitDef {
+        name: "Techno 01",
+        lanes: &TECHNO_01,
+    },
+    KitDef {
+        name: "Hard Techno 01",
+        lanes: &HARD_TECHNO_01,
+    },
+    KitDef {
+        name: "Schranz 01",
+        lanes: &SCHRANZ_01,
+    },
+    KitDef {
+        name: "Drum and Bass 01",
+        lanes: &DRUM_AND_BASS_01,
+    },
+];
 
 /// The embedded kit of that name, if any ("User" has none: it keeps the
 /// lanes as they are).
@@ -190,5 +442,32 @@ mod tests {
             "kit {total} bytes over the {} byte SMPL cap",
             crate::model::SAMPLE_TOTAL_CAP
         );
+    }
+
+    #[test]
+    fn style_kits_are_complete_unique_and_decode() {
+        use std::collections::HashSet;
+        assert_eq!(KITS.len(), 5);
+        let mut seen: HashSet<&[u8]> = HashSet::new();
+        for kit in KITS {
+            assert_eq!(kit.lanes.len(), 11, "{}", kit.name);
+            let mut total = 0usize;
+            for (i, (lane, name, bytes)) in kit.lanes.iter().enumerate() {
+                assert_eq!(*lane, i, "{} {name}", kit.name);
+                assert!(
+                    seen.insert(bytes),
+                    "{} {name} duplicates another lane",
+                    kit.name
+                );
+                let wave =
+                    Wave::decode(bytes).unwrap_or_else(|e| panic!("{} {name}: {e}", kit.name));
+                assert!(!wave.frames.is_empty(), "{} {name}", kit.name);
+                total += bytes.len();
+            }
+            assert!(total <= crate::model::SAMPLE_TOTAL_CAP, "{}", kit.name);
+            assert_eq!(kit_by_name(kit.name).unwrap().name, kit.name);
+            assert_eq!(kit.samples().len(), 11);
+        }
+        assert!(kit_by_name("User").is_none());
     }
 }

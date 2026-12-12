@@ -1478,7 +1478,7 @@ impl App {
                 Err(e) => {
                     self.panel.sampler_samples[lane] = None;
                     self.status = Some(format!(
-                        "the default kit's {name} could not be decoded ({e}); its lane stays empty"
+                        "the kit's {name} could not be decoded ({e}); its lane stays empty"
                     ));
                 }
             }

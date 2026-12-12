@@ -5,6 +5,14 @@
 - Iterações com screenshot: linha de transporte expandia a coluna além da tela (min-content do wrapped) — volume em linha própria no celular e scroll vertical a 100% (ambos os eixos só com zoom).
 - Evidência Linux Xvfb 390x844 demo A/B: `~/workspace/scratch-live-pa-celular-foco/mockup-celular-{a,b,zoom}.png`. Testes: orb-live lib 3/3 (incl. limiar celular), clippy escopado `--all-targets -D warnings` limpo, fmt nightly pinado limpo. Não testado: aparelho real do Elton (toque/pinch), web no navegador do celular.
 - Falta: aprovação visual do Elton → revisor → QC → integração. Sem merge/deploy nesta frente.
+## 2026-12-12 (Kits 707 por estilo — branch `707-kits-estilo`, base `c555fcf`, NÃO mergeado)
+
+- Ordem do Elton (15:35, confirmações 15:38/16:29): kits completos techno, hard techno/schranz e DnB, únicos e mesclados, da biblioteca de samples no GitHub + Drive dele, skill de música, load de kit funcionando; fábrica Ableton/Kontakt/BFD/Reason nunca commitada (importação local).
+- Inventário por lane dos pools publicados (reborn-338-samples; DnB selecionado por métricas do mesmo pool, nenhum arquivo do Drive foi necessário): BD 682, SD 273, LT/MT/HT 102 cada, RS 185, CP 264, CH 107, OH 111, CC 31, RC 61 candidatos.
+- 4 kits em `assets/samples/kits/` (Techno 01, Hard Techno 01, Schranz 01, Drum and Bass 01): 11 lanes + Alt BD2/SD2/RS2/CP2 catalogados, seleção por métricas (duração/RMS/centroide/grave-agudo) pelas skills ia-techno/ia-hard-techno/ia-drum-and-bass, fonte única por lane sem duplicata exata, AIFF puro 16-bit estéreo 44,1 kHz, trim/cap/fade, pico normalizado por papel. `catalog.json` com fonte, SHA-256, crédito/licença e métricas por sample; gerador reproduzível `tools/707-kits/build_kits.py`.
+- App: kits embutidos em `default_kit::KITS` (KitDef/kit_by_name, formato pela extensão) e nomes em `model::SAMPLER_KITS` antes de "User" — ponto de ligação exato da frente 707 nova (barra de kit prev/next/lista/LOAD aplica o kit inteiro via `App::load_kit`). Alt do motor hoje é hit forte na mesma lane; samples Alt ficam no catálogo para a troca de som alternado.
+- Testes Linux: 60 AIFF validados (ffprobe format=aiff), catálogo JSON íntegro, hashes de saída sem duplicata, teste Rust novo `style_kits_are_complete_unique_and_decode` (11 lanes, decode, cap SMPL, unicidade) — cargo test não concluiu nesta VM por contenção (6 Cargo de outras frentes; timeout na compilação de dependências), rerodar na integração. Não testado: audição dos kits (Elton), kit bar da 707 nova (frente 1386a745).
+- Falta: revisor → QC → integração (rebase com a 707 nova) → deploy. Sem release nesta frente.
 
 ## 2026-12-12 (Cara nova do single — branch `plugin-single-cara-nova`, base `de80c46`, NÃO mergeado)
 
