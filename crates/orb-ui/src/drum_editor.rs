@@ -27,6 +27,7 @@ use crate::editor_frame::{
 use crate::model::Panel;
 use crate::palette::{AMBER, BG, INK_DIM, SLATE_DARK};
 use crate::settings::Settings;
+use crate::value_format::selectable;
 
 /// The bytes of a drum pattern: the shuffle flag, the length, 16 steps of 12 bytes.
 pub const PATTERN_BYTES: usize = 194;
@@ -834,7 +835,7 @@ impl App {
             id: egui::Id::unique(m.salt()),
             title: m.title(),
             saved: (!plugin).then(|| m.saved(&self.settings)).flatten(),
-            guess: vec2(520.0, if m.has_entry() { 385.0 } else { 360.0 }),
+            guess: vec2(520.0, if m.has_entry() { 460.0 } else { 432.0 }),
             keep: !plugin,
         };
         let out = frame::show_window(ctx, spec, &mut win, |ui| {
@@ -929,9 +930,7 @@ fn window_ui(ui: &mut Ui, e: &mut DrumEditor, s: &Shown, acts: &mut Vec<DrumAct>
                 if let Some(c) = x.color() {
                     text = text.color(c);
                 }
-                let r = ui
-                    .selectable_label(now == x, text)
-                    .on_hover_text(entry_tip(x, is_mac));
+                let r = selectable(ui, now == x, text).on_hover_text(entry_tip(x, is_mac));
                 e.hits.buttons.push((x.name(), r.rect));
                 if r.clicked() {
                     acts.push(DrumAct::Entry(x));

@@ -9,7 +9,8 @@
 
 use egui::{Color32, Context, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
-use crate::palette::{AMBER, INK, INK_DIM, SLATE_LINE};
+use crate::palette::{AMBER, INK, INK_DIM, INK_FAINT, SLATE_LINE};
+use crate::value_format::{MIN_TARGET, selectable};
 
 /// The steps of a pattern.
 pub const STEPS: usize = 16;
@@ -20,16 +21,17 @@ pub const STEPS: usize = 16;
 pub(crate) const PLACE_FRAMES: u8 = 3;
 
 /// The least width of a step column (the columns widen to fill the window), a row's height,
-/// the row labels' column, in points.
-pub(crate) const CELL_W: f32 = 22.0;
-pub(crate) const CELL_H: f32 = 19.0;
+/// the row labels' column, in points. A cell is a target, so neither side goes under the
+/// 24-point floor (`crate::value_format::MIN_TARGET`).
+pub(crate) const CELL_W: f32 = MIN_TARGET;
+pub(crate) const CELL_H: f32 = MIN_TARGET;
 pub(crate) const KEY_W: f32 = 66.0;
 /// The size of the arrow buttons under and beside the grid (one size for all), and the gap
 /// between the grid and a column of buttons at its right.
-pub(crate) const ARROW: Vec2 = vec2(24.0, 20.0);
+pub(crate) const ARROW: Vec2 = vec2(MIN_TARGET, MIN_TARGET);
 pub(crate) const GAP: f32 = 6.0;
 /// The step numbers' row over the grid.
-pub(crate) const HEAD_H: f32 = 14.0;
+pub(crate) const HEAD_H: f32 = 16.0;
 /// The gap between two grids (a divider line in its middle).
 pub(crate) const SPLIT_H: f32 = 9.0;
 /// The size of the row labels.
@@ -259,6 +261,8 @@ fn paint_arrow(ui: &Ui, r: &egui::Response, dir: Vec2) {
 pub(crate) fn compact(ui: &mut Ui) {
     ui.spacing_mut().item_spacing.x = 4.0;
     ui.spacing_mut().button_padding = vec2(5.0, 1.0);
+    // every header target at least the 24-point floor high
+    ui.spacing_mut().interact_size = vec2(MIN_TARGET, MIN_TARGET);
 }
 
 /// The bank buttons A B C D of pattern `pattern` (0..=31); the bank clicked, if another.
@@ -271,7 +275,7 @@ pub(crate) fn bank_buttons(
     let mut to = None;
     for b in 0..4u8 {
         let name = ["A", "B", "C", "D"][b as usize];
-        let r = ui.selectable_label(bank == b, name);
+        let r = selectable(ui, bank == b, name);
         buttons.push((name, r.rect));
         if r.clicked() && bank != b {
             to = Some(b);
@@ -299,7 +303,7 @@ pub(crate) fn number_field(
     next: bool,
     buttons: &mut Vec<(&'static str, Rect)>,
 ) -> Option<Number> {
-    let small = vec2(16.0, ui.spacing().interact_size.y);
+    let small = vec2(MIN_TARGET, MIN_TARGET);
     let k0 = pattern % 8;
     let mut out = None;
     let left = ui
@@ -363,7 +367,10 @@ pub(crate) fn edit_buttons(
     let mut out = None;
     for name in ["Copy", "Paste", "Clear"] {
         let ok = name != "Paste" || paste;
-        let r = ui.add_enabled(ok, egui::Button::new(name));
+        let r = ui.add_enabled(
+            ok,
+            egui::Button::new(name).min_size(vec2(MIN_TARGET, MIN_TARGET)),
+        );
         buttons.push((name, r.rect));
         if r.clicked() {
             out = Some(name);
@@ -401,7 +408,7 @@ pub(crate) fn length_shuffle(
     if changed {
         h.length = Some((len.clamp(1, 16), r.dragged()));
     }
-    let r = ui.selectable_label(bytes[0] != 0, "Shuffle");
+    let r = selectable(ui, bytes[0] != 0, "Shuffle");
     buttons.push(("Shuffle", r.rect));
     h.shuffle = r.clicked();
     h
@@ -424,13 +431,13 @@ pub(crate) fn step_numbers(
         } else if st < len {
             INK_DIM
         } else {
-            SLATE_LINE
+            INK_FAINT
         };
         ui.painter().text(
             c,
             egui::Align2::CENTER_CENTER,
             (st + 1).to_string(),
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(11.0),
             color,
         );
     }
@@ -567,4 +574,65 @@ pub(crate) fn shifted(bytes: &[u8], step_len: usize, right: bool) -> Vec<u8> {
         b[at(s)..at(s) + step_len].copy_from_slice(&bytes[at(from)..at(from) + step_len]);
     }
     b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_editor_target_meets_the_floor() {
+        const { assert!(CELL_W >= MIN_TARGET && CELL_H >= MIN_TARGET) };
+        const { assert!(ARROW.x >= MIN_TARGET && ARROW.y >= MIN_TARGET) };
+        // the header's real rects, laid out as the editors lay them out: bank A selected,
+        // pattern 1, shuffle on
+        let ctx = egui::Context::default();
+        let mut buttons: Vec<(&'static str, Rect)> = Vec::new();
+        let mut strong = Color32::TRANSPARENT;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            strong = ui.visuals().strong_text_color();
+            compact(ui);
+            ui.horizontal(|ui| {
+                bank_buttons(ui, 0, &mut buttons);
+                number_field(ui, 0, false, true, &mut buttons);
+                edit_buttons(ui, true, &mut buttons);
+                let mut bytes = [0u8; 34];
+                bytes[0] = 1;
+                bytes[1] = 16;
+                length_shuffle(ui, &bytes, &mut buttons);
+            });
+        });
+        out.textures_delta.clear();
+        assert!(!buttons.is_empty());
+        for (name, rect) in &buttons {
+            assert!(rect.width() >= MIN_TARGET, "{name} {rect:?}");
+            assert!(rect.height() >= MIN_TARGET, "{name} {rect:?}");
+        }
+        // the selected bank and the on Shuffle carry the 2-point border on their real
+        // rects and read in the strong ink; no other header target is bordered
+        let bordered: Vec<_> = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if r.stroke.width == 2.0 => Some(r.rect),
+                _ => None,
+            })
+            .collect();
+        let rect_of = |name: &str| buttons.iter().find(|(n, _)| *n == name).unwrap().1;
+        assert_eq!(bordered, vec![rect_of("A"), rect_of("Shuffle")]);
+        let strong_texts = out
+            .shapes
+            .iter()
+            .filter(|s| match &s.shape {
+                egui::Shape::Text(t) => t
+                    .galley
+                    .job
+                    .sections
+                    .iter()
+                    .any(|sec| sec.format.color == strong),
+                _ => false,
+            })
+            .count();
+        assert_eq!(strong_texts, 2, "bank A and Shuffle read strong");
+    }
 }

@@ -17,6 +17,7 @@ use crate::app::App;
 use crate::layout::DIALOG_MARGIN;
 use crate::palette::INK_DIM;
 use crate::settings::AudioChoice;
+use crate::value_format::selectable;
 
 /// The label of the system default device.
 pub const SYSTEM_DEFAULT: &str = "System default";
@@ -286,7 +287,7 @@ impl App {
                                     .width(280.0)
                                     .show_ui(ui, |ui| {
                                         for d in &ui_state.drivers {
-                                            if ui.selectable_label(*d == driver, d).clicked()
+                                            if selectable(ui, *d == driver, d).clicked()
                                                 && *d != driver
                                             {
                                                 chosen = Some(after_driver(&ui_state.drivers, d));
@@ -314,11 +315,7 @@ impl App {
                                     .selected_text(shown)
                                     .width(280.0)
                                     .show_ui(ui, |ui| {
-                                        if ui
-                                            .selectable_label(
-                                                choice.device.is_none(),
-                                                SYSTEM_DEFAULT,
-                                            )
+                                        if selectable(ui, choice.device.is_none(), SYSTEM_DEFAULT)
                                             .clicked()
                                             && choice.device.is_some()
                                         {
@@ -330,7 +327,7 @@ impl App {
                                         for d in &ui_state.devices {
                                             let on =
                                                 choice.device.as_deref() == Some(d.id.as_str());
-                                            if ui.selectable_label(on, &d.name).clicked() && !on {
+                                            if selectable(ui, on, &d.name).clicked() && !on {
                                                 let caps = devices::caps(
                                                     choice.driver.as_deref(),
                                                     Some(&d.id),
@@ -356,8 +353,7 @@ impl App {
                                     .selected_text(rate_text)
                                     .width(280.0)
                                     .show_ui(ui, |ui| {
-                                        if ui
-                                            .selectable_label(choice.rate.is_none(), DEVICE_DEFAULT)
+                                        if selectable(ui, choice.rate.is_none(), DEVICE_DEFAULT)
                                             .clicked()
                                             && choice.rate.is_some()
                                         {
@@ -368,7 +364,7 @@ impl App {
                                         }
                                         for &r in ui_state.rates() {
                                             let on = choice.rate == Some(r);
-                                            if ui.selectable_label(on, format!("{r} Hz")).clicked()
+                                            if selectable(ui, on, format!("{r} Hz")).clicked()
                                                 && !on
                                             {
                                                 chosen = Some(AudioChoice {
@@ -392,8 +388,7 @@ impl App {
                                         .show_ui(ui, |ui| {
                                             for n in ui_state.buffers() {
                                                 let on = shown_buffer == n;
-                                                if ui
-                                                    .selectable_label(on, frames_text(n, rate))
+                                                if selectable(ui, on, frames_text(n, rate))
                                                     .clicked()
                                                     && !on
                                                 {

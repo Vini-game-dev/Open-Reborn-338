@@ -611,7 +611,7 @@ impl App {
             id: egui::Id::unique(salt(k)),
             title: title(k),
             saved,
-            guess: vec2(480.0, 340.0),
+            guess: vec2(500.0, 520.0),
             keep: !plugin,
         };
         let out = frame::show_window(ctx, spec, &mut win, |ui| {

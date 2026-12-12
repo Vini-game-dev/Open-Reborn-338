@@ -2894,3 +2894,26 @@ the keyboard are the standalone app's. What differs:
 - **A crash** shows the page's error box with the message and a Reload button, and logs the
   message and the stack to the browser's console; there is no crash log file.
 - The title of the browser tab is `<song> - OpenRB-338` (`<song>* - OpenRB-338` when modified), not the native window's title (task-326).
+
+## 27. Values, selected state and target size (all apps)
+
+The standalone, the Live PA, the plugin editor (the same `App`) and the web build read a
+value the same way (`crates/orb-ui/src/value_format.rs`): the label names the control and
+the value beside it carries its unit or context — `79%`, `128.0 BPM`, `-3.0 dB`,
+`44.1 kHz`, a pattern as `A1`..`D8`, a pitch bend as `±2 semitons`. The raw 0..1 float
+of a setting never shows; a parameter without a physical unit reads as a percentage of
+its travel, and no unit is invented for it. The panel's own knobs and the classic skin
+are unchanged.
+
+A selected choice is bold with a 2-point border around it, on top of the selection
+fill, so the state never rests on color alone; keyboard focus gets the same border in
+the selection color. That holds for the compact choices and for the full-width rows of
+a combo box, a menu (the Mods menu's chosen kit and the submenu holding it included)
+and the file browser (its places, its style filter, its export formats and its file
+list's selected row). A radio button's dot and a checkbox's check already say the
+state without color, so they keep their own mark. A choice is at least 24x24 points,
+and so is every target of the
+pattern editors: the step cells (24x24), the arrow buttons, the pattern number's
+arrows and the header's buttons and values. The step numbers read at 11 points, the
+playing step in amber, a step past the length in a faint ink that still reads about
+4.8:1 on the window background.

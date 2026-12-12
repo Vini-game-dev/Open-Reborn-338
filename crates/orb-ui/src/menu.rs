@@ -56,6 +56,7 @@ use crate::palette::{INK, INK_DIM, SLATE_DARK, SLATE_LINE};
 use crate::session;
 use crate::settings::Theme;
 use crate::shortcuts;
+use crate::value_format::{selectable, selectable_row};
 
 /// File > Open...: on the web the browser's file picker (the user's decision of 2026-11-27); the
 /// collection is File > Open from Collection... (task-174).
@@ -2744,8 +2745,7 @@ impl App {
             if skip_icon(ui, icon).on_hover_text("Next song").clicked() {
                 *cmd = Some(Cmd::NextRadio);
             }
-            let on = ui
-                .add(egui::Button::selectable(true, label))
+            let on = selectable(ui, true, label)
                 .on_hover_text("Radio Mode is on. Click to turn it off.");
             if on.clicked() {
                 *cmd = Some(Cmd::ToggleRadio);
@@ -2815,7 +2815,7 @@ impl App {
             // a checkable item, on while the plugin sends the song's notes to the DAW
             if plugin {
                 let on = self.embed().is_some_and(|e| e.midi_out());
-                if ui.selectable_label(on, "Enviar notas p/ faixa").clicked() {
+                if selectable_row(ui, on, "Enviar notas p/ faixa").clicked() {
                     *cmd = Some(Cmd::ToggleMidiOut);
                     ui.close();
                 }
@@ -2924,7 +2924,7 @@ impl App {
                 Some(Ok(l)) => self.mod_checks(l),
                 _ => self.mod_checks(&[]),
             };
-            if ui.selectable_label(std_on, STANDARD).clicked() {
+            if selectable_row(ui, std_on, STANDARD).clicked() {
                 *cmd = Some(Cmd::UseKit(Kit::Standard));
                 ui.close();
             }
@@ -2938,29 +2938,42 @@ impl App {
                                 let on = checked == Some(i);
                                 if !e.variants.is_empty() {
                                     // mods that share a name: a submenu of files
-                                    let mut b = egui::containers::menu::SubMenuButton::new(&e.name);
+                                    let name = if on {
+                                        egui::RichText::new(&e.name).strong()
+                                    } else {
+                                        egui::RichText::new(&e.name)
+                                    };
+                                    let mut b = egui::containers::menu::SubMenuButton::new(name);
                                     b.button = b.button.selected(on);
                                     let active = match &self.doc.kit {
                                         Kit::Mod(p) => Some(p),
                                         Kit::Standard => None,
                                     };
                                     let pref = self.preferred_variant(e);
-                                    b.ui(ui, |ui| {
+                                    let sub = b.ui(ui, |ui| {
                                         for v in &e.variants {
                                             let mut t = v.label();
                                             if pref.is_some_and(|p| p == v) {
                                                 t.push_str("  (preferred)");
                                             }
                                             let me = active == Some(&v.path);
-                                            if ui.selectable_label(me, t).clicked() {
+                                            if selectable_row(ui, me, t).clicked() {
                                                 *cmd = Some(Cmd::ChooseVariant(v.path.clone()));
                                                 ui.close();
                                             }
                                         }
                                     });
+                                    if on {
+                                        ui.painter().rect_stroke(
+                                            sub.0.rect,
+                                            ui.visuals().widgets.active.corner_radius,
+                                            egui::Stroke::new(2.0, ui.visuals().text_color()),
+                                            egui::StrokeKind::Inside,
+                                        );
+                                    }
                                     continue;
                                 }
-                                if ui.selectable_label(on, &e.name).clicked() {
+                                if selectable_row(ui, on, &e.name).clicked() {
                                     *cmd = Some(Cmd::UseKit(Kit::Mod(e.path.clone())));
                                     ui.close();
                                 }

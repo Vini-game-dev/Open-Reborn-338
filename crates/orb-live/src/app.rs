@@ -29,6 +29,7 @@ use orb_live_pa::rec::Recorder;
 #[cfg(not(target_arch = "wasm32"))]
 use orb_player::live::{Destination, SourceConfig, SourceRole};
 use orb_player::live::{LiveInstrument, LiveMode, LiveSettings};
+use orb_ui::value_format::{bpm as bpm_text, percent, selectable, selectable_value_row};
 use rbm::standard::builtin_samples;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -697,9 +698,7 @@ impl LiveApp {
             let master = self.perf.master();
             ui.label(format!("Mestre {}", master.name()));
             for id in [InstanceId::A, InstanceId::B] {
-                if ui
-                    .selectable_label(master == id, format!("Mestre {}", id.name()))
-                    .clicked()
+                if selectable(ui, master == id, format!("Mestre {}", id.name())).clicked()
                     && master != id
                 {
                     self.perf.set_master(id);
@@ -711,7 +710,11 @@ impl LiveApp {
             let clock = self.perf.rig.clock_following();
             ui.add_enabled_ui(!clock && bpm > 0.0, |ui| {
                 if ui
-                    .add(egui::Slider::new(&mut bpm, 40.0..=240.0).text("BPM master"))
+                    .add(
+                        egui::Slider::new(&mut bpm, 40.0..=240.0)
+                            .text("Tempo master")
+                            .custom_formatter(|v, _| bpm_text(v)),
+                    )
                     .changed()
                 {
                     self.perf.set_master_tempo((bpm * 1000.0).round() as u32);
@@ -744,7 +747,11 @@ impl LiveApp {
             ui.label(format!("Razão {:.1}×", self.perf.state.ratio));
             let mut master_gain = self.perf.state.master_gain;
             if ui
-                .add(egui::Slider::new(&mut master_gain, 0.0..=1.0).text("Master"))
+                .add(
+                    egui::Slider::new(&mut master_gain, 0.0..=1.0)
+                        .text("Master")
+                        .custom_formatter(|v, _| percent(v)),
+                )
                 .changed()
             {
                 self.perf.state.master_gain = master_gain;
@@ -778,10 +785,7 @@ impl LiveApp {
             if self.zoom > 1.0 && ui.button("Enquadrar").clicked() {
                 self.zoom = 1.0;
             }
-            if ui
-                .selectable_label(self.show_midi, "MIDI / Learn")
-                .clicked()
-            {
+            if selectable(ui, self.show_midi, "MIDI / Learn").clicked() {
                 self.show_midi = !self.show_midi;
             }
         });
@@ -823,7 +827,7 @@ impl LiveApp {
                 ui.heading(format!("Instância {}", id.name()));
                 ui.label(if is_master { "MESTRE" } else { "ESCRAVA" });
             }
-            if ui.selectable_label(focused, "Foco MIDI").clicked() {
+            if selectable(ui, focused, "Foco MIDI").clicked() {
                 let instrument = self.perf.rig.instances[idx].focus;
                 let mut effects = Vec::new();
                 self.perf.rig.set_focus(idx, instrument, &mut effects);
@@ -878,7 +882,11 @@ impl LiveApp {
             if !self.phone {
                 let mut gain = self.perf.state.instance(id).gain;
                 if ui
-                    .add(egui::Slider::new(&mut gain, 0.0..=1.0).text("Volume"))
+                    .add(
+                        egui::Slider::new(&mut gain, 0.0..=1.0)
+                            .text("Volume")
+                            .custom_formatter(|v, _| percent(v)),
+                    )
                     .changed()
                 {
                     self.perf.state.instance_mut(id).gain = gain;
@@ -1183,19 +1191,16 @@ impl LiveApp {
                 });
                 let styles = self.catalog_styles.clone();
                 ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .selectable_label(self.style_filter[idx].is_none(), "Todos")
-                        .clicked()
-                    {
+                    if selectable(ui, self.style_filter[idx].is_none(), "Todos").clicked() {
                         self.style_filter[idx] = None;
                     }
                     for style in &styles {
-                        if ui
-                            .selectable_label(
-                                self.style_filter[idx].as_deref() == Some(style.as_str()),
-                                style,
-                            )
-                            .clicked()
+                        if selectable(
+                            ui,
+                            self.style_filter[idx].as_deref() == Some(style.as_str()),
+                            style,
+                        )
+                        .clicked()
                         {
                             self.style_filter[idx] = Some(style.clone());
                         }
@@ -1236,7 +1241,7 @@ impl LiveApp {
                                     .map(|b| format!(" · {b:.0} BPM"))
                                     .unwrap_or_default()
                             );
-                            if ui.selectable_label(false, label).clicked() {
+                            if selectable(ui, false, label).clicked() {
                                 picked = Some(song.clone());
                             }
                         }
@@ -1327,7 +1332,7 @@ impl LiveApp {
                 ));
                 ui.horizontal_wrapped(|ui| {
                     let testing = self.test_source.as_deref() == Some(name.as_str());
-                    if ui.selectable_label(testing, "Testar mapa").clicked() {
+                    if selectable(ui, testing, "Testar mapa").clicked() {
                         self.test_source = if testing { None } else { Some(name.clone()) };
                         self.status = Some(if testing {
                             "Teste do mapa encerrado".into()
@@ -1523,8 +1528,7 @@ impl LiveApp {
                         .selected_text(cfg.role.name())
                         .show_ui(ui, |ui| {
                             for role in SourceRole::ALL {
-                                if ui
-                                    .selectable_value(&mut cfg.role, role, role.name())
+                                if selectable_value_row(ui, &mut cfg.role, role, role.name())
                                     .changed()
                                 {
                                     changed = true;
@@ -1540,9 +1544,13 @@ impl LiveApp {
                                 Destination::Instance(1),
                                 Destination::Channels,
                             ] {
-                                if ui
-                                    .selectable_value(&mut cfg.destination, dest, dest.name(2))
-                                    .changed()
+                                if selectable_value_row(
+                                    ui,
+                                    &mut cfg.destination,
+                                    dest,
+                                    dest.name(2),
+                                )
+                                .changed()
                                 {
                                     changed = true;
                                 }
@@ -1575,7 +1583,9 @@ impl LiveApp {
         ui.heading(format!("Tocar ao vivo · instância {}", id.name()));
         ui.horizontal_wrapped(|ui| {
             for mode in LiveMode::ALL {
-                ui.selectable_value(&mut settings.mode, mode, mode.name());
+                if selectable(ui, settings.mode == mode, mode.name()).clicked() {
+                    settings.mode = mode;
+                }
             }
         });
         ui.horizontal_wrapped(|ui| {
@@ -1593,8 +1603,12 @@ impl LiveApp {
                 settings.remote_channel = channel - 1;
             }
             ui.label("Bend:");
-            ui.selectable_value(&mut settings.bend_range, 2, "±2");
-            ui.selectable_value(&mut settings.bend_range, 12, "±12");
+            if selectable(ui, settings.bend_range == 2, "±2 semitons").clicked() {
+                settings.bend_range = 2;
+            }
+            if selectable(ui, settings.bend_range == 12, "±12 semitons").clicked() {
+                settings.bend_range = 12;
+            }
         });
         let targets = [
             (orb_engine::frame::LiveModTarget::Cutoff, "Cutoff"),
@@ -1606,13 +1620,17 @@ impl LiveApp {
         ui.horizontal_wrapped(|ui| {
             ui.label("Mod wheel:");
             for (target, name) in targets {
-                ui.selectable_value(&mut settings.mod_target, target, name);
+                if selectable(ui, settings.mod_target == target, name).clicked() {
+                    settings.mod_target = target;
+                }
             }
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Aftertouch:");
             for (target, name) in targets {
-                ui.selectable_value(&mut settings.aftertouch_target, target, name);
+                if selectable(ui, settings.aftertouch_target == target, name).clicked() {
+                    settings.aftertouch_target = target;
+                }
             }
         });
         if settings != before {

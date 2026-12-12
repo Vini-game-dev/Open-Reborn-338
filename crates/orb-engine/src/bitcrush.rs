@@ -82,7 +82,13 @@ impl Default for BitcrushSettings {
 impl BitcrushSettings {
     /// The sample rate the RATE knob holds the signal at, in Hz.
     pub fn rate_hz(&self) -> f64 {
-        let t = (self.rate as f64).clamp(0.0, 1.0);
+        Self::rate_hz_from(self.rate as f64)
+    }
+
+    /// The sample rate a RATE position `rate` (0..1) holds the signal at, in Hz: the
+    /// window's slider reads its value through this, so the text and the engine agree.
+    pub fn rate_hz_from(rate: f64) -> f64 {
+        let t = rate.clamp(0.0, 1.0);
         CRUSH_MAX_HZ * (CRUSH_MIN_HZ / CRUSH_MAX_HZ).powf(t)
     }
 

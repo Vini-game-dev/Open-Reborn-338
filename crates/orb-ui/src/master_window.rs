@@ -7,10 +7,11 @@
 use std::time::Duration;
 
 use egui::{self, Context, Key, Modifiers};
-use orb_engine::bitcrush::CrushMode;
+use orb_engine::bitcrush::{BitcrushSettings, CrushMode};
 
 use crate::app::App;
 use crate::layout::DIALOG_MARGIN;
+use crate::value_format::{db, hz, percent};
 
 /// How often the window repaints while open, so the LEDs and meters move.
 const REPAINT_EVERY: Duration = Duration::from_millis(100);
@@ -49,12 +50,8 @@ pub fn master_window_id(serial: u32) -> egui::Id {
 }
 
 /// The RATE knob's rate in Hz, as the window shows it.
-fn rate_text(hz: f64) -> String {
-    if hz >= 1000.0 {
-        format!("{:.1} kHz", hz / 1000.0)
-    } else {
-        format!("{hz:.0} Hz")
-    }
+fn rate_text(rate_hz: f64) -> String {
+    hz(rate_hz)
 }
 
 /// How many of the crush display's LEDs the peak lights: 8 segments over
@@ -126,16 +123,31 @@ impl App {
                                 ui.radio_value(&mut bc.mode, mode, mode.name());
                             }
                         });
-                        // The slider labels are built before the slider
-                        // borrows the setting mutably.
-                        let rate_label = format!("RATE ({})", rate_text(bc.rate_hz()));
-                        ui.add(egui::Slider::new(&mut bc.rate, 0.0..=1.0).text(rate_label));
-                        let bits_label = format!("BITS ({:.1})", bc.bits);
-                        ui.add(egui::Slider::new(&mut bc.bits, 1.0..=16.0).text(bits_label));
-                        let mix_label = format!("MIX ({:.0}%)", bc.mix * 100.0);
-                        ui.add(egui::Slider::new(&mut bc.mix, 0.0..=1.0).text(mix_label));
-                        let level_label = format!("LEVEL ({:.1} dB)", bc.level_db);
-                        ui.add(egui::Slider::new(&mut bc.level_db, -24.0..=6.0).text(level_label));
+                        // The label names the control and the value beside
+                        // the slider carries its unit; the raw 0..1 setting
+                        // never shows.
+                        ui.add(
+                            egui::Slider::new(&mut bc.rate, 0.0..=1.0)
+                                .text("RATE")
+                                .custom_formatter(|v, _| {
+                                    rate_text(BitcrushSettings::rate_hz_from(v))
+                                }),
+                        );
+                        ui.add(
+                            egui::Slider::new(&mut bc.bits, 1.0..=16.0)
+                                .text("BITS")
+                                .custom_formatter(|v, _| format!("{v:.1} bits")),
+                        );
+                        ui.add(
+                            egui::Slider::new(&mut bc.mix, 0.0..=1.0)
+                                .text("MIX")
+                                .custom_formatter(|v, _| percent(v)),
+                        );
+                        ui.add(
+                            egui::Slider::new(&mut bc.level_db, -24.0..=6.0)
+                                .text("LEVEL")
+                                .custom_formatter(|v, _| db(v)),
+                        );
                         // the crushed signal's LED display
                         ui.horizontal(|ui| {
                             ui.label("CRUSH");

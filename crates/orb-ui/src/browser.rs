@@ -41,6 +41,7 @@ use crate::layout::DIALOG_MARGIN;
 use crate::palette::{AMBER, BG, INK, INK_DIM, SLATE_DARK, SLATE_LINE};
 use crate::settings::{self, Settings};
 use crate::shortcuts;
+use crate::value_format::{selectable, selectable_row, selectable_value_row};
 
 // The art's palette (crates/orb-ui-art/src/svg.rs `pal`); the colors the windows share are in
 // `crate::palette`.
@@ -49,7 +50,25 @@ const RED: Color32 = Color32::from_rgb(0xe2, 0x41, 0x3b);
 const ORANGE: Color32 = Color32::from_rgb(0xf0, 0x8a, 0x24);
 const GOLD: Color32 = Color32::from_rgb(0xcd, 0xb5, 0x4a);
 
-const ROW_H: f32 = 20.0;
+/// A file list row's text: drawn twice, a hair apart, when the row is selected, so the
+/// selected label reads bold in its type/status color (docs/ui_spec.md section 27).
+fn paint_row_text(
+    painter: &egui::Painter,
+    pos: egui::Pos2,
+    align: egui::Align2,
+    text: String,
+    font: egui::FontId,
+    color: Color32,
+    bold: bool,
+) {
+    painter.text(pos, align, &text, font.clone(), color);
+    if bold {
+        painter.text(pos + Vec2::new(0.4, 0.0), align, text, font, color);
+    }
+}
+
+/// A list row's height: a target, so at the 24-point floor (docs/ui_spec.md section 27).
+const ROW_H: f32 = crate::value_format::MIN_TARGET;
 
 /// What the browser is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -903,7 +922,7 @@ impl Browser {
                     if self.mode == Mode::Export {
                         for &f in ExportFormat::OFFERED {
                             let on = self.format == f;
-                            if ui.selectable_label(on, f.extension()).clicked() && !on {
+                            if selectable(ui, on, f.extension()).clicked() && !on {
                                 self.set_format(f);
                             }
                         }
@@ -986,9 +1005,14 @@ impl Browser {
         let r = egui::ComboBox::from_label("Style")
             .selected_text(label)
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut filter, None, format!("All ({total})"));
+                selectable_value_row(ui, &mut filter, None, format!("All ({total})"));
                 for (style, n) in &options {
-                    ui.selectable_value(&mut filter, Some(style.clone()), format!("{style} ({n})"));
+                    selectable_value_row(
+                        ui,
+                        &mut filter,
+                        Some(style.clone()),
+                        format!("{style} ({n})"),
+                    );
                 }
             });
         self.hits.push(("style:filter".into(), r.response.rect));
@@ -1024,8 +1048,7 @@ impl Browser {
             ui.label(RichText::new("Places").color(INK_DIM));
             let p = PathBuf::from(crate::web::COLLECTION_SONGS);
             if orb_cli::fs::is_dir(&p) {
-                let r = ui
-                    .selectable_label(self.dir.starts_with(&p), "Song collection")
+                let r = selectable_row(ui, self.dir.starts_with(&p), "Song collection")
                     .on_hover_text(p.display().to_string());
                 self.hits.push(("place:Song collection".into(), r.rect));
                 if r.clicked() {
@@ -1055,8 +1078,7 @@ impl Browser {
             }
             ui.label(RichText::new("Places").color(INK_DIM));
             for (label, p) in places {
-                let r = ui
-                    .selectable_label(self.dir == p, label.as_str())
+                let r = selectable_row(ui, self.dir == p, label.as_str())
                     .on_hover_text(p.display().to_string());
                 self.hits.push((format!("place:{label}"), r.rect));
                 if r.clicked() {
@@ -1074,8 +1096,7 @@ impl Browser {
                     || p.display().to_string(),
                     |n| n.to_string_lossy().into_owned(),
                 );
-                let r = ui
-                    .selectable_label(self.dir == p, label.as_str())
+                let r = selectable_row(ui, self.dir == p, label.as_str())
                     .on_hover_text(p.display().to_string());
                 self.hits.push((format!("recent:{label}"), r.rect));
                 if r.clicked() {
@@ -1156,12 +1177,13 @@ impl Browser {
                             Sense::click(),
                         );
                         self.hits.push((format!("row:{}", e.name), rect));
-                        if self.selected == Some(i) {
+                        let selected = self.selected == Some(i);
+                        if selected {
                             ui.painter().rect_filled(rect, 2.0, SLATE);
                             ui.painter().rect_stroke(
                                 rect,
                                 2.0,
-                                Stroke::new(1.0, ORANGE),
+                                Stroke::new(2.0, ORANGE),
                                 egui::StrokeKind::Inside,
                             );
                         } else if r.hovered() {
@@ -1178,12 +1200,17 @@ impl Browser {
                             (e.name.clone(), INK)
                         };
                         let p = ui.painter();
-                        p.text(
+                        // the selected row's label reads bold (docs/ui_spec.md section 27),
+                        // in its own type/status color: egui has no bold face here, so it
+                        // is drawn twice a hair apart, as generate.rs draws its words
+                        paint_row_text(
+                            p,
                             rect.left_center() + Vec2::new(6.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             label,
                             font.clone(),
                             color,
+                            selected,
                         );
                         let right = match &status {
                             Some(ModStatus::NeedsRecrypt) => {
@@ -1201,12 +1228,14 @@ impl Browser {
                             _ => None,
                         };
                         if let Some((t, c)) = right {
-                            p.text(
+                            paint_row_text(
+                                p,
                                 rect.right_center() - Vec2::new(6.0, 0.0),
                                 egui::Align2::RIGHT_CENTER,
                                 t,
                                 egui::FontId::proportional(11.0),
                                 c,
+                                selected,
                             );
                         }
                         if r.clicked() {
@@ -1345,5 +1374,56 @@ pub(crate) fn human_size(n: u64) -> String {
         format!("{:.0} kB", n as f64 / 1000.0)
     } else {
         format!("{:.1} MB", n as f64 / 1e6)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_selected_row_label_reads_bold_in_its_own_color() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let p = ui.painter();
+            paint_row_text(
+                p,
+                egui::pos2(10.0, 10.0),
+                egui::Align2::LEFT_CENTER,
+                "song.rbs".into(),
+                egui::FontId::proportional(13.0),
+                GOLD,
+                true,
+            );
+            paint_row_text(
+                p,
+                egui::pos2(10.0, 40.0),
+                egui::Align2::LEFT_CENTER,
+                "other.rbs".into(),
+                egui::FontId::proportional(13.0),
+                INK,
+                false,
+            );
+        });
+        out.textures_delta.clear();
+        let texts: Vec<_> = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some((
+                    t.galley.job.text.clone(),
+                    t.pos,
+                    t.galley.job.sections[0].format.color,
+                )),
+                _ => None,
+            })
+            .collect();
+        // the selected label is drawn twice, a hair apart, both times in its own color;
+        // the unselected one once
+        let selected: Vec<_> = texts.iter().filter(|(t, ..)| t == "song.rbs").collect();
+        assert_eq!(selected.len(), 2, "selected label drawn bold: {texts:?}");
+        assert!((selected[1].1.x - selected[0].1.x - 0.4).abs() < 0.01);
+        assert!(selected.iter().all(|(.., c)| *c == GOLD), "color kept");
+        assert_eq!(texts.iter().filter(|(t, ..)| t == "other.rbs").count(), 1);
     }
 }
