@@ -70,6 +70,17 @@ pub enum StudioUiEvent {
     Audition { lane: usize, step: usize },
 }
 
+/// The 707 kit bar's catalog, in order: the embedded kits of
+/// `default_kit::KITS`, then "User" (the lanes as they are). Append-only.
+pub const SAMPLER_KITS: [&str; 6] = [
+    "Kit Padrão 01",
+    "Techno 01",
+    "Hard Techno 01",
+    "Schranz 01",
+    "Drum and Bass 01",
+    "User",
+];
+
 /// A loaded sample: the file name, the format (the extension, lower case) and the
 /// original bytes, as the SMPL chunk stores them.
 #[derive(Clone, Debug, PartialEq)]

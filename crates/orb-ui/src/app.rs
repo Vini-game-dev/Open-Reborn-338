@@ -1376,18 +1376,24 @@ impl App {
     /// lane afterwards. A lane whose embedded WAV fails to decode stays empty,
     /// with a warning — the embedded files decode, so this is defensive only.
     pub(crate) fn load_default_kit(&mut self) {
+        self.load_kit(&crate::default_kit::KITS[0]);
+    }
+
+    /// An embedded kit onto the panel: every lane replaced, decoded into
+    /// the player (the kit bar's LOAD of a whole kit).
+    pub(crate) fn load_kit(&mut self, def: &crate::default_kit::KitDef) {
         self.sampler_import = None;
         self.sampler_decode = None;
-        for (lane, sample) in crate::default_kit::samples() {
+        for (lane, sample) in def.samples() {
             self.panel.sampler_samples[lane] = Some(sample);
         }
-        for (lane, name, bytes) in crate::default_kit::KIT {
+        for (lane, name, bytes) in def.lanes {
             match orb_engine::studio::audio_file::Wave::decode(bytes) {
                 Ok(wave) => self.studio_wave_done(lane, wave),
                 Err(e) => {
                     self.panel.sampler_samples[lane] = None;
                     self.status = Some(format!(
-                        "the default kit's {name} could not be decoded ({e}); its lane stays empty"
+                        "the kit's {name} could not be decoded ({e}); its lane stays empty"
                     ));
                 }
             }
