@@ -1701,6 +1701,9 @@ pub struct Smpl {
     pub ext: [SmplPatternExt; 32],
     /// The 707 and mixer song events, sorted by bar. Empty for a v1/v2 file.
     pub song: Vec<SmplSongEvent>,
+    /// The kit's name (SMPL v4, the 707 row's kit bar): empty for a v1-v3
+    /// file, and an empty name writes back as v1-v3, byte-identical.
+    pub kit: String,
 }
 
 impl Smpl {
@@ -1710,6 +1713,9 @@ impl Smpl {
     pub const VERSION_V2: u16 = 2;
     /// The version written when the song section carries 707 song events.
     pub const VERSION_V3: u16 = 3;
+    /// The version written when the kit name is present (appended after the
+    /// song section as a length-prefixed string).
+    pub const VERSION_V4: u16 = 4;
 
     fn parse(c: &RawChunk) -> Result<Self, Error> {
         let body = c.body;
@@ -1718,7 +1724,7 @@ impl Smpl {
             return err("SMPL", start, "chunk too short for patterns and params");
         }
         let version = u16::from_le_bytes(body[..2].try_into().unwrap());
-        if version != Self::VERSION && version != Self::VERSION_V2 && version != Self::VERSION_V3 {
+        if !(Self::VERSION..=Self::VERSION_V4).contains(&version) {
             return err("SMPL", start, "unsupported version");
         }
         let mut patterns = [0u8; SMPL_PATTERNS_LEN];
@@ -1760,7 +1766,7 @@ impl Smpl {
         // Version 2 appends the 707 sequencer extension after the lanes; a v1
         // file reads with the extension defaulted.
         let mut ext = [SmplPatternExt::default(); 32];
-        if version == Self::VERSION_V2 || version == Self::VERSION_V3 {
+        if version >= Self::VERSION_V2 {
             if body.len() < off + SMPL_EXT_LEN {
                 return err("SMPL", start, "extension overruns the chunk");
             }
@@ -1775,7 +1781,7 @@ impl Smpl {
         // count, then that many 7-byte song events, sorted by bar. A v1/v2
         // file reads with no song events.
         let mut song = Vec::new();
-        if version == Self::VERSION_V3 {
+        if version >= Self::VERSION_V3 {
             if body.len() < off + 2 {
                 return err("SMPL", start, "song section overruns the chunk");
             }
@@ -1800,6 +1806,11 @@ impl Smpl {
             off += count * SMPL_SONG_EVENT_LEN;
             song.sort_by_key(|e| e.bar);
         }
+        // Version 4 appends the kit's name after the song section.
+        let mut kit = String::new();
+        if version == Self::VERSION_V4 {
+            kit = text(body, &mut off, "SMPL", start)?;
+        }
         if off != body.len() {
             return err("SMPL", start, "trailing bytes after the lanes");
         }
@@ -1809,6 +1820,7 @@ impl Smpl {
             lanes,
             ext,
             song,
+            kit,
         })
     }
 
@@ -1818,7 +1830,10 @@ impl Smpl {
         // song section only ever writes as v3.
         let v2 = self.ext.iter().any(|e| *e != SmplPatternExt::default());
         let v3 = !self.song.is_empty();
-        let version = if v3 {
+        let v4 = !self.kit.is_empty();
+        let version = if v4 {
+            Self::VERSION_V4
+        } else if v3 {
             Self::VERSION_V3
         } else if v2 {
             Self::VERSION_V2
@@ -1840,12 +1855,12 @@ impl Smpl {
                 }
             }
         }
-        if v2 || v3 {
+        if v2 || v3 || v4 {
             for e in &self.ext {
                 out.extend_from_slice(&e.to_bytes());
             }
         }
-        if v3 {
+        if v3 || v4 {
             let mut song = self.song.clone();
             song.sort_by_key(|e| e.bar);
             if song.len() > SMPL_SONG_MAX_EVENTS {
@@ -1855,6 +1870,9 @@ impl Smpl {
             for e in song {
                 out.extend_from_slice(&e.to_bytes());
             }
+        }
+        if v4 {
+            put_len_text(&mut out, &self.kit, "SMPL")?;
         }
         Ok(out)
     }
@@ -2713,6 +2731,7 @@ mod tests {
             lanes,
             ext: [SmplPatternExt::default(); 32],
             song: Vec::new(),
+            kit: String::new(),
         }
     }
 
@@ -2760,6 +2779,26 @@ mod tests {
         let smpl = back.smpl.as_ref().unwrap();
         assert_eq!(smpl.ext, [SmplPatternExt::default(); 32]);
         assert_eq!(back.write().unwrap(), bytes);
+    }
+
+    #[test]
+    fn smpl_v4_round_trips_the_kit_name_and_empty_kit_stays_v1() {
+        let mut song = Song::parse(&silent()).unwrap();
+        let mut smpl = smpl_sample();
+        smpl.kit = "Kit Padrão 01".into();
+        song.smpl = Some(smpl);
+        let bytes = song.write().unwrap();
+        let back = Song::parse(&bytes).unwrap();
+        assert_eq!(back.smpl, song.smpl);
+        assert_eq!(back.smpl.as_ref().unwrap().kit, "Kit Padrão 01");
+        assert_eq!(back.write().unwrap(), bytes);
+        // an empty kit name writes the old version: byte-identical to a
+        // song that never knew the kit bar
+        let mut old = Song::parse(&silent()).unwrap();
+        old.smpl = Some(smpl_sample());
+        let old_bytes = old.write().unwrap();
+        assert!(old_bytes.len() < bytes.len());
+        assert_eq!(Song::parse(&old_bytes).unwrap().write().unwrap(), old_bytes);
     }
 
     #[test]

@@ -100,6 +100,11 @@ pub struct Settings {
     /// the unit stays silent). The last field, after `dedicated`.
     #[serde(default)]
     pub bitcrush: crate::bitcrush::BitcrushSettings,
+    /// The 707 kit's name (the kit bar's LCD; SMPL v4 in the song). Empty
+    /// for an old box, and skipped on the wire while empty, so an old
+    /// settings JSON round-trips byte-identical.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sampler_kit: String,
 }
 
 impl Default for Settings {
@@ -123,6 +128,7 @@ impl Default for Settings {
             modules: Vec::new(),
             dedicated: Vec::new(),
             bitcrush: crate::bitcrush::BitcrushSettings::default(),
+            sampler_kit: String::new(),
         }
     }
 }

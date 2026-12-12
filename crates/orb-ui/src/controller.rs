@@ -287,6 +287,9 @@ impl App {
     /// Returns, per control of the layout, whether it shows pressed (the mouse or a computer
     /// key holds it). The plugin's hidden controls take nothing.
     pub(crate) fn panel_input(&mut self, ui: &mut Ui, view: &View, layout: &Layout) -> Vec<bool> {
+        if crate::panel_input::kit_list_click(ui, view, layout, &mut self.panel) {
+            return vec![false; layout.controls.len()];
+        }
         let now = ui.input(|i| i.time);
         let mut pressed = vec![false; layout.controls.len()];
         for (n, c) in layout.controls.iter().enumerate() {
@@ -305,8 +308,9 @@ impl App {
         match c.kind.as_str() {
             // display only; the 808's mod window takes no input of its own (its press gives the
             // row the focus, as any press in a row does)
-            "area" | "steps" | "display" | "led" | "meter" | "modview" | "label" | "kit" => false,
-            "knob" | "lfoknob" => {
+            "area" | "steps" | "display" | "led" | "meter" | "modview" | "label" | "kit"
+            | "lcd" => false,
+            "knob" | "lfoknob" | "slider" => {
                 self.knob(ui, view, p);
                 false
             }

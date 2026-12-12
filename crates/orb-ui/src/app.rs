@@ -1245,7 +1245,7 @@ impl App {
         // and knob values take over (the panel's Edit re-sends the settings
         // box below). A bar applies once; the user's edits at a fixed bar are
         // not overridden until the bar changes.
-        let (edits, loads, auditions) = crate::studio::studio_frame_events(&mut self.panel);
+        let (edits, loads, auditions, kits) = crate::studio::studio_frame_events(&mut self.panel);
         let settings = edits.then(|| self.sampler_settings());
         if let Some(link) = &mut self.link {
             for (lane, step) in auditions {
@@ -1260,6 +1260,14 @@ impl App {
         }
         for lane in loads {
             self.studio_load(lane);
+        }
+        for kit in kits {
+            // The embedded kit replaces every lane; "User" keeps the lanes
+            // as they are (the name alone changed).
+            if let Some(def) = crate::default_kit::kit_by_name(&kit) {
+                self.load_kit(def);
+                self.status = Some(format!("Kit {kit} carregado na 707"));
+            }
         }
         self.studio_poll();
     }
@@ -1303,16 +1311,91 @@ impl App {
                     .extension()
                     .map(|e| e.to_string_lossy().to_ascii_lowercase())
                     .unwrap_or_default();
-                let bytes = std::sync::Arc::new(bytes);
-                self.sampler_import = Some((lane, name.clone(), format, bytes.clone()));
-                let (tx, rx) = std::sync::mpsc::channel();
-                self.sampler_decode = Some((lane, rx));
-                std::thread::spawn(move || {
-                    let _ = tx.send(orb_engine::studio::audio_file::Wave::decode(&bytes));
-                });
-                self.status = Some(format!("Importing {name} to lane {}...", lane + 1));
+                self.studio_load_bytes(lane, name, format, bytes);
             }
             Err(e) => self.status = Some(format!("Could not read {}: {e}", path.display())),
+        }
+    }
+
+    /// An audio file's bytes onto a lane (the LOAD dialog and drag-drop
+    /// share this): the import record plus the decode worker.
+    pub(crate) fn studio_load_bytes(
+        &mut self,
+        lane: usize,
+        name: String,
+        format: String,
+        bytes: Vec<u8>,
+    ) {
+        if self.sampler_decode.is_some() {
+            self.status = Some("Um sample ainda está importando; tente de novo".into());
+            return;
+        }
+        let bytes = std::sync::Arc::new(bytes);
+        self.sampler_import = Some((lane, name.clone(), format, bytes.clone()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.sampler_decode = Some((lane, rx));
+        std::thread::spawn(move || {
+            let _ = tx.send(orb_engine::studio::audio_file::Wave::decode(&bytes));
+        });
+        self.status = Some(format!("Importando {name} para a lane {}...", lane + 1));
+    }
+
+    /// Drag-drop onto the 707 row: an audio file dropped on a lane pad
+    /// loads that lane; on the LOAD button or elsewhere on the panel it
+    /// loads the selected lane. Native only (the web drop is web.rs).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn studio_drop(&mut self, ui: &Ui, view: &View, layout: &crate::skin::Layout) {
+        let dropped = ui.input(|i| i.raw.dropped_files.clone());
+        if dropped.is_empty() {
+            return;
+        }
+        let pos = ui
+            .input(|i| i.pointer.latest_pos())
+            .map(|p| view.to_panel(p));
+        for file in dropped {
+            let path = file.path();
+            if path.as_os_str().is_empty() {
+                continue;
+            }
+            let format = path
+                .extension()
+                .map(|e| e.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            if !matches!(
+                format.as_str(),
+                "wav" | "aiff" | "aif" | "aifc" | "mp3" | "flac" | "ogg" | "oga"
+            ) {
+                continue;
+            }
+            let mut lane = self.panel.sampler_inst.saturating_sub(1).min(10);
+            if let Some(p) = pos {
+                for c in &layout.controls {
+                    if c.section == "ondamoler"
+                        && p.x >= c.x
+                        && p.x < c.x + c.w
+                        && p.y >= c.y
+                        && p.y < c.y + c.h
+                        && let Some(n) = c
+                            .name()
+                            .strip_prefix("lane")
+                            .and_then(|n| n.parse::<usize>().ok())
+                        && (2..=12).contains(&n)
+                    {
+                        lane = n - 2;
+                    }
+                }
+            }
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            match std::fs::read(path) {
+                Ok(bytes) => {
+                    self.panel.sampler_inst = lane + 1;
+                    self.studio_load_bytes(lane, name, format, bytes);
+                }
+                Err(e) => self.status = Some(format!("Não consegui ler {}: {e}", path.display())),
+            }
         }
     }
 
@@ -1348,6 +1431,7 @@ impl App {
             && ilane == lane
         {
             if self.panel.sampler_can_replace(lane, bytes.len()) {
+                self.panel.sampler_kit = "User".to_string();
                 self.panel.sampler_samples[lane] = Some(crate::model::SampleRef {
                     name,
                     format,
@@ -1376,12 +1460,19 @@ impl App {
     /// lane afterwards. A lane whose embedded WAV fails to decode stays empty,
     /// with a warning — the embedded files decode, so this is defensive only.
     pub(crate) fn load_default_kit(&mut self) {
+        self.load_kit(&crate::default_kit::KITS[0]);
+    }
+
+    /// An embedded kit onto the panel: every lane replaced, decoded into
+    /// the player (the kit bar's LOAD of a whole kit).
+    pub(crate) fn load_kit(&mut self, def: &crate::default_kit::KitDef) {
+        self.panel.sampler_kit = def.name.to_string();
         self.sampler_import = None;
         self.sampler_decode = None;
-        for (lane, sample) in crate::default_kit::samples() {
+        for (lane, sample) in def.samples() {
             self.panel.sampler_samples[lane] = Some(sample);
         }
-        for (lane, name, bytes) in crate::default_kit::KIT {
+        for &(lane, name, bytes) in def.lanes {
             match orb_engine::studio::audio_file::Wave::decode(bytes) {
                 Ok(wave) => self.studio_wave_done(lane, wave),
                 Err(e) => {
@@ -2210,6 +2301,8 @@ impl App {
         if let Some(link) = &mut self.link {
             link.set_tempo_locked(self.midi.as_ref().is_some_and(|m| m.syncing()));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.studio_drop(ui, &view, layout);
         let pressed = self.panel_input(ui, &view, layout);
         let lit = self.note_lights(ui, now);
         if layout.logo.is_some() && self.logo_anim && self.logo_start.is_none() {

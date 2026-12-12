@@ -724,6 +724,80 @@ impl LiveApp {
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, rack_h), egui::Sense::click());
         self.perf.draw_instance(ui, rect, id, now);
+        // Drag-drop onto the 707 row: an audio file on a lane pad loads
+        // that lane of this instance; elsewhere on the rack, the
+        // selected lane. Native only.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let dropped = ui.input(|i| i.raw.dropped_files.clone());
+            let pos = ui.input(|i| i.pointer.latest_pos());
+            if let Some(pos) = pos.filter(|p| rect.contains(*p)) {
+                for file in dropped {
+                    let path = file.path();
+                    if path.as_os_str().is_empty() {
+                        continue;
+                    }
+                    let format = path
+                        .extension()
+                        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+                        .unwrap_or_default();
+                    if !matches!(
+                        format.as_str(),
+                        "wav" | "aiff" | "aif" | "aifc" | "mp3" | "flac" | "ogg" | "oga"
+                    ) {
+                        continue;
+                    }
+                    let size = self.perf.skin.layout().size;
+                    let px = (pos.x - rect.left()) / rect.width().max(1.0) * size.x;
+                    let py = (pos.y - rect.top()) / rect.height().max(1.0) * size.y;
+                    let mut lane = self.perf.instances[idx]
+                        .panel
+                        .sampler_inst
+                        .saturating_sub(1)
+                        .min(10);
+                    for c in &self.perf.skin.layout().controls {
+                        if c.section == "ondamoler"
+                            && px >= c.x
+                            && px < c.x + c.w
+                            && py >= c.y
+                            && py < c.y + c.h
+                            && let Some(n) = c
+                                .name()
+                                .strip_prefix("lane")
+                                .and_then(|n| n.parse::<usize>().ok())
+                            && (2..=12).contains(&n)
+                        {
+                            lane = n - 2;
+                        }
+                    }
+                    let name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    match std::fs::read(path) {
+                        Ok(bytes) => {
+                            self.perf.instances[idx].panel.sampler_inst = lane + 1;
+                            match self
+                                .perf
+                                .load_lane_sample(id, lane, name.clone(), format, bytes)
+                            {
+                                Ok(()) => {
+                                    self.status = Some(format!(
+                                        "Instância {} · 707 lane {}: {name}",
+                                        id.name(),
+                                        lane + 1
+                                    ))
+                                }
+                                Err(e) => self.status = Some(e),
+                            }
+                        }
+                        Err(e) => {
+                            self.status = Some(format!("Não consegui ler {}: {e}", path.display()))
+                        }
+                    }
+                }
+            }
+        }
         // Double tap/click on the rack: focus that instrument (by the
         // rack band touched) and zoom in on it (phone, Elton 23:37).
         if response.double_clicked()
@@ -741,7 +815,6 @@ impl LiveApp {
                 instrument.name()
             ));
         }
-        self.strip_707(ui, id);
     }
 
     fn set_live_settings(&mut self, id: InstanceId, settings: LiveSettings) {
@@ -753,99 +826,6 @@ impl LiveApp {
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.persist();
-    }
-
-    fn strip_707(&mut self, ui: &mut Ui, id: InstanceId) {
-        let idx = id.index();
-        ui.group(|ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("RBR 707").strong());
-                let panel = &mut self.perf.instances[idx].panel;
-                let mut enabled = panel.sampler_enabled;
-                if ui.checkbox(&mut enabled, "Ligada").changed() {
-                    panel.sampler_enabled = enabled;
-                    panel.events.push(orb_ui::model::Event::Studio(
-                        orb_ui::model::StudioUiEvent::Edit,
-                    ));
-                }
-                ui.label(format!("Pattern {}", panel.sampler_pattern + 1));
-                if ui.button("−").clicked() {
-                    panel.sampler_pattern = panel.sampler_pattern.saturating_sub(1);
-                    panel.sampler_bank = panel.sampler_pattern / 8;
-                    panel.events.push(orb_ui::model::Event::Studio(
-                        orb_ui::model::StudioUiEvent::Edit,
-                    ));
-                }
-                if ui.button("+").clicked() {
-                    panel.sampler_pattern = (panel.sampler_pattern + 1).min(31);
-                    panel.sampler_bank = panel.sampler_pattern / 8;
-                    panel.events.push(orb_ui::model::Event::Studio(
-                        orb_ui::model::StudioUiEvent::Edit,
-                    ));
-                }
-                let modules = self.perf.instances[idx].studio.modules.len();
-                let dedicated = self.perf.instances[idx].studio.dedicated_fx.len();
-                if modules > 0 || dedicated > 0 {
-                    ui.label(format!("Módulos {modules} · FX dedicados {dedicated}"));
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                let lane = self.perf.rig.instances[idx].voice[4].min(10);
-                for (i, name) in [
-                    "BD", "SD", "LT", "MT", "HT", "RS", "CP", "CH", "OH", "CC", "RC",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    if ui.selectable_label(lane as usize == i, *name).clicked() {
-                        self.perf.rig.instances[idx].voice[4] = i as u8;
-                        self.perf.instances[idx].panel.sampler_inst = i + 1;
-                    }
-                }
-                if ui.button("Disparar").clicked() {
-                    self.perf.instances[idx]
-                        .send_extension(orb_player::Command::StudioAudition { lane, step: 0 });
-                }
-                #[cfg(not(target_arch = "wasm32"))]
-                if ui.button("Abrir sample…").clicked() {
-                    self.load_lane_dialog(id, lane as usize);
-                }
-            });
-            // level/tune/decay of the selected lane
-            let lane = self.perf.rig.instances[idx].voice[4].min(10);
-            let (level, tune, decay) = orb_player::live::studio_lane_bytes(lane);
-            ui.horizontal_wrapped(|ui| {
-                for (label, byte) in [("Level", Some(level)), ("Tune", tune), ("Decay", decay)] {
-                    match byte {
-                        Some(byte) => {
-                            if let Some((name, _)) = orb_ui::model::SAMPLER_KNOB_BYTES
-                                .iter()
-                                .find(|(_, b)| *b == byte)
-                            {
-                                let panel = &mut self.perf.instances[idx].panel;
-                                let mut v =
-                                    panel.knob(&format!("ondamoler.{name}")) as f32 / 1000.0;
-                                if ui
-                                    .add(egui::Slider::new(&mut v, 0.0..=1.0).text(label))
-                                    .changed()
-                                {
-                                    panel.set_knob(
-                                        &format!("ondamoler.{name}"),
-                                        (v * 1000.0).round() as i32,
-                                    );
-                                    panel.events.push(orb_ui::model::Event::Studio(
-                                        orb_ui::model::StudioUiEvent::Edit,
-                                    ));
-                                }
-                            }
-                        }
-                        None => {
-                            ui.label(format!("{label}: —"));
-                        }
-                    }
-                }
-            });
-        });
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1379,8 +1359,30 @@ impl eframe::App for LiveApp {
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_midi();
         let statuses = self.perf.frame();
-        if let Some(s) = statuses.into_iter().last() {
-            self.status = Some(s);
+        for s in statuses {
+            // The 707 row's LOAD SAMPLE: open the file dialog for the lane.
+            if let Some(rest) = s.strip_prefix("load707:") {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let mut it = rest.split(':');
+                    let idx: usize = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                    let lane: usize = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                    let id = if idx == 0 {
+                        InstanceId::A
+                    } else {
+                        InstanceId::B
+                    };
+                    self.load_lane_dialog(id, lane);
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = rest;
+                    self.status =
+                        Some("707: solte um arquivo de áudio na página para carregar".into());
+                }
+            } else {
+                self.status = Some(s);
+            }
         }
         self.drain_catalog();
         self.drain_loads();

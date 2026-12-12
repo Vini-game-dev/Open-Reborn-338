@@ -939,12 +939,13 @@ impl PerfMode {
     /// Returns status lines (707 lane LOAD requests and the like).
     pub fn frame(&mut self) -> Vec<String> {
         let mut statuses = Vec::new();
+        let mut kit_loads: Vec<(InstanceId, String)> = Vec::new();
         for id in [InstanceId::A, InstanceId::B] {
             let inst = self.instance(id);
             if let Some(l) = inst.link.as_mut() {
                 l.sync(&mut inst.panel);
             }
-            let (edits, loads, auditions) = studio_frame_events(&mut inst.panel);
+            let (edits, loads, auditions, kits) = studio_frame_events(&mut inst.panel);
             for (lane, step) in auditions {
                 inst.send_extension(Command::StudioAudition {
                     lane: lane as u8,
@@ -956,10 +957,28 @@ impl PerfMode {
                 inst.send_extension(Command::StudioSettings(Box::new(settings)));
             }
             for lane in loads {
+                // The app frame opens the file dialog for this lane (the
+                // row's LOAD SAMPLE, in the rack now, not a strip).
+                statuses.push(format!("load707:{}:{}", id.index(), lane));
+            }
+            for kit in kits {
+                kit_loads.push((id, kit));
+            }
+        }
+        for (id, kit) in kit_loads {
+            if let Some(def) = orb_ui::default_kit::kit_by_name(&kit) {
+                for (lane, sample) in def.samples() {
+                    let name = sample.name.clone();
+                    let format = sample.format.clone();
+                    let bytes = (*sample.bytes).clone();
+                    if let Err(e) = self.load_lane_sample(id, lane, name, format, bytes) {
+                        statuses.push(e);
+                    }
+                }
+                self.instance(id).panel.sampler_kit = kit.clone();
                 statuses.push(format!(
-                    "Instância {} · 707 lane {}: carregue o sample pela faixa da 707",
-                    id.name(),
-                    lane + 1
+                    "Instância {} · Kit {kit} carregado na 707",
+                    id.name()
                 ));
             }
         }
@@ -1074,6 +1093,7 @@ impl PerfMode {
                 lane + 1
             ));
         }
+        inst.panel.sampler_kit = "User".to_string();
         inst.panel.sampler_samples[lane] = Some(orb_ui::model::SampleRef {
             name,
             format,
@@ -1208,10 +1228,10 @@ mod tests {
             perf.skin.layout().size,
             orb_ui::skin::svg::modern().layout().size
         );
-        assert_ne!(
-            perf.skin.layout().size,
-            orb_ui::skin::svg::classic_modern().layout().size
-        );
+        // Classic and Classic Modern are both 625 high now (the 707 row
+        // inside the rack in every skin); the row is in the layout.
+        assert_eq!(perf.skin.layout().size, egui::vec2(624.0, 625.0));
+        assert!(perf.skin.layout().control("ondamoler.kit_name").is_some());
     }
 
     #[test]

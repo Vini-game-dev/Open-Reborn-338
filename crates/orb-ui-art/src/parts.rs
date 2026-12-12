@@ -4278,130 +4278,171 @@ fn ondamoler_bg(out: &mut Vec<Part>) {
     }));
 }
 
-/// The RBR 707's sampler plate, 518 x 115: the 707's light panel, dark text,
-/// the step keys in a sage window, and the five function buttons the 707
-/// prints under them (FLAM, LAST STEP, WEAK, ALT, SUB STEP); the functions
-/// themselves come in F2/F3, the buttons are drawn now.
+/// The RBR 707's new row plate (approved 12/12/2026, inside the rack,
+/// replacing the old row in the same place): the light panel of the VST
+/// reference, the kit bar's frame and labels, the ORG sliders' lane
+/// names. Dynamic text (kit/pattern/bank/sample) is the skin's `lcd`
+/// kind; pads, buttons and slider handles are their own parts below.
+/// The useful width is 448 (the MIX column covers the last 70 of 518).
 fn bg_ondamoler_707(out: &mut Vec<Part>) {
-    out.push(Part::new("bg_ondamoler_707", 518.0, 115.0, |s| {
-        plate(s, 0.0, 0.0, 518.0, 115.0, "#D8D9D3");
-        grain(s, (0.0, 0.0, 518.0, 115.0), 90.0, 625.0, &GRAIN_GRAY);
-        plate_edges(s, 0.0, 0.0, 518.0, 115.0);
-        let frame = format!(r#"{} opacity="0.7""#, sk("#8f8f8a", 0.4));
-        rect(s, 2.4, 2.4, 513.2, 110.2, 1.0, "none", &frame);
-        // the name, dark on the light plate
-        text(s, 42.0, 11.0, "RBR 707", 8.0, St::plain("#1A1A1A"), "");
-        text(
-            s,
-            42.0,
-            19.0,
-            "SAMPLER",
-            4.6,
-            St::plain("#1A1A1A").ls(0.2),
-            "",
-        );
-        // the lane pads' names, dark, over the step keys
-        for (i, name) in NAMES_909.into_iter().enumerate() {
-            let x = 80.8 + 23.3 * i as f32;
-            text(s, x + 4.7, 12.9, name, 5.2, St::plain("#1A1A1A"), "");
+    // two widths: the modern plate (518, MIX over the last 70) and the
+    // classic family's narrow plate (366, MIX and FX columns beside it)
+    for (name, w, uw, labels, step_x, step_w) in [
+        (
+            "bg_ondamoler_707",
+            518.0,
+            448.0,
+            [(13.0, "KIT"), (163.0, "PTN"), (279.0, "BANCO")],
+            150.0,
+            295.0,
+        ),
+        (
+            "bg_ondamoler_707_narrow",
+            366.0,
+            366.0,
+            [(11.0, "KIT"), (140.0, "PTN"), (240.0, "BANCO")],
+            138.0,
+            224.0,
+        ),
+    ] {
+        out.push(Part::new(name, w, 115.0, move |s| {
+            plate(s, 0.0, 0.0, w, 115.0, "#D8D9D3");
+            grain(s, (0.0, 0.0, w, 115.0), 90.0, 625.0, &GRAIN_GRAY);
+            plate_edges(s, 0.0, 0.0, w, 115.0);
+            let frame = format!(r#"{} opacity="0.7""#, sk("#8f8f8a", 0.4));
+            rect(s, 2.4, 2.4, w - 4.8, 110.2, 1.0, "none", &frame);
+            // the kit bar: frame + group labels (controls sit on top)
+            rect(
+                s,
+                3.0,
+                2.0,
+                uw - 6.0,
+                20.0,
+                2.0,
+                "#DFE0DB",
+                r##"stroke="#8a8d84" stroke-width="0.6""##,
+            );
+            for (x, label) in labels {
+                text(s, x, 15.0, label, 6.5, St::plain("#1A1A1A"), "");
+            }
+            // the ORG sliders' lane names under the band, pad columns
+            let inner = uw - 8.0;
+            for (i, name) in NAMES_909.into_iter().enumerate() {
+                let cx = 4.0 + (inner / 12.0) * i as f32 + inner / 24.0;
+                text(s, cx, 94.5, name, 5.0, St::plain("#1A1A1A"), "");
+            }
+            // the step keys' sage window
+            rect(s, step_x, 95.0, step_w, 18.0, 2.0, "#9CA99E", "");
+            rect(
+                s,
+                step_x,
+                95.0,
+                step_w,
+                18.0,
+                2.0,
+                "none",
+                r##"stroke="#8B978C" stroke-width="0.4""##,
+            );
+        }));
+    }
+    // the lane pads: label + family color stripe, selected thick outline
+    let colors = [
+        "#8a8d84", "#e8641e", "#e8b81e", "#3fa34d", "#3fa34d", "#3fa34d", "#e8b81e", "#e8b81e",
+        "#2e7fc2", "#2e7fc2", "#2e7fc2", "#2e7fc2",
+    ];
+    for (i, name) in NAMES_909.into_iter().enumerate() {
+        for on in [false, true] {
+            let col = colors[i];
+            out.push(Part::new(
+                format!(
+                    "pad707_{}_{}",
+                    name.to_lowercase(),
+                    if on { "on" } else { "off" }
+                ),
+                34.0,
+                18.0,
+                move |s| {
+                    rect(
+                        s,
+                        0.5,
+                        0.5,
+                        33.0,
+                        17.0,
+                        2.0,
+                        if on { "#ffffff" } else { "#DFE0DB" },
+                        &format!(
+                            r##"stroke="{col}" stroke-width="{}""##,
+                            if on { 2.2 } else { 1.2 }
+                        ),
+                    );
+                    rect(s, 0.5, 0.5, 33.0, 5.0, 2.0, col, "");
+                    text(s, 17.0, 15.0, name, 8.0, St::plain("#111111"), "");
+                },
+            ));
         }
-        // the load pill's label, at its right
-        text(
-            s,
-            401.5,
-            11.4,
-            "LOAD",
-            4.6,
-            St::plain("#1A1A1A").ls(0.1),
-            "",
-        );
-        // the level row's color bar under each knob, in the lane's color
-        for (x, col) in [
-            (11.0, "#e8722a"),
-            (61.2, "#e8722a"),
-            (112.6, "#e8b73a"),
-            (164.0, "#3f9e4d"),
-            (215.4, "#3f9e4d"),
-            (266.8, "#3f9e4d"),
-            (293.8, "#e8b73a"),
-            (318.3, "#e8b73a"),
-            (369.7, "#3a7bd5"),
-            (396.6, "#3a7bd5"),
-            (421.1, "#3a7bd5"),
-        ] {
-            rect(s, x - 5.0, 41.5, 10.0, 2.0, 0.5, col, "");
-        }
-        // the knob rows' divider and the instruments' names over the level row
-        rect(
-            s,
-            6.0,
-            72.0,
-            512.0,
-            0.5,
-            0.0,
-            "#1A1A1A",
-            r#"opacity="0.25""#,
-        );
-        for (x, name) in [
-            (11.0, "AC"),
-            (61.2, "BD"),
-            (112.6, "SD"),
-            (164.0, "LT"),
-            (215.4, "MT"),
-            (266.8, "HT"),
-            (293.8, "RS"),
-            (318.3, "CP"),
-            (369.7, "HH"),
-            (396.6, "CC"),
-            (421.1, "RC"),
-        ] {
-            text(s, x, 26.5, name, 4.2, St::plain("#1A1A1A"), "");
-        }
-        // the tune/decay row's titles, over each knob that has one
-        let titles: [(f32, &str); 14] = [
-            (11.0, "FLAM"),
-            (36.7, "TUNE"),
-            (61.2, "DEC"),
-            (88.1, "TUNE"),
-            (139.5, "TUNE"),
-            (164.0, "DEC"),
-            (191.0, "TUNE"),
-            (215.4, "DEC"),
-            (242.4, "TUNE"),
-            (266.8, "DEC"),
-            (345.2, "DEC"),
-            (369.7, "DEC"),
-            (396.6, "TUNE"),
-            (421.1, "TUNE"),
-        ];
-        for (x, name) in titles {
-            text(s, x, 47.5, name, 4.2, St::plain("#1A1A1A"), "");
-        }
-        // the step keys' sage window
-        rect(s, 28.0, 80.0, 418.0, 22.0, 2.0, "#9CA99E", "");
-        rect(
-            s,
-            28.0,
-            80.0,
-            418.0,
-            22.0,
-            2.0,
-            "none",
-            r##"stroke="#8B978C" stroke-width="0.4""##,
-        );
-        // the five function buttons under the step keys
-        for (i, label) in [
-            (0, "FLAM"),
-            (1, "LAST STEP"),
-            (2, "WEAK"),
-            (3, "ALT"),
-            (4, "SUB STEP"),
-        ] {
-            let x = 35.0 + 86.0 * i as f32;
-            rect(s, x, 103.5, 58.0, 11.0, 1.5, "#1a1a1a", "");
-            text(s, x + 29.0, 111.0, label, 5.5, St::plain("#fbfbf8"), "");
-        }
+    }
+    // the kit bar and page buttons: white keys, dark LOAD, page/alt toggles
+    let button =
+        |out: &mut Vec<Part>, name: &str, w: f32, label: &str, dark: bool, pressed: bool| {
+            let label = label.to_string();
+            out.push(Part::new(name.to_string(), w, 16.0, move |s| {
+                rect(
+                    s,
+                    0.5,
+                    0.5,
+                    w - 1.0,
+                    15.0,
+                    2.0,
+                    if dark {
+                        "#1A1A1A"
+                    } else if pressed {
+                        "#c9cac2"
+                    } else {
+                        "#ffffff"
+                    },
+                    r##"stroke="#555555" stroke-width="0.6""##,
+                );
+                text(
+                    s,
+                    w / 2.0,
+                    11.5,
+                    &label,
+                    if w > 40.0 { 7.0 } else { 8.0 },
+                    St::plain(if dark { "#ffffff" } else { "#111111" }),
+                    "",
+                );
+            }));
+        };
+    for (name, w, label, dark) in [
+        ("btn707_prev", 12.0, "<", false),
+        ("btn707_next", 12.0, ">", false),
+        ("btn707_list", 18.0, "V", false),
+        ("btn707_load", 64.0, "LOAD SAMPLE", true),
+    ] {
+        button(out, &format!("{name}_rest"), w, label, dark, false);
+        button(out, &format!("{name}_pressed"), w, label, dark, true);
+    }
+    // the classic skin's filler under the FX column, beside the new row:
+    // the column keeps its plates, the new row's height is filled, never
+    // a duplicated effect
+    out.push(Part::new("bg_707_fx_filler", 82.0, 115.0, |s| {
+        plate(s, 0.0, 0.0, 82.0, 115.0, "#D8D9D3");
+        plate_edges(s, 0.0, 0.0, 82.0, 115.0);
+        text(s, 41.0, 52.0, "RBR", 11.0, St::plain("#1A1A1A"), "");
+        text(s, 41.0, 68.0, "707", 11.0, St::plain("#1A1A1A"), "");
     }));
+    button(out, "btn707_load_narrow_rest", 38.0, "LOAD", true, false);
+    button(out, "btn707_load_narrow_pressed", 38.0, "LOAD", true, true);
+    for (name, w, label) in [
+        ("btn707_org", 28.0, "ORG"),
+        ("btn707_panel1", 38.0, "PANEL 1"),
+        ("btn707_panel2", 38.0, "PANEL 2"),
+        ("btn707_alt", 26.0, "ALT"),
+    ] {
+        // toggle on = dark key with white text, off = white key
+        button(out, &format!("{name}_off"), w, label, false, false);
+        button(out, &format!("{name}_on"), w, label, true, false);
+    }
 }
 
 fn mixer_bg(out: &mut Vec<Part>) {

@@ -32,6 +32,37 @@ fn id_name(id: DeckId) -> &'static str {
     }
 }
 
+/// The kit list overlay's click: when open, a click on an item chooses
+/// that kit and the frame's other controls take nothing. Returns true
+/// when the click was consumed.
+pub fn kit_list_click(ui: &mut Ui, view: &View, layout: &Layout, panel: &mut Panel) -> bool {
+    if !panel.sampler_kit_list {
+        return false;
+    }
+    let Some((x, y, w, item_h)) = crate::skin::svg::kit_list_rect(layout) else {
+        return false;
+    };
+    let h = item_h * crate::model::SAMPLER_KITS.len() as f32;
+    let r = ui.interact(
+        view.rect(x, y, w, h),
+        egui::Id::unique(("kit_list", x as i32, y as i32)),
+        Sense::click(),
+    );
+    if r.clicked() {
+        if let Some(pos) = r.interact_pointer_pos() {
+            let p = view.to_panel(pos);
+            let i = ((p.y - y) / item_h).floor() as usize;
+            if let Some(name) = crate::model::SAMPLER_KITS.get(i) {
+                panel.choose_sampler_kit(name);
+                return true;
+            }
+        }
+        panel.sampler_kit_list = false;
+        return true;
+    }
+    false
+}
+
 pub fn deck_panel_input(
     ui: &mut Ui,
     view: &View,
@@ -40,6 +71,9 @@ pub fn deck_panel_input(
     mut link: Option<&mut Link>,
     id: DeckId,
 ) -> Vec<bool> {
+    if kit_list_click(ui, view, layout, panel) {
+        return vec![false; layout.controls.len()];
+    }
     let now = ui.input(|i| i.time);
     let mut pressed = vec![false; layout.controls.len()];
     for (n, c) in layout.controls.iter().enumerate() {
@@ -72,8 +106,10 @@ fn deck_control(
 ) -> bool {
     let c = p.c;
     match c.kind.as_str() {
-        "area" | "steps" | "display" | "led" | "meter" | "modview" | "label" | "kit" => false,
-        "knob" | "lfoknob" => {
+        "area" | "steps" | "display" | "led" | "meter" | "modview" | "label" | "kit" | "lcd" => {
+            false
+        }
+        "knob" | "lfoknob" | "slider" => {
             deck_knob(ui, view, p, panel, link);
             false
         }

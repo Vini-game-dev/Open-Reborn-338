@@ -88,7 +88,54 @@ pub const KIT: [(usize, &str, &[u8]); 11] = [
     ),
 ];
 
-/// The kit as the panel's lane map: (lane, [`SampleRef`]).
+/// One embedded kit of the 707's kit bar: a name and its eleven lanes.
+/// The kits front appends style kits (techno, hard techno, DnB) here and
+/// their names to `model::SAMPLER_KITS` (before "User"); the kit bar,
+/// prev/next, list and LOAD then work with no other change. Only own or
+/// free samples with credit are embedded — factory libraries
+/// (Ableton/Kontakt/BFD/Reason) stay in the user's local library and
+/// enter by LOAD/drag-drop, never in the repository.
+pub struct KitDef {
+    pub name: &'static str,
+    pub lanes: &'static [(usize, &'static str, &'static [u8])],
+}
+
+/// Every embedded kit, in kit-bar order (append-only).
+pub const KITS: &[KitDef] = &[KitDef {
+    name: "Kit Padrão 01",
+    lanes: &KIT,
+}];
+
+/// The embedded kit of that name, if any ("User" has none: it keeps the
+/// lanes as they are).
+pub fn kit_by_name(name: &str) -> Option<&'static KitDef> {
+    KITS.iter().find(|k| k.name == name)
+}
+
+impl KitDef {
+    /// The kit as the panel's lane map: (lane, [`SampleRef`]).
+    pub fn samples(&self) -> Vec<(usize, SampleRef)> {
+        self.lanes
+            .iter()
+            .map(|(lane, name, bytes)| {
+                (
+                    *lane,
+                    SampleRef {
+                        name: (*name).into(),
+                        format: name
+                            .rsplit('.')
+                            .next()
+                            .unwrap_or("wav")
+                            .to_ascii_lowercase(),
+                        bytes: Arc::new(bytes.to_vec()),
+                    },
+                )
+            })
+            .collect()
+    }
+}
+
+/// The default kit as the panel's lane map: (lane, [`SampleRef`]).
 pub fn samples() -> [(usize, SampleRef); 11] {
     KIT.map(|(lane, name, bytes)| {
         (

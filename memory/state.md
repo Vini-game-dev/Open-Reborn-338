@@ -5452,3 +5452,13 @@ do knob parado; glide próprio aproximando nunca re-arma
 sweep com CCs intermediários + refresh por bloco/frame
 assentando no valor final nos dois caminhos, edição de painel
 afastando durante o glide e overshoot de automação re-armando.
+
+RBR 707 nova dentro do rack (12/12/2026, branch rbr-707-nova-rack):
+barra de kit (KIT prev/next/lista, PTN, BANCO em LCD), LOAD SAMPLE
+visível + drag-drop por lane, pads rotulados/cor de família, sliders
+ORG coloridos, ORG/PANEL 1/PANEL 2, Alt por passo (hit forte, não
+sample alternado), nome do sample sempre na tela. Clássica ganha a
+fileira após a 909 (painel 625); strip egui do Live PA removida.
+Kit persiste em SMPL v4 append (vazio = byte-idêntico ao antigo);
+mecanismo de kits pronto p/ integrar junto com 707-kits-estilo
+(1ff9637). Sem merge/deploy nesta frente: revisor → QC → integração.
