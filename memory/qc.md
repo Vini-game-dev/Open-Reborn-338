@@ -40,8 +40,11 @@ The default run, identical commands to ci.yml:
 four singles (`-p orb-plugin-single --features 303|808|909|sampler`, clippy
 and test each), orb-cli without audio libraries (tree has no cpal, release
 build, tests, render), the wasm builds and `scripts/wasm-check.sh`, and the
-plugin bundle + `scripts/validate-plugin.sh` (needs xvfb and the pinned
-pluginval download, as on the CI runner). What qc.sh cannot mirror: the
+plugin bundle + `scripts/validate-plugin.sh` (the official gate: Steinberg
+validator built from the pinned SDK + pluginval strictness 5; needs xvfb,
+git, cmake and a C++ compiler, downloads cached in `target/validators/`).
+The release level (`--strictness 10 --extensive`) runs in `release.yml`,
+not in qc.sh. What qc.sh cannot mirror: the
 Windows/macOS legs of the test job — those stay CI-only.
 
 `--quick` is the old iteration set (fmt, clippy_wasm, `cargo test --locked

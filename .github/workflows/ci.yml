@@ -155,26 +155,34 @@ jobs:
           test -s "$RUNNER_TEMP/out.flac"
 
   plugin:
-    # The plugin suite (task-204, Fase 5): bundled as in docs/building.md, then pluginval
-    # on every .vst3 (scripts/validate-plugin.sh; the pinned release is checked by SHA-256).
-    # A validator failure fails the job. Linux and macOS; Windows has no validator script
-    # (the bundles are still built by the release run).
+    # The official plugin gate: the suite (task-204, Fase 5) bundled as in
+    # docs/building.md, then Steinberg's validator and pluginval (strictness 5)
+    # on every .vst3 (scripts/validate-plugin.sh; pluginval pinned by SHA-256,
+    # the SDK by commit, both cached). A validator failure fails the job, on
+    # Linux, macOS and Windows alike. The release run repeats it at
+    # strictness 10 with the extensive Steinberg tests (release.yml).
     name: plugin validators (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest]
+        os: [ubuntu-22.04, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install the ALSA headers (cpal) and xvfb (pluginval)
+      - name: Install the ALSA headers (cpal), xvfb (pluginval) and cmake (validator)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev xvfb libfreetype6 libx11-6 libxext6 libxrandr2 libxinerama1 libxcursor1
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev xvfb libfreetype6 libx11-6 libxext6 libxrandr2 libxinerama1 libxcursor1 cmake
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: plugin
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/validators
+          key: validators-${{ runner.os }}-${{ hashFiles('scripts/validate-plugin.sh', 'scripts/validator/CMakeLists.txt') }}
       - run: scripts/bundle-plugin-suite.sh --release --features orb-ui/app
+        shell: bash
       - run: scripts/validate-plugin.sh
+        shell: bash
 
   wasm:
     # The web engine (task-169, docs/building.md "The wasm build"): orb-engine, rbs and rbm build
