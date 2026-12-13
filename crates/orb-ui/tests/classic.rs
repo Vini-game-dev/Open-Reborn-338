@@ -410,7 +410,7 @@ impl Harness {
     /// 115 pixels down, and the tests' layout coordinates need the view's origin and
     /// scale.
     fn at(&self, p: Pos2) -> Pos2 {
-        let view = View::fit_size(
+        let view = View::fit_size_margined(
             Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W, PANEL_H)),
             1.0,
             self.app.skin().layout().size,
@@ -804,9 +804,7 @@ fn the_classic_modern_skin_is_the_five_row_table_with_our_parts() {
         assert!(!classic_ids.contains(&id.to_string()), "{id}");
     }
     assert!(modern.parts().part("knob_707o_body").is_some());
-    // the classic part set carries the 707 parts for the Live PA rack's
-    // classic-707 table; the classic view's own table above has no 707 row
-    assert!(classic.parts().part("knob_707o_body").is_some());
+    assert!(classic.parts().part("knob_707o_body").is_none());
     assert!(!Arc::ptr_eq(&modern, &classic));
 
     let (_dir, file) = temp_settings(None);

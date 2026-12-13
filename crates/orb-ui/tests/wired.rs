@@ -1,9 +1,12 @@
 //! The panel wired to a real player (task-045), headless: synthetic pointer events run through
-//! `App::show` on the panel at 1:1, the link sends the original panel's messages to a real
-//! `orb_player::Player`, and the test drives the audio callback (`Audio::render_i16`) itself, one
-//! engine call (1024 frames) at a time. What the panel sent is read from `Link::log` and compared
-//! with the messages of `docs/song_load.md` section 4.10; what the engine did is read from the
-//! snapshot and from the engine's pattern arrays.
+//! `App::show` on the panel at 1:1 while no status line shows (the window is the panel plus
+//! its 8-point desk margin); while the line shows, the fit reserves its strip and the panel
+//! shrinks below it, so the harness clicks through the same fit the app uses
+//! (`app::rack_areas` + `View::fit_size_margined`), never a fixed offset. The link sends the
+//! original panel's messages to a real `orb_player::Player`, and the test drives the audio callback
+//! (`Audio::render_i16`) itself, one engine call (1024 frames) at a time. What the panel sent is
+//! read from `Link::log` and compared with the messages of `docs/song_load.md` section 4.10; what
+//! the engine did is read from the snapshot and from the engine's pattern arrays.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -13,7 +16,7 @@ use orb_engine::samples::SampleSet;
 use orb_engine::song::Device;
 use orb_engine::tables::Tables;
 use orb_player::{Audio, CALL_FRAMES, Snapshot};
-use orb_ui::app::App;
+use orb_ui::app::{App, View, rack_areas};
 use orb_ui::layout::{self, PANEL_H, PANEL_W};
 use orb_ui::link::{Link, Msg};
 use orb_ui::menu::Cmd;
@@ -55,7 +58,30 @@ impl Harness {
             time: 0.0,
             pos: Pos2::ZERO,
         };
-        h.calls(1);
+        // as the app's start (`App::fresh`): the new song is loaded, and
+        // the panel takes its values from the engine's snapshot — a bare
+        // `Panel::new` is generic (loop of four bars, knobs centered),
+        // not the new song's (its A1 patterns are the template's)
+        let panel = &mut h.app.panel;
+        h.app
+            .link
+            .as_mut()
+            .unwrap()
+            .load_new(Some(samples()), panel);
+        // the template's A1 patterns cleared: an empty song, as the
+        // tests drive it
+        for r in 0..4 {
+            let plen = if r < 2 { 98 } else { 194 };
+            let mut empty = orb_ui::link::emptied_pattern(r, &vec![0xFF; plen]);
+            empty[..2].copy_from_slice(&[0, 16]);
+            let panel = &mut h.app.panel;
+            h.app
+                .link
+                .as_mut()
+                .unwrap()
+                .set_pattern(r, 0, &empty, panel);
+        }
+        h.calls(4);
         h.take_log();
         h
     }
@@ -84,7 +110,7 @@ impl Harness {
         self.time += 0.016;
         events.insert(0, Event::ModifiersChanged(modifiers));
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W, PANEL_H))),
+            screen_rect: Some(Self::win()),
             time: Some(self.time),
             events,
             ..Default::default()
@@ -135,13 +161,39 @@ impl Harness {
         Pos2::new(c.x + c.w / 2.0, c.y + c.h / 2.0)
     }
 
+    /// The window: the panel plus its 8-point desk margin on every side.
+    fn win() -> Rect {
+        Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W + 16.0, PANEL_H + 16.0))
+    }
+
+    /// The screen point of a panel point, through the fit `App::show`
+    /// uses this frame: 1:1 at (8, 8) with no status line, shrunk above
+    /// the line's reserved strip while it shows (a copy/paste status
+    /// mid-test moves every control, as it does for a hand on the panel).
+    fn screen(&self, p: Pos2) -> Pos2 {
+        let (_, area) = rack_areas(
+            Self::win(),
+            self.app.menu,
+            self.app.is_plugin(),
+            self.app.status.is_some(),
+        );
+        let size = self.app.skin().layout().size;
+        let view = if self.app.is_plugin() {
+            View::fit_size(area, 1.0, size)
+        } else {
+            View::fit_size_margined(area, 1.0, size)
+        };
+        view.origin + p.to_vec2() * view.scale
+    }
+
     fn move_to(&mut self, p: Pos2) {
         self.pos = p;
-        self.frame(vec![Event::PointerMoved(p)]);
+        let at = self.screen(p);
+        self.frame(vec![Event::PointerMoved(at)]);
     }
 
     fn down(&mut self, mods: Modifiers) {
-        let pos = self.pos;
+        let pos = self.screen(self.pos);
         self.frame_mods(
             vec![Event::PointerButton {
                 pos,
@@ -154,7 +206,7 @@ impl Harness {
     }
 
     fn up(&mut self) {
-        let pos = self.pos;
+        let pos = self.screen(self.pos);
         self.frame(vec![Event::PointerButton {
             pos,
             button: PointerButton::Primary,
@@ -1201,11 +1253,31 @@ fn the_wind_bar_and_loop_arrows_send_nothing_in_pattern_mode() {
     );
 }
 
+/// The knobs with a new-song value in the engine: the machines', the
+/// effects', the mixer's pan/delay and the shuffle. The MIX columns'
+/// and the FLIP faces' knobs (no engine control of their own), the
+/// 303s' SUB knobs and the 707 row's knobs (studio state; the link
+/// gives them no new-song default, so a double click does not reset
+/// them) are not among them.
 fn knob_ids() -> Vec<String> {
     layout::controls()
         .into_iter()
         .filter(|c| c.kind == "knob")
         .map(|c| c.id)
+        .filter(|id| {
+            let sec = id.split('.').next().unwrap();
+            !matches!(
+                sec,
+                "mix303_1"
+                    | "mix303_2"
+                    | "mix808"
+                    | "mix909"
+                    | "mixs3m"
+                    | "tr808f"
+                    | "tr909f"
+                    | "ondamoler"
+            ) && !id.ends_with(".sub")
+        })
         .collect()
 }
 
@@ -1228,7 +1300,7 @@ fn engine_knob(h: &mut Harness, id: &str) -> u8 {
 fn a_double_click_sets_every_knob_to_its_value_in_a_new_song() {
     let mut h = Harness::new();
     let knobs = knob_ids();
-    assert_eq!(knobs.len(), 95);
+    assert_eq!(knobs.len(), 77);
     for id in &knobs {
         // the panel shows the new empty song: its value is the knob's default
         let new_song = h.app.panel.value(id).unwrap();

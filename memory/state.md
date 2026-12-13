@@ -5511,3 +5511,10 @@ ondamoler/mixs3m/fx707). A tabela com a fileira vira
 classic-707.tsv, desenhada só pelo Live PA (classic_707()), que
 mantém a 707 dentro do rack nas duas instâncias. Clássica
 Modern, Moderno, plugin e single mantêm a 707.
+
+Integração item 5 (13/12/2026, branch 707-acabamento-resize sobre
+main e938895): a entrega completa do acabamento/resize supersede a
+apresentação da 707 no Live PA da classic-sem-707 já mesclada —
+rack Clássico 624x510 + faixa 707 compacta (Modern) sob o rack;
+classic-707.tsv/classic_707() removidos para não duplicar a 707.
+Clássica COM 707 (ordem Elton 13/12 00:26) é frente separada.

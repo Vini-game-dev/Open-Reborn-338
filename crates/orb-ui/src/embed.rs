@@ -414,7 +414,9 @@ pub fn window_height(width: f32) -> f32 {
 }
 
 /// The area a plugin's panel is fitted in (`View::fit`): the window `win` below the menu bar,
-/// less [`MARGIN_X`] left and right and [`MARGIN_Y`] above and below.
+/// less [`MARGIN_X`] left and right and [`MARGIN_Y`] above and below. Flush at the bottom
+/// (`MARGIN_Y` is 0), so while the status line shows the caller shrinks it by `STATUS_H`
+/// (`app::rack_areas`) — the bar must not cover the panel's bottom row.
 pub fn panel_area(win: Rect) -> Rect {
     Rect::from_min_max(
         Pos2::new(win.min.x + MARGIN_X, win.min.y + MENU_H + MARGIN_Y),
@@ -635,16 +637,26 @@ impl App {
     /// Keeps the live MIDI output's status on the status line while it is on: a
     /// newer message of the panel's own shows over it and, once dismissed, the
     /// output's line returns; turning the output off takes its line with it.
+    /// Called before the frame's fit (`App::show`), so a line that appears —
+    /// the editor's first frame with the output already on included — has
+    /// its strip reserved by that same frame's fit instead of the bar
+    /// covering the panel's bottom row for one frame.
     pub(crate) fn midi_out_status_refresh(&mut self) {
-        if let Some(p) = &mut self.plugin {
-            p.embed.set_focused_section(self.panel.focus);
-        }
         let hint = self.plugin.as_ref().and_then(|p| p.embed.live_hint());
         let live = hint.or_else(|| self.plugin.as_ref().and_then(|p| p.embed.midi_out_status()));
         if self.status.is_none() || self.status == self.midi_out_status {
             self.status = live.clone();
         }
         self.midi_out_status = live;
+    }
+
+    /// Tells the plugin the section row with the panel's focus, at the end
+    /// of the frame, so a click that moved the focus counts at once (the
+    /// status refresh above runs before the fit, on last frame's focus).
+    pub(crate) fn embed_focused_section(&mut self) {
+        if let Some(p) = &mut self.plugin {
+            p.embed.set_focused_section(self.panel.focus);
+        }
     }
 
     /// The plugin takes `kit` (nothing in the standalone app).

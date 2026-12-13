@@ -1,3 +1,35 @@
+# The skins: the RBR 707's finish and the resize fit
+
+The RBR 707 lives in the skin's own finish (the light `#D8D9D3` plate
+family, grain and plate edges shared with the neighbouring rows, kit bar
+framed on the plate, ORG sliders skin-painted in the lane colours) —
+never an egui block bolted under the rack. The Modern wears the wide
+row inside the rack (448 useful units, the MIX column over the plate's
+last 70); the Classic Modern wears the declared compact strip inside
+the rack (the narrow 366 plate between the pattern column and the
+MIX/FX columns, the same controls). The Classic keeps its original
+identity (624 x 510, no 707 row at all, Elton 12/12 20:54); the Live PA
+draws the literal Classic, so its 707 is the compact strip under each
+rack (the Modern sampler row alone, in the same finish).
+
+The rack fit is uniform at any window shape (one scale, the panel never
+deforms) and never cuts: the standalone, the web page and the Live PA
+fit with a desk margin of 8 points on every side
+(`View::fit_size_margined`), so the bottom row — the 707 and its ORG
+sliders — never touches the window's edge; the focus mode keeps its
+larger 16-point margin. The plugin (rack and singles) keeps the host
+window's exact fit (`embed::panel_area`: 16 points of desk left and
+right, flush under the menu bar and at the bottom), and every fit
+clamps its snapped origin inside the area, so an exact-fit height cannot
+push the panel past an edge. While the status line shows, every
+product's fit area ends its 22 points (`STATUS_H`) above the window's
+bottom (`app::rack_areas`): the plugin's flush area shrinks by the same
+strip, so the bar never covers the 707's bottom row (steps and
+buttons). The matrix is proved by
+`crates/orb-ui/tests/resize_matrix.rs` (small/medium/large windows,
+portrait and landscape, the three skins, pixel densities 1/1.5/2, plus
+a sweep of odd sizes for the exact fit).
+
 # The community skins' sprites (assets/ui/skins)
 
 The four skin packs the owner uploaded on 2026-12-03 (ReBirth community skins in the

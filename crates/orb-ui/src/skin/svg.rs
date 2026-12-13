@@ -640,15 +640,10 @@ pub fn kit_list_rect(layout: &Layout) -> Option<(f32, f32, f32, f32)> {
 }
 
 /// The classic skin's layout table: `assets/ui/classic.tsv` (the upstream
-/// panel's table as it was, 624 x 510, no RBR 707 row: Elton 12/12/2026,
-/// the classic view keeps its original identity).
+/// panel's table, 624 x 510, no sampler row — the Classic's original
+/// identity, Elton 12/12 20:54; the 707 lives in the Modern and
+/// Classic Modern rows and in the Live PA's compact strip).
 pub const CLASSIC_TSV: &str = include_str!("../../../../assets/ui/classic.tsv");
-
-/// The Live PA rack's layout table: `assets/ui/classic-707.tsv` (the classic
-/// table plus the RBR 707 row after the 909, panel 625 high). Only the Live
-/// PA draws it, so its two instances keep the 707 inside the rack while the
-/// classic view itself has none.
-pub const CLASSIC_707_TSV: &str = include_str!("../../../../assets/ui/classic-707.tsv");
 
 /// The classic-modern skin's layout table: `assets/ui/classic-modern.tsv`
 /// (the classic table with a 707 row between the 303s and the 808, five rows:
@@ -672,17 +667,6 @@ pub fn classic() -> Arc<SvgSkin> {
     SKIN.get_or_init(|| {
         let skin = SvgSkin::new(CLASSIC_TSV, PartSet::classic().clone());
         Arc::new(skin.expect("the classic skin's classic.tsv"))
-    })
-    .clone()
-}
-
-/// The Live PA rack's skin: `assets/ui/classic-707.tsv` and the
-/// `assets/ui-classic` parts (the classic look with the 707 row).
-pub fn classic_707() -> Arc<SvgSkin> {
-    static SKIN: OnceLock<Arc<SvgSkin>> = OnceLock::new();
-    SKIN.get_or_init(|| {
-        let skin = SvgSkin::new(CLASSIC_707_TSV, PartSet::classic().clone());
-        Arc::new(skin.expect("the Live PA rack's classic-707.tsv"))
     })
     .clone()
 }
@@ -746,7 +730,6 @@ mod tests {
     #[test]
     fn the_classic_table_names_only_parts_of_its_set() {
         table_names_only_parts_of_its_set(&classic(), CLASSIC_TSV);
-        table_names_only_parts_of_its_set(&classic_707(), CLASSIC_707_TSV);
     }
 
     /// Every part the classic-modern table names is in the embedded (modern)
