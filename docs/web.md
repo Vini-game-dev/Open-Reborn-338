@@ -412,7 +412,7 @@ from the desktop app is in `docs/ui_spec.md` section 26.
 - **Three skins.** The page shows one of the three skins: Modern (the default, the 303 rows in
   the RBR 303 look, the 909 row in the RBR 909 look and the sampler row in the 707 look),
   Classic (the upstream panel, Reborn-branded) or Classic Modern (the five-row classic-modern
-  table with our parts, 303-1, 303-2, 707, 808, 909). View switches it; `?skin=classic`, `?skin=classic-modern` or `?skin=modern` names
+  table with our parts, 303-1, 303-2, 808, 909, 707). View switches it; `?skin=classic`, `?skin=classic-modern` or `?skin=modern` names
   this load's skin (the saved setting otherwise); the address always names the skin shown.
   The old RBR pages (`/web-707/`, `/web-909/`, `/web-303/`) redirect to `/web/`.
 - **Start.** eframe's `WebRunner` (its panic handler first), then orb-ui's panic hook, the

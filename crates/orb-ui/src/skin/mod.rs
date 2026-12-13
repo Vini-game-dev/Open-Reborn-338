@@ -18,7 +18,7 @@
 //! sampler row and no horizontal effects strip). The classic-modern panel is
 //! [`svg::classic_modern`]: the same renderer over `assets/ui/classic-modern.tsv` and the
 //! embedded `assets/ui` parts — the classic's places plus a 707 row (five rows: 303-1,
-//! 303-2, 707, 808, 909), our look.
+//! 303-2, 808, 909, 707 — the 707 last, below the 909, as in Modern), our look.
 
 pub mod fade;
 pub mod svg;

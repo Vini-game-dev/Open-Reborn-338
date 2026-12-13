@@ -646,8 +646,8 @@ pub fn kit_list_rect(layout: &Layout) -> Option<(f32, f32, f32, f32)> {
 pub const CLASSIC_TSV: &str = include_str!("../../../../assets/ui/classic.tsv");
 
 /// The classic-modern skin's layout table: `assets/ui/classic-modern.tsv`
-/// (the classic table with a 707 row between the 303s and the 808, five rows:
-/// 303-1, 303-2, 707, 808, 909; the panel is 625 high, the FX column one
+/// (the classic table with a 707 row last, below the 909, five rows:
+/// 303-1, 303-2, 808, 909, 707; the panel is 625 high, the FX column one
 /// module per row).
 pub const CLASSIC_MODERN_TSV: &str = include_str!("../../../../assets/ui/classic-modern.tsv");
 

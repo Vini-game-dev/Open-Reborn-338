@@ -581,9 +581,9 @@ Há **três** skins, todas sobre o mesmo renderizador genérico SVG
 
 | Skin (função) | Tabela de layout | Partes | Painel | Descrição |
 |---|---|---|---|---|
-| `modern()` | `assets/ui/layout.tsv` (879 linhas) | `assets/ui` embutidas | 624×740 | A skin moderna do fork: unificação — a linha do sampler com o look da 707, a 909 com o look da 909, as duas 303 com o look da 303, tudo ao mesmo tempo; a linha da 808 continua a linha moderna. 5 linhas: 303-1, 303-2, 707/sampler, 808, 909 + faixa de efeitos no topo. |
+| `modern()` | `assets/ui/layout.tsv` (879 linhas) | `assets/ui` embutidas | 624×740 | A skin moderna do fork: unificação — a linha do sampler com o look da 707, a 909 com o look da 909, as duas 303 com o look da 303, tudo ao mesmo tempo; a linha da 808 continua a linha moderna. 5 linhas: 303-1, 303-2, 808, 909, 707/sampler + faixa de efeitos no topo. |
 | `classic()` | `assets/ui/classic.tsv` (429 linhas) | `assets/ui-classic` embutidas | 624×510 | **O painel moderno do OpenRB-338 upstream, com a marca Reborn**: o layout do upstream exatamente, sem faixa horizontal de efeitos e sem linha de sampler. |
-| `classic_modern()` | `assets/ui/classic-modern.tsv` (581 linhas) | `assets/ui` (modernas) | 624×625 | O layout clássico com a nossa skin: os lugares do clássico + uma linha 707 (303-1, 303-2, 707, 808, 909), desenhada com as partes modernas. |
+| `classic_modern()` | `assets/ui/classic-modern.tsv` (581 linhas) | `assets/ui` (modernas) | 624×625 | O layout clássico com a nossa skin: os lugares do clássico + uma linha 707 por último, abaixo da 909 (303-1, 303-2, 808, 909, 707), desenhada com as partes modernas. |
 
 Detalhe importante para o pedido do Elton ("pega a skin do
 openrb-338, a skin moderna"): no repo, **a skin moderna do

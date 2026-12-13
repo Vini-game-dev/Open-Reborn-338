@@ -738,8 +738,8 @@ fn the_switch_crossfades_both_ways_and_reverses_from_the_current_alpha() {
 }
 
 /// The classic-modern skin: the five-row classic-modern table (303-1, 303-2,
-/// 707, 808, 909 — 624 x 625, the 707 row in the 707's look) drawn with the
-/// modern part set. The 303 rows use the RBR 303's control ids (the VST
+/// 808, 909, 707 — 624 x 625, the 707 last below the 909, the 707 row in the 707's look) drawn with
+/// the modern part set. The 303 rows use the RBR 303's control ids (the VST
 /// standard, like Modern: the sub-oscillator, the LFO knobs, the step LEDs,
 /// `generate`), not the classic's step editor (`edit_step`, `back`, `step`,
 /// `rest_led`, classic-only); the 808/909 rows keep their ids (shifted down

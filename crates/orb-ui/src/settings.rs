@@ -162,7 +162,7 @@ pub enum Theme {
     Classic,
     /// The classic layout with our skin (`skin::svg::classic_modern`): the
     /// five-row classic-modern table (`assets/ui/classic-modern.tsv` — the
-    /// classic table plus a 707 row, 303-1, 303-2, 707, 808, 909) drawn with
+    /// classic table plus a 707 row last, below the 909: 303-1, 303-2, 808, 909, 707) drawn with
     /// the modern part set, so the panel keeps the classic's places and wears
     /// our look.
     ClassicModern,

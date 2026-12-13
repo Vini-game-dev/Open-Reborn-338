@@ -2414,8 +2414,9 @@ in IDA for task-267, shifted by the strip [C]:
 - **The classic-modern skin** is the five-row classic-modern table drawn with our parts (`skin::svg::classic_modern`):
   the classic's places plus a 707 row (624 x 625, five rows, the effects column and the Mixer on the
   right) wearing the modern set's look — the wood rails whole, the mod-view frame and glass, every
-  knob and fader ours. Its rows are 303-1, 303-2, 707, 808, 909 (Elton, 2026-12-07: the five-row
-  table; the effects column and the Mixer stay on the right, decided the same day).
+  knob and fader ours. Its rows are 303-1, 303-2, 808, 909, 707 (Elton, 2026-12-07: the five-row
+  table; the effects column and the Mixer stay on the right, decided the same day;
+  Elton, 2026-12-13: the 707 last, below the 909, as in Modern, with its step strip).
 - **Removed with it** (task-267): the Theme Viewer window, Mods > Theme Viewer..., the mod
   window's link to it and its hand cursor, the viewer's Space key and its `theme_viewer_filter`
   setting (an old settings file still loads; the key is dropped at the next save).

@@ -5568,3 +5568,12 @@ Correção (revisor, 13/12): `-D yanked` nos dois comandos nos 3 lugares
 lockfiles/graphs de fuzz/ e fuzz-state/ entram na auditoria (audit
 --file + deny --manifest-path --config deny.toml), não só o root;
 NCSA liberada no deny.toml (libfuzzer-sys, só fuzz, permissiva).
+
+707 unificada e por ultimo (13/12/2026, branch
+707-unificada-abaixo-909, ordem do Elton 17:35/17:37): na
+Classica Modern a 707 sai da 3a fileira e vai para o fim da
+fila, logo abaixo da 909 (303-1, 303-2, 808, 909, 707, como
+no Moderno; 808/909 sobem uma fileira, coluna FX intacta).
+Defeito achado: faltava ondamoler.strip na tabela — os steps
+desenhavam mas nao criavam beats (sem hit area); strip
+adicionada cobrindo step1..step16. Classica sem 707 mantida.

@@ -167,6 +167,42 @@ fn the_classic_has_no_707_and_the_compact_strip_keeps_the_controls() {
         v
     };
     assert_eq!(ids(&*classic_modern), ids(&*modern));
+    // the 707 is the last row, below the 909, in both skins (Elton
+    // 13/12 17:35), and its step strip — the beat buttons' hit area —
+    // covers step1..step16 in both: the Classic Modern strip was missing,
+    // so its steps drew but never took a click
+    for skin in [&*modern, &*classic_modern] {
+        let layout = skin.layout();
+        let top = |section: &str| {
+            layout
+                .controls
+                .iter()
+                .filter(|c| c.section == section)
+                .map(|c| c.y)
+                .fold(f32::INFINITY, f32::min)
+        };
+        assert!(top("tb303_1") < top("tb303_2"));
+        assert!(top("tb303_2") < top("tr808"));
+        assert!(top("tr808") < top("tr909"));
+        assert!(top("tr909") < top("ondamoler"), "707 below the 909");
+        let strip = layout
+            .strips
+            .iter()
+            .find(|s| s.section == "ondamoler")
+            .expect("the 707 step strip");
+        for n in 1..=16 {
+            let step = layout
+                .control(&format!("ondamoler.step{n}"))
+                .expect("707 step");
+            assert!(
+                strip.x <= step.x
+                    && step.x + step.w <= strip.x + strip.w
+                    && strip.y <= step.y
+                    && step.y + step.h <= strip.y + strip.h,
+                "step{n} inside the strip"
+            );
+        }
+    }
     // compact: every 707 control ends before the MIX/FX columns (x 456)
     for c in classic_modern
         .layout()
