@@ -11,9 +11,8 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use nice_plug::prelude::*;
-use orb_plugin::core::HostEvent;
 use orb_plugin::single::Kind;
-use orb_plugin::{MAX_EVENTS, OrbPlugin, URL, VENDOR, collect_events};
+use orb_plugin::{OrbPlugin, URL, VENDOR};
 
 /// The machine this build is, from the one feature enabled.
 #[cfg(feature = "303")]
@@ -67,18 +66,15 @@ pub const VST3_CLASS_ID: [u8; 16] = [
 
 const STEREO: NonZeroU32 = NonZeroU32::new(2).unwrap();
 
-/// One single-machine plugin instance: the rack plugin's instance, built for this machine,
-/// and the host's MIDI messages of one call.
+/// One single-machine plugin instance: the rack plugin's instance, built for this machine.
 pub struct SinglePlugin {
     inner: OrbPlugin,
-    events: Vec<HostEvent>,
 }
 
 impl Default for SinglePlugin {
     fn default() -> Self {
         SinglePlugin {
             inner: OrbPlugin::new_single(KIND),
-            events: Vec::with_capacity(MAX_EVENTS),
         }
     }
 }
@@ -139,9 +135,9 @@ impl Plugin for SinglePlugin {
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Self::Editor> {
-        Some(orb_plugin::editor::OrbEditor::new(
-            self.inner.orb_params().clone(),
-        ))
+        // the rack's guarded editor construction, shared: a panic building
+        // the editor is contained instead of aborting the DAW
+        self.inner.editor_guarded()
     }
 
     /// A fresh player and engine from the state and the parameters, for the host's rate: every
@@ -154,8 +150,13 @@ impl Plugin for SinglePlugin {
         context: &mut impl ActivateContext<Self>,
     ) -> bool {
         let rate = config.sample_rate.round() as u32;
-        context.set_latency_samples(self.inner.activate_core(rate));
-        true
+        match self.inner.activate_guarded(rate) {
+            Some(latency) => {
+                context.set_latency_samples(latency);
+                true
+            }
+            None => false,
+        }
     }
 
     fn process(
@@ -164,18 +165,9 @@ impl Plugin for SinglePlugin {
         aux: &mut AuxiliaryBuffers,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        // the host's MIDI, into the buffer made at construction (no allocation: a message past
-        // its capacity is dropped). The buffer is taken out for the call and put back after it,
-        // so `process_events` can borrow the inner plugin while it reads the events.
-        let transport = collect_events(&mut self.events, context);
-        let events = std::mem::take(&mut self.events);
-        // the call's host frames, for the live MIDI output's offsets
-        let call_start = self.inner.core_frames();
-        let call_len = buffer.as_slice().first().map_or(0, |b| b.len()) as u64;
-        let status = self.inner.process_events(buffer, aux, &transport, &events);
-        self.events = events;
-        self.inner.send_midi_out(context, call_start, call_len);
-        status
+        // the rack's guarded process call, whole: a panic is contained,
+        // silenced and counted instead of aborting the DAW
+        self.inner.process_host(buffer, aux, context)
     }
 }
 
@@ -197,6 +189,24 @@ mod tests {
             <SinglePlugin as Plugin>::MIDI_OUTPUT,
             MidiConfig::Basic
         ));
+    }
+
+    /// Editor parity with the rack: both build their editor through the
+    /// same guarded constructor (`OrbPlugin::editor_guarded`, which both
+    /// `Plugin::editor` call), so the single's editor creation is contained
+    /// exactly as the rack's — and each still opens at its own size, the
+    /// rack's full panel and the single's focused row.
+    #[test]
+    fn the_single_builds_its_editor_like_the_rack() {
+        let rack = OrbPlugin::default()
+            .editor_guarded()
+            .expect("the rack's guarded editor");
+        assert_eq!(rack.logical_size(), orb_plugin::editor::DEFAULT_SIZE);
+        let single = SinglePlugin::default()
+            .inner
+            .editor_guarded()
+            .expect("the single's guarded editor");
+        assert_eq!(single.logical_size(), orb_plugin::editor::single_size());
     }
 }
 

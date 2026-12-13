@@ -1739,9 +1739,26 @@ impl Embed for EditorEmbed {
     }
 
     fn midi_out_status(&self) -> Option<String> {
-        self.params
-            .midi_out_status()
-            .map(|s| midi_out_status_text(&s))
+        // a contained process panic silences the instance until the host
+        // reactivates it: say so on the status line, with or without the
+        // live MIDI output on, instead of unexplained silence
+        let faults = self.params.process_faults();
+        let fault = self.params.process_faulted().then(|| {
+            format!(
+                "Erro interno contido ({faults}x): o plugin foi silenciado por \
+                 segurança — desative e reative o plugin na DAW"
+            )
+        });
+        match (
+            fault,
+            self.params
+                .midi_out_status()
+                .map(|s| midi_out_status_text(&s)),
+        ) {
+            (Some(f), Some(s)) => Some(format!("{f}; {s}")),
+            (Some(f), None) => Some(f),
+            (None, s) => s,
+        }
     }
 
     fn set_mod(&mut self, file: Option<&Path>) -> Result<(), String> {

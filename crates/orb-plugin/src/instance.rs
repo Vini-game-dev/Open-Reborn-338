@@ -395,6 +395,13 @@ pub struct Shared {
     /// The live MIDI output's sends the host refused since it was last turned on:
     /// the editor shows the count instead of dropping them in silence.
     midi_out_dropped: AtomicU64,
+    /// Panics the process guard contained (`crate::OrbPlugin::process_host`): the
+    /// instance is silenced until the host reactivates it, and the editor's status
+    /// line shows the count instead of the silence being unexplained.
+    process_faults: AtomicU64,
+    /// The instance is silenced by a contained panic until reactivation
+    /// (the editor's status line; cleared by a successful activation).
+    process_faulted: AtomicBool,
     /// The live-playing switches, packed: bit 0 continuous velocity, bit 1
     /// omni/focus, bit 2 transpose latch ([`LiveSettings`]).
     live_bits: AtomicU32,
@@ -499,6 +506,8 @@ impl Default for Shared {
             midi_out: AtomicBool::new(false),
             host_playing: AtomicBool::new(false),
             midi_out_dropped: AtomicU64::new(0),
+            process_faults: AtomicU64::new(0),
+            process_faulted: AtomicBool::new(false),
             live_bits: AtomicU32::new(0),
             bend_range: AtomicU8::new(2),
             mod_target: AtomicU8::new(0),
@@ -655,6 +664,28 @@ impl Shared {
     /// Counts one live MIDI output send the host refused (the process side).
     pub fn note_midi_out_dropped(&self) {
         self.midi_out_dropped.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Panics the process guard contained so far (the editor's status line).
+    pub fn process_faults(&self) -> u64 {
+        self.process_faults.load(Ordering::Relaxed)
+    }
+
+    /// Counts one panic the process guard contained (the process side, on the
+    /// fault path only: one atomic add, no allocation, no lock).
+    pub fn note_process_fault(&self) {
+        self.process_faults.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Whether the instance is silenced by a contained panic.
+    pub fn process_faulted(&self) -> bool {
+        self.process_faulted.load(Ordering::Relaxed)
+    }
+
+    /// Marks the instance silenced by a contained panic, or clears the mark
+    /// on a successful reactivation.
+    pub fn set_process_faulted(&self, faulted: bool) {
+        self.process_faulted.store(faulted, Ordering::Relaxed);
     }
 
     fn set_remote_enabled(&self, on: bool) {
@@ -2026,6 +2057,18 @@ impl OrbParams {
         })
     }
 
+    /// Panics the process guard contained so far: above 0 the instance is
+    /// silenced until the host reactivates it (the editor's status line).
+    pub fn process_faults(&self) -> u64 {
+        self.shared.process_faults()
+    }
+
+    /// Whether the instance is silenced by a contained panic until the host
+    /// reactivates it (the editor's status line).
+    pub fn process_faulted(&self) -> bool {
+        self.shared.process_faulted()
+    }
+
     /// Drops what the process side let go of (the editor calls it every frame).
     pub fn collect_garbage(&self) {
         if let Some(p) = &mut self.main().player {
@@ -2507,6 +2550,32 @@ unsafe impl Params for OrbParams {
     }
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {
+        // a panic saving the state must not abort the DAW either: the host
+        // gets an empty document instead (the parameters still save)
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.serialize_document()))
+            .unwrap_or_default()
+    }
+
+    /// A state restore: nice-plug has set the parameters already; the document is replaced and,
+    /// when the instance runs, its engine rebuilt and sent. A panic restoring a
+    /// malformed state is contained here instead of unwinding through the
+    /// host's `extern "C"` setState and aborting the DAW: the fault is counted
+    /// and the editor shows the error.
+    fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
+        let restored = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.restore_fields(serialized)
+        }));
+        if restored.is_err() {
+            self.shared.note_process_fault();
+            self.main().last_error =
+                Some("the saved state could not be restored; the plugin was kept safe".into());
+        }
+    }
+}
+
+impl OrbParams {
+    /// [`Params::serialize_fields`]'s body, under its crash guard.
+    fn serialize_document(&self) -> BTreeMap<String, String> {
         // the saved document follows the process side: the mode
         // automation last set and the learn map as captured, so a
         // restore brings back what was playing
@@ -2519,9 +2588,8 @@ unsafe impl Params for OrbParams {
         m
     }
 
-    /// A state restore: nice-plug has set the parameters already; the document is replaced and,
-    /// when the instance runs, its engine rebuilt and sent.
-    fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
+    /// [`Params::deserialize_fields`]'s body, under its crash guard.
+    fn restore_fields(&self, serialized: &BTreeMap<String, String>) {
         self.restored.store(true, Ordering::Release);
         let values = self.values();
         let mut m = self.main();
