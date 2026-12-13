@@ -1,0 +1,142 @@
+# Fuzzing the parsers of untrusted bytes and auditing the dependencies
+# (docs/fuzz-audit.md), apart from ci.yml so the weekly schedule never
+# triggers the full test matrix. Pull requests and pushes to main get
+# the audit plus a short fuzz pass; the schedule repeats the audit (a
+# new advisory against an unchanged lockfile) and fuzzes longer, with
+# the corpus cached between runs. A crash fails its job and uploads
+# the input; every run is time-bounded, so nothing here can stall.
+name: fuzz-audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "fuzz/**"
+      - "fuzz-state/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "deny.toml"
+      - "scripts/fuzz.sh"
+      - ".github/workflows/fuzz-audit.yml"
+  pull_request:
+    paths:
+      - "crates/**"
+      - "fuzz/**"
+      - "fuzz-state/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "deny.toml"
+      - "scripts/fuzz.sh"
+      - ".github/workflows/fuzz-audit.yml"
+  schedule:
+    # Weekly, Monday 05:17 UTC: the long fuzz pass and a fresh audit.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Pinned tool versions; docs/fuzz-audit.md carries the same pins.
+  CARGO_FUZZ_VERSION: "0.13.2"
+  CARGO_AUDIT_VERSION: "0.23.0"
+  CARGO_DENY_VERSION: "0.22.3"
+
+jobs:
+  audit:
+    # cargo-audit and cargo-deny over every committed lockfile/graph:
+    # the shipped workspace plus the fuzz/ and fuzz-state/ workspaces
+    # (deny.toml is the failure policy: a vulnerability, a yanked
+    # crate -- hence -D yanked on both tools -- an unlisted license
+    # or an unknown source fails; the rest warns).
+    name: dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/bin/cargo-audit
+            ~/.cargo/bin/cargo-deny
+          key: audit-tools-${{ env.CARGO_AUDIT_VERSION }}-${{ env.CARGO_DENY_VERSION }}
+      - name: Install cargo-audit and cargo-deny (pinned)
+        run: |
+          command -v cargo-audit >/dev/null || cargo install --locked "cargo-audit@$CARGO_AUDIT_VERSION"
+          command -v cargo-deny >/dev/null || cargo install --locked "cargo-deny@$CARGO_DENY_VERSION"
+      - run: cargo audit -D yanked
+      - run: cargo audit -D yanked --file fuzz/Cargo.lock
+      - run: cargo audit -D yanked --file fuzz-state/Cargo.lock
+      - run: cargo deny check -W unmaintained -W unsound -D yanked
+      - run: cargo deny --manifest-path fuzz/Cargo.toml --config deny.toml check -W unmaintained -W unsound -D yanked
+      - run: cargo deny --manifest-path fuzz-state/Cargo.toml --config deny.toml check -W unmaintained -W unsound -D yanked
+
+  fuzz:
+    # One job per target. Pull requests and pushes: 30 seconds each.
+    # The schedule and manual runs: 10 minutes each, corpus cached so
+    # coverage accumulates between weeks. The timeout bounds the whole
+    # job (build included), so a hang cannot stall the workflow.
+    name: fuzz ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - rbs_song
+          - song_json
+          - rbm_mod
+          - controller_map
+          - midi_message
+          - samples_aiff_pe
+          - plugin_state
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the ALSA and X11 headers (the plugin state target links orb-ui)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libxcb1-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev
+      - run: rustup toolchain install nightly-2026-10-18 --profile minimal
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-${{ env.CARGO_FUZZ_VERSION }}
+      - name: Install cargo-fuzz (pinned)
+        run: command -v cargo-fuzz >/dev/null || cargo install --locked "cargo-fuzz@$CARGO_FUZZ_VERSION"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: fuzz-${{ matrix.target }}
+          workspaces: |
+            fuzz
+            fuzz-state
+      - name: Restore the accumulated corpus (schedule only)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            fuzz/corpus/${{ matrix.target }}
+            fuzz-state/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - name: Fuzz ${{ matrix.target }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            seconds=600
+          else
+            seconds=30
+          fi
+          scripts/fuzz.sh "$seconds" "${{ matrix.target }}"
+      - name: Upload the crash input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crash-${{ matrix.target }}
+          path: |
+            fuzz/artifacts/${{ matrix.target }}/
+            fuzz-state/artifacts/${{ matrix.target }}/
+          if-no-files-found: ignore

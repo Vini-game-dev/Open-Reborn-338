@@ -1,0 +1,84 @@
+# Dependency policy (docs/fuzz-audit.md): `cargo deny check` and
+# `cargo audit` run in CI (.github/workflows/fuzz-audit.yml) and in
+# scripts/qc.sh --full, over the root, fuzz/ and fuzz-state/ graphs
+# alike (the fuzz manifests pass --config deny.toml). A known
+# vulnerability, a yanked crate (-D yanked on both tools), an
+# unlisted license or an unknown source fails the job (the lint levels
+# are set on the command line there, cargo-deny 0.22 style). An
+# exception is an entry below with the reason and a review date in its
+# comment; there is no silent allowlist.
+#
+# Tool versions are pinned in the workflow and in docs/fuzz-audit.md;
+# bump them together.
+
+[graph]
+# Every platform the workspace ships for, so a Windows/macOS/wasm-only
+# dependency is audited too, not only the Linux graph.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "wasm32-unknown-unknown",
+]
+all-features = true
+
+[advisories]
+# Unmaintained/unsound advisories warn (read at the weekly scheduled
+# run); vulnerabilities and yanked versions fail. Nothing is ignored
+# today: an ignore entry carries its reason and a review date.
+ignore = []
+unmaintained = "all"
+unsound = "all"
+
+[licenses]
+# The workspace is GPL-3.0-only; dependencies must carry a license
+# compatible with shipping it. Anything not listed fails until it is
+# reviewed and added here with the reason.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "MPL-2.0",
+    # The fonts egui ships (epaint_default_fonts) and the CA root
+    # bundle ureq verifies with (webpki-roots): data licenses,
+    # permissive, no copyleft on the code.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    "CDLA-Permissive-2.0",
+    # libfuzzer-sys ((MIT OR Apache-2.0) AND NCSA), fuzz-only, never
+    # shipped: NCSA is permissive (OSI approved), like MIT/BSD above.
+    "NCSA",
+]
+confidence-threshold = 0.8
+
+# The workspace crates themselves are unpublished (publish = false);
+# their GPL-3.0-only is ours, not a dependency to audit.
+[licenses.private]
+ignore = true
+
+[bans]
+# Duplicate versions of one crate warn (the graph is large and some
+# duplicates are upstream's); a wildcard version requirement fails.
+multiple-versions = "warn"
+wildcards = "deny"
+# Path dependencies inside the workspace carry no version by design;
+# a wildcard requirement on a published crate still fails.
+allow-wildcard-paths = true
+highlight = "all"
+deny = []
+skip = []
+skip-tree = []
+
+[sources]
+# crates.io only, plus the one git fork the workspace patches in
+# (egui-baseview, the root Cargo.toml [patch.crates-io] explains why).
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = ["https://github.com/pingw33n/egui-baseview"]

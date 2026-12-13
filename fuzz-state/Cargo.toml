@@ -1,0 +1,39 @@
+# The plugin-state fuzz target (docs/fuzz-audit.md), apart from ../fuzz:
+# orb-plugin pulls the whole editor graph (egui/wgpu), and the other
+# parser targets should not pay that build in every CI job. Its own
+# workspace, like ../fuzz; run through scripts/fuzz.sh.
+[package]
+name = "orb-fuzz-state"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+# The same patches as the root workspace, so the fuzz build links the same
+# egui-baseview fork and raw-window-metal as the shipped plugin.
+[patch.crates-io]
+raw-window-metal = { path = "../vendor/raw-window-metal" }
+egui-baseview = { git = "https://github.com/pingw33n/egui-baseview", rev = "e3db19695653fb05dead3916a553c514c1c88c23" }
+
+[dependencies]
+libfuzzer-sys = "0.4"
+# The plugin state document (Doc::from_json); the VST3 entry points stay off.
+orb-plugin = { path = "../crates/orb-plugin", default-features = false }
+
+# Prevent this from interfering with workspaces
+[profile.release]
+debug = 1
+
+[profile.dev]
+debug = 0
+
+[[bin]]
+name = "plugin_state"
+path = "fuzz_targets/plugin_state.rs"
+test = false
+doc = false

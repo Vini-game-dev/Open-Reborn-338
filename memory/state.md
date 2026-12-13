@@ -5545,3 +5545,26 @@ apresentação da 707 no Live PA da classic-sem-707 já mesclada —
 rack Clássico 624x510 + faixa 707 compacta (Modern) sob o rack;
 classic-707.tsv/classic_707() removidos para não duplicar a 707.
 Clássica COM 707 (ordem Elton 13/12 00:26) é frente separada.
+
+Fuzz dos parsers + auditoria de dependências (13/12/2026, branch
+fuzz-audit-ci sobre main dc13eb0, item 12): crate `fuzz/` com 6
+targets libFuzzer (rbs_song, song_json, rbm_mod, controller_map,
+midi_message, samples_aiff_pe) e `fuzz-state/` com plugin_state
+(orb-plugin puxa egui/wgpu; separado para os outros não pagarem o
+build), corpus de sementes commitado, `scripts/fuzz.sh` (30s/target
+no PR, 10min semanal com corpus em cache, timeout e artefato de
+crash no workflow `fuzz-audit.yml`), `deny.toml` + cargo-audit com
+política escrita (vulnerabilidade/yanked/licença fora da lista/fonte
+desconhecida falham; unmaintained/unsound/duplicados avisam).
+Auditoria achou e corrigiu 4 vulnerabilidades (serde_json
+1.0.154→1.0.157, url 2.5.8→2.5.9) e yanked (serde, async-executor,
+pin-project-lite, owned_ttf_parser, rustix) via Cargo.lock.
+Fuzz curto local 20s/target: 7 targets limpos sem crash
+(rbs_song 279k exec, song_json 41k, rbm_mod 106k, controller_map
+377k, midi_message 4,2M, samples_aiff_pe 2,4M, plugin_state 178k). Docs em
+docs/fuzz-audit.md; qc.sh --full espelha audit+deny+fuzz.
+Correção (revisor, 13/12): `-D yanked` nos dois comandos nos 3 lugares
+(workflow, qc.sh --full, docs) — sem ele yanked só avisava — e os
+lockfiles/graphs de fuzz/ e fuzz-state/ entram na auditoria (audit
+--file + deny --manifest-path --config deny.toml), não só o root;
+NCSA liberada no deny.toml (libfuzzer-sys, só fuzz, permissiva).

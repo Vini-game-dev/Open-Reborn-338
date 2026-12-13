@@ -1,0 +1,12 @@
+# orb mod unpack: edit the fields and the files, then `orb mod pack DIR -o MOD.rbm`.
+# files: the embedded files in chunk order (the order matters: the first of a name
+# is the one looked up). A plain string is both the name in the mod and the file
+# name here; { name, path } gives them apart.
+name = "Fuzz Seed"
+version = "2.0.1"
+description = "fuzz seed"
+ftp = ""
+web = ""
+files = [
+    { name = "BD", path = "BD.aif" },
+]

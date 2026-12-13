@@ -120,6 +120,17 @@ if [ "${1:-}" = "--full" ]; then
     # needs xvfb, git, cmake; downloads cached in target/validators)
     gate plugin_bundle scripts/bundle-plugin-suite.sh --release --features orb-ui/app
     gate plugin_validate scripts/validate-plugin.sh
+
+    # fuzz-audit.yml jobs: the dependency audit and a short fuzz pass
+    # (docs/fuzz-audit.md; needs cargo-audit, cargo-deny, cargo-fuzz and
+    # the pinned nightly, versions pinned in the workflow)
+    gate audit cargo audit -D yanked
+    gate audit_fuzz cargo audit -D yanked --file fuzz/Cargo.lock
+    gate audit_fuzz_state cargo audit -D yanked --file fuzz-state/Cargo.lock
+    gate deny cargo deny check -W unmaintained -W unsound -D yanked
+    gate deny_fuzz cargo deny --manifest-path fuzz/Cargo.toml --config deny.toml check -W unmaintained -W unsound -D yanked
+    gate deny_fuzz_state cargo deny --manifest-path fuzz-state/Cargo.toml --config deny.toml check -W unmaintained -W unsound -D yanked
+    gate fuzz scripts/fuzz.sh 30
 fi
 
 write_status
