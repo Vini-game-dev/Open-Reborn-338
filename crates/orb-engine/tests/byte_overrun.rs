@@ -15,7 +15,7 @@ mod common;
 use std::sync::Arc;
 
 use orb_engine::frame::export;
-use orb_engine::frame::{Devices, Engine, Fault};
+use orb_engine::frame::{Activation, Devices, Engine, Fault};
 use orb_engine::song::Device;
 use orb_engine::tables::Tables;
 
@@ -158,4 +158,44 @@ fn pattern_numbers_past_31_read_after_the_patterns() {
             );
         }
     }
+}
+
+/// The whole file, one byte at a time: every byte of a playing song's `.rbs`
+/// set to 255 in turn still parses (or is refused), converts, loads and
+/// renders its first frames without a panic — a crafted file cannot take
+/// the standalone, the web player or a DAW down through the engine. (The
+/// knob and pattern bytes above are the known sites; this is the net under
+/// every other byte: chunk sizes, tempo, steps, effects, tracks.)
+#[test]
+fn every_byte_at_255_loads_and_renders_without_a_panic() {
+    let tables = Arc::new(Tables::new());
+    let samples = common::samples();
+    let bytes = base(false).write().unwrap();
+    let mut eng = Engine::new(tables.clone(), Devices::implemented(Some(samples.clone())));
+    let mut buf = vec![0i16; 2 * 1024];
+    let mut rendered = 0usize;
+    for i in 0..bytes.len() {
+        if bytes[i] == 255 {
+            continue;
+        }
+        let mut b = bytes.clone();
+        b[i] = 255;
+        let Ok(song) = rbs::Song::parse(&b) else {
+            continue;
+        };
+        let Ok(s) = orb_engine::load::convert(&song) else {
+            continue;
+        };
+        if eng.load(&s).is_err() {
+            continue;
+        }
+        eng.activate(Activation::ReplacesCurrent {
+            current_playing: false,
+        });
+        eng.play();
+        eng.render(&mut buf, 1024);
+        rendered += 1;
+    }
+    // the net really rendered most of the file, it did not refuse it all
+    assert!(rendered > bytes.len() / 2, "rendered {rendered}");
 }

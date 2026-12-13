@@ -2262,3 +2262,36 @@ the TRAK lanes with the tick-0 initial state, the `enabled` gate, the short-patt
 the tempo and loop markers on the conductor, the whole-arrangement range, the mixer
 routing as toggle notes, the 909 flam as a grace note after the hit, the pos ≥ 32000
 discard, the pre-4.2 808 tom tuning).
+
+## 15. The crash guard: a panic never reaches the DAW
+
+Every entry point the host calls through nice-plug's `extern "C"` functions runs under a
+`catch_unwind` guard, so a panic is contained instead of unwinding into the host and aborting
+it (panics stay unwinding in every profile, the workspace `Cargo.toml`). The editor's entries
+had the guard first (`editor::guard`, task-201); the process side has it now:
+
+- `OrbPlugin::process_host` is the whole process call — collecting the host's events, the
+  audio half and the live MIDI output — shared by the rack and the single-machine plugins, so
+  both are guarded the same way. The guard costs nothing on the happy path (no allocation, no
+  lock), which the `no_alloc` gate measures on that whole call
+  (`process_host_does_not_allocate`), not only on the core. Editor creation is shared the
+  same way (`OrbPlugin::editor_guarded`, called by both plugins' `editor`), so a panic
+  building the single's editor is contained exactly as the rack's.
+- A contained panic silences that call's outputs (main and aux), counts the fault
+  (`Shared::process_faults`, one atomic add on the fault path only) and latches the instance
+  faulted: later calls drain the host's events and stay silent, because the engine state the
+  panic interrupted is no longer trusted. The host reactivating the instance
+  (`OrbPlugin::activate_guarded`, itself guarded: a panic building the process side fails the
+  activation instead of aborting) clears the latch with a fresh engine.
+- The editor's status line shows the fault ("Erro interno contido … desative e reative o
+  plugin na DAW") with or without the live MIDI output on, instead of unexplained silence.
+- The state's save and restore (`serialize_fields`/`deserialize_fields`) and `filter_state`
+  are guarded the same way: a malformed saved state keeps the plugin safe and the editor shows
+  the error, rather than aborting the DAW on project load.
+
+The guard is the net, not the fix for known inputs: a `.rbs` whose chunk bytes are above their
+range is clamped or modeled at the lookup (task-340's decision, OB-29 in
+`docs/original_bugs.md`), and `crates/orb-engine/tests/byte_overrun.rs` renders the known sites
+at 128 and 255 and every byte of a playing song's file set to 255 in turn without a panic. The
+standalone app has its crash log and error box (`orb_ui::crash`, task-157) and the web worklet
+its own panic capture; the engine they share is the same clamped one.
