@@ -71,6 +71,8 @@ struct Args {
     controller_window: bool,
     /// `--audio`: start with the Audio Output window open (task-191).
     audio: bool,
+    /// `--kit-list`: start with the 707 kit list open (screenshots).
+    kit_list: bool,
     /// `--play`: press Play once the song is open (CPU measurements, task-153).
     play: bool,
     size: [f32; 2],
@@ -110,6 +112,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, Exit> {
         info: false,
         controller_window: false,
         audio: false,
+        kit_list: false,
         play: false,
         size: [PANEL_W, PANEL_H],
         sized: false,
@@ -128,6 +131,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, Exit> {
             "--controller" => r.controller_window = true,
             "--info" => r.info = true,
             "--audio" => r.audio = true,
+            "--kit-list" => r.kit_list = true,
             "--play" => r.play = true,
             "--debug-panic" => r.debug_panic = Some(DebugPanic::Start),
             "--debug-panic-window" => r.debug_panic = Some(DebugPanic::Window),
@@ -226,6 +230,7 @@ fn main() -> eframe::Result {
         info,
         controller_window,
         audio,
+        kit_list,
         play,
         size,
         sized,
@@ -373,6 +378,9 @@ fn main() -> eframe::Result {
             }
             if audio {
                 app.show_audio();
+            }
+            if kit_list {
+                app.panel.sampler_kit_list = true;
             }
             if play {
                 app.panel.press("transport.play", 0.0);

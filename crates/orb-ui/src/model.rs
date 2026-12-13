@@ -73,8 +73,9 @@ pub enum StudioUiEvent {
     Kit { name: String },
 }
 
-/// The 707 kit bar's catalog, in order: the embedded kits of
-/// `default_kit::KITS`, then "User" (the lanes as they are). Append-only.
+/// The 707 kit bar's embedded kits, in order (`default_kit::KITS`), then
+/// "User" (the lanes as they are). Append-only. The full catalog inserts
+/// the GitHub library's kits before "User" (`kit_library::catalog`).
 pub const SAMPLER_KITS: [&str; 6] = [
     "Kit Padrão 01",
     "Techno 01",
@@ -486,6 +487,11 @@ pub struct Panel {
     pub sampler_alt_mode: bool,
     /// The kit list overlay is open (UI only).
     pub sampler_kit_list: bool,
+    /// The kit list's first visible row (UI only; the overlay scrolls
+    /// when the GitHub library makes the catalog long).
+    pub sampler_kit_list_scroll: usize,
+    /// The kit list drag's sub-row remainder, in skin units (UI only).
+    pub sampler_kit_list_drag: f32,
     /// The row's own PCF's pattern step (1..=25), the S·PCF plate's display.
     pub s3m_pcf_pattern: u8,
     /// The row's own delay's length in sixteenth steps (1..=16), the S·DLY plate's display.
@@ -916,6 +922,8 @@ impl Panel {
             sampler_page: 0,
             sampler_alt_mode: false,
             sampler_kit_list: false,
+            sampler_kit_list_scroll: 0,
+            sampler_kit_list_drag: 0.0,
             s3m_pcf_pattern: 25,
             s3m_delay_steps: 3,
             meters: HashMap::new(),
@@ -2188,7 +2196,19 @@ impl Panel {
                 }
                 "kit_prev" => self.step_sampler_kit(-1),
                 "kit_next" => self.step_sampler_kit(1),
-                "kit_list" => self.sampler_kit_list = !self.sampler_kit_list,
+                "kit_list" => {
+                    self.sampler_kit_list = !self.sampler_kit_list;
+                    if self.sampler_kit_list {
+                        // open with the current kit in view
+                        let catalog = crate::kit_library::catalog();
+                        let cur = catalog
+                            .iter()
+                            .position(|k| k.name == self.sampler_kit_name())
+                            .unwrap_or(0);
+                        self.sampler_kit_list_scroll = cur.saturating_sub(2);
+                        self.sampler_kit_list_drag = 0.0;
+                    }
+                }
                 "ptn_prev" => self.step_sampler_pattern(-1),
                 "ptn_next" => self.step_sampler_pattern(1),
                 "bank_prev" => self.step_sampler_bank(-1),
@@ -2413,14 +2433,17 @@ impl Panel {
         }
     }
 
+    /// Prev/next cycle the whole catalog: embedded, the GitHub library's
+    /// kits, "User".
     fn step_sampler_kit(&mut self, d: i32) {
-        let cur = SAMPLER_KITS
+        let catalog = crate::kit_library::catalog();
+        let cur = catalog
             .iter()
-            .position(|k| *k == self.sampler_kit_name())
-            .unwrap_or(SAMPLER_KITS.len() - 1) as i32;
-        let n = SAMPLER_KITS.len() as i32;
-        let next = SAMPLER_KITS[((cur + d) % n + n) as usize % SAMPLER_KITS.len()];
-        self.choose_sampler_kit(next);
+            .position(|k| k.name == self.sampler_kit_name())
+            .unwrap_or(catalog.len() - 1) as i32;
+        let n = catalog.len() as i32;
+        let next = catalog[(((cur + d) % n + n) % n) as usize].name.clone();
+        self.choose_sampler_kit(&next);
     }
 
     fn step_sampler_pattern(&mut self, d: i32) {

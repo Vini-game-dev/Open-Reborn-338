@@ -204,6 +204,7 @@ impl LiveApp {
         cc.egui_ctx.set_visuals(visuals);
         #[allow(unused_mut)]
         let mut perf = PerfMode::new();
+        perf.enable_kit_library();
         #[allow(unused_mut)]
         let mut status = None;
         let base = data_dir();

@@ -254,6 +254,13 @@ pub struct PerfMode {
     pub strip_skin: Arc<dyn Skin>,
     pub enter_warning: Option<String>,
     last_tempo: [u32; 2],
+    /// The GitHub 707 kit library lists in the background (the app
+    /// enables it; tests stay offline).
+    kit_library_on: bool,
+    /// Each instance's kit whose samples are on its lanes.
+    kit_applied: [String; 2],
+    /// Each instance's remote kit downloading: (token, name, previous).
+    kit_pending: [Option<(u64, String, String)>; 2],
     last_snap: [Snapshot; 2],
     pending: Option<Pending>,
     last_correction_bar: Option<u32>,
@@ -291,6 +298,12 @@ impl PerfMode {
                 .expect("the modern sampler row focuses"),
             enter_warning: None,
             last_tempo: [0, 0],
+            kit_library_on: false,
+            kit_applied: [
+                orb_ui::model::SAMPLER_KITS[0].to_string(),
+                orb_ui::model::SAMPLER_KITS[0].to_string(),
+            ],
+            kit_pending: [None, None],
             last_snap: [Snapshot::default(), Snapshot::default()],
             pending: None,
             last_correction_bar: None,
@@ -302,6 +315,12 @@ impl PerfMode {
             #[cfg(not(target_arch = "wasm32"))]
             last_tick_us: 0,
         }
+    }
+
+    /// The app enables the GitHub 707 kit library: its index downloads
+    /// in the background and both instances' kit bars list it.
+    pub fn enable_kit_library(&mut self) {
+        self.kit_library_on = true;
     }
 
     pub fn instance(&mut self, id: InstanceId) -> &mut Instance {
@@ -956,6 +975,9 @@ impl PerfMode {
     /// Returns status lines (707 lane LOAD requests and the like).
     pub fn frame(&mut self) -> Vec<String> {
         let mut statuses = Vec::new();
+        if self.kit_library_on {
+            orb_ui::kit_library::ensure_index();
+        }
         let mut kit_loads: Vec<(InstanceId, String)> = Vec::new();
         for id in [InstanceId::A, InstanceId::B] {
             let inst = self.instance(id);
@@ -983,7 +1005,9 @@ impl PerfMode {
             }
         }
         for (id, kit) in kit_loads {
+            let i = id.index();
             if let Some(def) = orb_ui::default_kit::kit_by_name(&kit) {
+                self.kit_pending[i] = None;
                 for (lane, sample) in def.samples() {
                     let name = sample.name.clone();
                     let format = sample.format.clone();
@@ -993,10 +1017,71 @@ impl PerfMode {
                     }
                 }
                 self.instance(id).panel.sampler_kit = kit.clone();
+                self.kit_applied[i] = kit.clone();
                 statuses.push(format!(
                     "Instância {} · Kit {kit} carregado na 707",
                     id.name()
                 ));
+            } else if kit == "User" {
+                self.kit_pending[i] = None;
+                self.kit_applied[i] = kit;
+            } else if let Some(token) = orb_ui::kit_library::request_kit(&kit) {
+                self.kit_pending[i] = Some((token, kit.clone(), self.kit_applied[i].clone()));
+                statuses.push(format!("Instância {} · Baixando kit {kit}…", id.name()));
+            } else {
+                self.kit_pending[i] = None;
+                self.instance(id).panel.sampler_kit = self.kit_applied[i].clone();
+                statuses.push(format!(
+                    "Instância {} · Kit {kit} não está na biblioteca de kits",
+                    id.name()
+                ));
+            }
+        }
+        // remote kits that landed apply to their instance; a failure
+        // reverts the name with the lanes untouched
+        for id in [InstanceId::A, InstanceId::B] {
+            let i = id.index();
+            // a song load put its kit name on the panel with its samples
+            // in the SMPL chunk: adopt it, no download
+            if self.kit_pending[i].is_none()
+                && self.instances[i].panel.sampler_kit_name() != self.kit_applied[i]
+            {
+                self.kit_applied[i] = self.instances[i].panel.sampler_kit_name().to_string();
+            }
+            let Some((token, name, previous)) = self.kit_pending[i].clone() else {
+                continue;
+            };
+            let Some(result) = orb_ui::kit_library::poll_kit(token) else {
+                continue;
+            };
+            self.kit_pending[i] = None;
+            match result {
+                Ok(download) => {
+                    // clear first: two big kits never share the SMPL cap
+                    self.instance(id).panel.sampler_samples = std::array::from_fn(|_| None);
+                    for (lane, sample) in download.samples {
+                        let bytes = (*sample.bytes).clone();
+                        if let Err(e) =
+                            self.load_lane_sample(id, lane, sample.name, sample.format, bytes)
+                        {
+                            statuses.push(e);
+                        }
+                    }
+                    self.instance(id).panel.sampler_kit = name.clone();
+                    self.kit_applied[i] = name.clone();
+                    statuses.push(format!(
+                        "Instância {} · Kit {name} carregado na 707",
+                        id.name()
+                    ));
+                }
+                Err(e) => {
+                    self.instance(id).panel.sampler_kit = previous;
+                    statuses.push(format!(
+                        "Instância {} · Não consegui baixar o kit {name}: {e}. \
+                         As lanes ficaram como estavam.",
+                        id.name()
+                    ));
+                }
             }
         }
         let snap_a = self.instances[0].snapshot().unwrap_or_default();

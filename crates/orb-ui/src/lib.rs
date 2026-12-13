@@ -35,6 +35,7 @@ pub mod generate;
 pub mod info;
 pub mod key_help;
 pub mod keys;
+pub mod kit_library;
 pub mod layout;
 pub mod link;
 pub mod logo_anim;

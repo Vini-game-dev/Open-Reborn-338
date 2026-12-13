@@ -531,10 +531,20 @@ pub struct App {
     pub(crate) github_open: bool,
     #[cfg(target_arch = "wasm32")]
     pub(crate) github_form: crate::autosave::GithubForm,
+    /// The 707 kit whose samples are on the lanes (the name a failed
+    /// remote download reverts to).
+    pub(crate) kit_applied: String,
+    /// A remote 707 kit downloading: (token, name, previous kit name).
+    pub(crate) kit_pending: Option<(u64, String, String)>,
+    /// The kit index's failure was already told on the status line.
+    pub(crate) kit_index_error_shown: bool,
+    /// No background kit index (embedding and tests).
+    pub(crate) kit_library_off: bool,
 }
 
 impl App {
     pub fn new(panel: Panel, shot: Option<Shot>) -> Self {
+        let kit_applied = panel.sampler_kit_name().to_string();
         Self {
             panel,
             link: None,
@@ -702,7 +712,17 @@ impl App {
             radio: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             mod_downloads: Default::default(),
+            kit_applied,
+            kit_pending: None,
+            kit_index_error_shown: false,
+            kit_library_off: false,
         }
+    }
+
+    /// For embedding and tests: no background kit-library index (the
+    /// catalog then holds the embedded kits and "User" only).
+    pub fn disable_kit_library(&mut self) {
+        self.kit_library_off = true;
     }
 
     /// The open document's number: it changes whenever another
@@ -1344,14 +1364,52 @@ impl App {
         for lane in loads {
             self.studio_load(lane);
         }
-        for kit in kits {
-            // The embedded kit replaces every lane; "User" keeps the lanes
-            // as they are (the name alone changed).
-            if let Some(def) = crate::default_kit::kit_by_name(&kit) {
-                self.load_kit(def);
-                self.status = Some(format!("Kit {kit} carregado na 707"));
+        // the GitHub kit library lists in the background from the first
+        // frame of a real window (standalone, web, plugin editor)
+        if self.menu && !self.kit_library_off {
+            crate::kit_library::ensure_index();
+            if !self.kit_index_error_shown
+                && crate::kit_library::index_error().is_some()
+                && !crate::kit_library::catalog()
+                    .iter()
+                    .any(|k| k.kind == crate::kit_library::KitKind::Remote)
+            {
+                self.kit_index_error_shown = true;
+                self.status = Some(
+                    "Kits online indisponíveis (sem rede?) — os embutidos e o cache funcionam"
+                        .into(),
+                );
             }
         }
+        // a song load (or a new song) put its kit name on the panel with
+        // its samples already in the SMPL chunk: adopt it, no download
+        if kits.is_empty()
+            && self.kit_pending.is_none()
+            && self.panel.sampler_kit_name() != self.kit_applied
+        {
+            self.kit_applied = self.panel.sampler_kit_name().to_string();
+        }
+        for kit in kits {
+            // The embedded kit replaces every lane; "User" keeps the lanes
+            // as they are (the name alone changed); a remote kit downloads
+            // by itself and applies when it lands.
+            if let Some(def) = crate::default_kit::kit_by_name(&kit) {
+                self.kit_pending = None;
+                self.load_kit(def);
+                self.status = Some(format!("Kit {kit} carregado na 707"));
+            } else if kit == "User" {
+                self.kit_pending = None;
+                self.kit_applied = kit;
+            } else if let Some(token) = crate::kit_library::request_kit(&kit) {
+                self.kit_pending = Some((token, kit.clone(), self.kit_applied.clone()));
+                self.status = Some(format!("Baixando kit {kit}…"));
+            } else {
+                self.kit_pending = None;
+                self.panel.sampler_kit = self.kit_applied.clone();
+                self.status = Some(format!("Kit {kit} não está na biblioteca de kits"));
+            }
+        }
+        self.kit_poll();
         self.studio_poll();
     }
 
@@ -1552,6 +1610,7 @@ impl App {
     /// the player (the kit bar's LOAD of a whole kit).
     pub(crate) fn load_kit(&mut self, def: &crate::default_kit::KitDef) {
         self.panel.sampler_kit = def.name.to_string();
+        self.kit_applied = def.name.to_string();
         self.sampler_import = None;
         self.sampler_decode = None;
         for (lane, sample) in def.samples() {
@@ -1571,6 +1630,60 @@ impl App {
         // post the kit's waves at once, without moving the mark: left in the
         // backlog, the next frame's sync would flush them and delay the first
         // adoption of the engine's knob values past the sampled frames
+        if let Some(link) = &mut self.link {
+            link.flush_backlog();
+        }
+    }
+
+    /// A remote kit's download landed (or failed): apply its 11 lanes,
+    /// or revert the kit name with the lanes untouched.
+    fn kit_poll(&mut self) {
+        let Some((token, name, previous)) = self.kit_pending.clone() else {
+            return;
+        };
+        let Some(result) = crate::kit_library::poll_kit(token) else {
+            return;
+        };
+        self.kit_pending = None;
+        match result {
+            Ok(download) => {
+                self.load_downloaded_kit(download);
+                self.status = Some(format!("Kit {name} carregado na 707"));
+            }
+            Err(e) => {
+                self.panel.sampler_kit = previous;
+                self.status = Some(format!(
+                    "Não consegui baixar o kit {name}: {e}. As lanes ficaram como estavam."
+                ));
+                let settings = self.sampler_settings();
+                if let Some(link) = &mut self.link {
+                    link.send_extension(orb_player::Command::StudioSettings(Box::new(settings)));
+                }
+            }
+        }
+    }
+
+    /// A downloaded kit onto the panel: every lane replaced, decoded
+    /// into the player (the remote twin of [`App::load_kit`]).
+    fn load_downloaded_kit(&mut self, download: crate::kit_library::KitDownload) {
+        self.panel.sampler_kit = download.name.clone();
+        self.kit_applied = download.name;
+        self.sampler_import = None;
+        self.sampler_decode = None;
+        for (lane, sample) in download.samples {
+            let wave = orb_engine::studio::audio_file::Wave::decode(&sample.bytes);
+            self.panel.sampler_samples[lane] = Some(sample);
+            match wave {
+                Ok(wave) => self.studio_wave_done(lane, wave),
+                Err(e) => {
+                    self.panel.sampler_samples[lane] = None;
+                    self.status = Some(format!(
+                        "o sample da lane {} não decodificou ({e}); a lane ficou vazia",
+                        lane + 1
+                    ));
+                }
+            }
+        }
         if let Some(link) = &mut self.link {
             link.flush_backlog();
         }
