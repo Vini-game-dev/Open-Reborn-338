@@ -1389,7 +1389,9 @@ impl App {
     }
 
     /// An audio file's bytes onto a lane (the LOAD dialog and drag-drop
-    /// share this): the import record plus the decode worker.
+    /// share this): the import record plus the decode worker. Native only:
+    /// both callers read a file from disk.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn studio_load_bytes(
         &mut self,
         lane: usize,
