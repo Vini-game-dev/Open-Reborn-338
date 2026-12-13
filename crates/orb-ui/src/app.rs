@@ -52,6 +52,50 @@ pub struct View {
 /// stays uniform, so the module never deforms.
 pub const FOCUS_MARGIN: f32 = 16.0;
 
+/// The desk around the whole rack (points): the rack fit
+/// ([`View::fit_size_margined`]) leaves this margin on every side, so the
+/// panel never touches the window's edge — the bottom row (the RBR 707,
+/// its ORG sliders included) used to sit flush with the bottom, and the
+/// origin's snap to whole pixels could push it up to half a point past
+/// the edge, cutting the sliders. The plugin keeps its own margins
+/// (`embed::panel_area`, the host window's exact fit, shrunk by
+/// [`STATUS_H`] while the status line shows) and the focus mode
+/// its larger [`FOCUS_MARGIN`]; both share the no-cut clamp of
+/// [`View::fit_size`].
+pub const PANEL_MARGIN: f32 = 8.0;
+
+/// The status line's height (points): while it shows, the rack fits
+/// above it, so it never covers the panel's bottom row.
+pub const STATUS_H: f32 = 22.0;
+
+/// The areas `App::show` fits and paints in, for a window `win`: the
+/// desk area (`avail`, below the menu bar when `menu`) and the panel's
+/// fit area. While the status line shows (`status`), both end
+/// [`STATUS_H`] above the window's bottom, in every product: the
+/// standalone/web/Live PA fit above the bar, and the plugin's exact-fit
+/// area (`embed::panel_area`, flush at the bottom — `MARGIN_Y` is 0, so
+/// there is no desk margin for the bar to overlay) shrinks by the same
+/// strip, so the bar never covers the bottom row (the 707's steps and
+/// buttons). Without a status line the plugin keeps its exact fit.
+pub fn rack_areas(win: Rect, menu: bool, plugin: bool, status: bool) -> (Rect, Rect) {
+    let mut avail = win;
+    if menu {
+        avail.min.y += MENU_H;
+    }
+    if status {
+        avail.max.y -= STATUS_H;
+    }
+    let mut area = if plugin {
+        crate::embed::panel_area(win)
+    } else {
+        avail
+    };
+    if plugin && status {
+        area.max.y -= STATUS_H;
+    }
+    (avail, area)
+}
+
 impl View {
     /// The largest panel-shaped area centered in `avail`, snapped to whole pixels. An empty or
     /// inverted `avail` (a plugin window the host made shorter than the menu bar, task-234)
@@ -63,16 +107,43 @@ impl View {
 
     /// [`View::fit`] for a skin of `size` units: the scale is points per skin unit.
     /// The size is the panel's: the scale is the same on both axes, so the panel
-    /// never deforms, and the leftover space is the desk around it.
+    /// never deforms, and the leftover space is the desk around it. The origin
+    /// snaps to whole pixels and then clamps inside `avail`, so the snap can
+    /// never push the panel past an edge (the vertical fit cutting the 707's
+    /// sliders at exact-fit heights): at any size the whole panel is inside
+    /// the area it was fitted in, whenever the area can hold it at all.
     pub fn fit_size(avail: Rect, ppp: f32, size: Vec2) -> Self {
         let scale = (avail.width() / size.x)
             .min(avail.height() / size.y)
             .max(1.0 / size.x);
         let on_screen = size * scale;
-        Self {
-            origin: (avail.center() - on_screen / 2.0).round_to_pixels(ppp),
-            scale,
-        }
+        let snapped = (avail.center() - on_screen / 2.0).round_to_pixels(ppp);
+        // the clamp range inverts when the area is smaller than the panel
+        // (the degenerate plugin window): then the snapped origin stands
+        let origin = Pos2::new(
+            snapped.x.clamp(
+                avail.min.x.min(avail.max.x - on_screen.x),
+                avail.min.x.max(avail.max.x - on_screen.x),
+            ),
+            snapped.y.clamp(
+                avail.min.y.min(avail.max.y - on_screen.y),
+                avail.min.y.max(avail.max.y - on_screen.y),
+            ),
+        );
+        Self { origin, scale }
+    }
+
+    /// [`View::fit_size`] with the desk margin ([`PANEL_MARGIN`]) around the
+    /// panel: the rack's fit in the standalone, the web page and the Live PA
+    /// (the plugin's area already carries its margins, `embed::panel_area`).
+    /// A tiny area keeps a proportional margin instead of none, so the panel
+    /// still never touches the edge.
+    pub fn fit_size_margined(avail: Rect, ppp: f32, size: Vec2) -> Self {
+        let margin = PANEL_MARGIN
+            .min(avail.width() / 8.0)
+            .min(avail.height() / 8.0)
+            .max(0.0);
+        Self::fit_size(avail.shrink(margin), ppp, size)
     }
 
     pub fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
@@ -1199,7 +1270,7 @@ impl App {
             return;
         };
         let avail = ui.ctx().content_rect();
-        let bar = Rect::from_min_max(Pos2::new(avail.min.x, avail.max.y - 22.0), avail.max);
+        let bar = Rect::from_min_max(Pos2::new(avail.min.x, avail.max.y - STATUS_H), avail.max);
         ui.painter()
             .rect_filled(bar, 0.0, Color32::from_rgb(0x1f, 0x2d, 0x24));
         ui.painter().text(
@@ -2150,11 +2221,20 @@ impl App {
         flush_part_textures(ui.ctx());
         // a plugin's editor: the plugin's song when it changed (task-201)
         self.embed_refresh();
-        let mut avail = ui.ctx().content_rect();
-        if self.menu {
-            // the panel takes the window below the menu bar
-            avail.min.y += MENU_H;
-        }
+        // the plugin's live-output line, read before the fit: a line that
+        // appears this frame (the first frame included) reserves its strip
+        // in this frame's fit, never covering the bottom row for a frame
+        self.midi_out_status_refresh();
+        // the panel takes the window below the menu bar, and above the
+        // status line while it shows — the plugin's exact-fit area
+        // shrinks by the same strip (it is flush at the bottom, so the
+        // bar would otherwise cover the 707's bottom row; `rack_areas`)
+        let (avail, area) = rack_areas(
+            ui.ctx().content_rect(),
+            self.menu,
+            self.is_plugin(),
+            self.status.is_some(),
+        );
         let ppp = ui.ctx().pixels_per_point();
         // the classic theme shows the classic skin
         self.apply_theme();
@@ -2163,12 +2243,6 @@ impl App {
         #[cfg(feature = "rack-modular")]
         self.rebuild_rack_skin();
         let skin = self.skin.clone();
-        // a plugin's panel keeps a margin of desk on each side (task-234)
-        let area = if self.is_plugin() {
-            crate::embed::panel_area(ui.ctx().content_rect())
-        } else {
-            avail
-        };
         // The fit is uniform at any window shape: the panel keeps its aspect ratio
         // and centers in the area, the desk filling the rest above and below (a
         // portrait phone) or on the sides (landscape). The rows never stretch to
@@ -2184,7 +2258,14 @@ impl App {
             }
         });
         let layout = skin.layout();
-        let view = View::fit_size(area, ppp, layout.size);
+        // the rack keeps the desk margin around the panel ([`PANEL_MARGIN`]),
+        // so no row touches the window's edge; the plugin's area already
+        // carries the host window's margins (`embed::panel_area`)
+        let view = if self.is_plugin() {
+            View::fit_size(area, ppp, layout.size)
+        } else {
+            View::fit_size_margined(area, ppp, layout.size)
+        };
         // The focus mode's double-click: a row opens alone (its skin is built from the
         // rack's), a double-click again closes it.
         self.focus_toggle(ui, &view, layout, &skin);
@@ -2344,9 +2425,11 @@ impl App {
                 // modern skin is the same size as the main view, so it stays
                 // aligned with it.
                 let modern = fade_modern.as_ref().expect("a switch is in progress");
-                let mview = View::fit_size(area, ppp, modern.layout().size);
+                // the same margined fit as the main view, so the two skins
+                // stay aligned with it (the plugin never crossfades)
+                let mview = View::fit_size_margined(area, ppp, modern.layout().size);
                 modern.paint(ui, &mview, &frame);
-                let cview = View::fit_size(area, ppp, classic.layout().size);
+                let cview = View::fit_size_margined(area, ppp, classic.layout().size);
                 classic.paint_over(ui, &cview, &frame, *alpha);
                 ui.ctx().request_repaint();
             } else {
@@ -2460,7 +2543,7 @@ impl App {
             ui.ctx()
                 .request_repaint_after(Duration::from_secs_f64(t - now));
         }
-        self.midi_out_status_refresh();
+        self.embed_focused_section();
         self.status_bar(ui);
         let ctx = ui.ctx().clone();
         // before everything that takes keys, which it takes away (the box is drawn above all)

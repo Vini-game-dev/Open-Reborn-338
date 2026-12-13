@@ -849,7 +849,8 @@ impl Harness {
                 _ => self.app.drum_editor_window(Machine::Tr909),
             })
             .collect();
-        // the panel is drawn 1:1 under the menu bar; a point on no control
+        // the panel is drawn under the menu bar with its desk margin
+        // (the margined fit); a point on no control
         let on_control = |x: f32, y: f32| {
             l.controls
                 .iter()
@@ -859,11 +860,22 @@ impl Harness {
                     x >= c.x - 2.0 && x <= c.x + c.w + 2.0 && y >= c.y - 2.0 && y <= c.y + c.h + 2.0
                 })
         };
+        // through the fit the app uses this frame: while the status
+        // line shows (a paste's message), its strip is reserved and
+        // the panel shrinks above it
+        let win = Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W, PANEL_H + MENU_H));
+        let (_, fit) = orb_ui::app::rack_areas(
+            win,
+            self.app.menu,
+            self.app.is_plugin(),
+            self.app.status.is_some(),
+        );
+        let view = orb_ui::app::View::fit_size_margined(fit, 1.0, l.size);
         let p = (0..area.w as i32)
             .flat_map(|dx| (0..area.h as i32).map(move |dy| (dx, dy)))
             .map(|(dx, dy)| (area.x + dx as f32, area.y + dy as f32))
             .filter(|&(x, y)| !on_control(x, y))
-            .map(|(x, y)| Pos2::new(x, y + MENU_H))
+            .map(|(x, y)| view.origin + Vec2::new(x, y) * view.scale)
             .find(|p| windows.iter().all(|w| !w.expand(2.0).contains(*p)))
             .expect("a free point on the row");
         self.click(p);

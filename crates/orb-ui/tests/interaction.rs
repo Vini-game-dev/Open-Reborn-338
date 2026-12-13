@@ -1,6 +1,7 @@
 //! The widgets' interaction and the art through egui, headless: synthetic pointer events are
-//! run through `App::show` frame by frame on the panel at 1:1 (window 624 x 740 points,
-//! so panel pixels are screen points), and the SVG parts are loaded and rasterized by
+//! run through `App::show` frame by frame on the panel at 1:1 (window 640 x 756 points:
+//! the panel plus its 8-point desk margin, so panel pixels are screen points less
+//! (8, 8)), and the SVG parts are loaded and rasterized by
 //! egui_extras' loader at 1x, 2x and 3x.
 
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
@@ -39,7 +40,10 @@ impl Harness {
         self.time += 0.016;
         events.insert(0, Event::ModifiersChanged(modifiers));
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W, PANEL_H))),
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
+                Vec2::new(PANEL_W + 16.0, PANEL_H + 16.0),
+            )),
             time: Some(self.time),
             events,
             ..Default::default()
@@ -67,11 +71,11 @@ impl Harness {
 
     fn move_to(&mut self, p: Pos2) {
         self.pos = p;
-        self.frame(vec![Event::PointerMoved(p)]);
+        self.frame(vec![Event::PointerMoved(p + Vec2::splat(8.0))]);
     }
 
     fn down(&mut self, mods: Modifiers) {
-        let pos = self.pos;
+        let pos = self.pos + Vec2::splat(8.0);
         self.frame_mods(
             vec![Event::PointerButton {
                 pos,
@@ -84,7 +88,7 @@ impl Harness {
     }
 
     fn up(&mut self) {
-        let pos = self.pos;
+        let pos = self.pos + Vec2::splat(8.0);
         self.frame(vec![Event::PointerButton {
             pos,
             button: PointerButton::Primary,
@@ -185,7 +189,7 @@ impl Harness {
         let c = Self::center(id);
         let p = Pos2::new(c.x - bbox.min.x, c.y - bbox.min.y);
         let view = orb_ui::app::View::fit_size(
-            Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W, PANEL_H))
+            Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W + 16.0, PANEL_H + 16.0))
                 .shrink(orb_ui::app::FOCUS_MARGIN),
             1.0,
             bbox.size(),
@@ -244,11 +248,14 @@ fn knob_with_shift_at_mouse_down_is_five_times_finer() {
 fn knob_with_shift_held_before_the_press_is_five_times_finer() {
     let mut h = Harness::new();
     h.app.panel.set_knob("tb303_1.reso", 0);
-    let start = Harness::center("tb303_1.reso");
+    let start = Harness::center("tb303_1.reso") + Vec2::splat(8.0);
     let raw = |h: &mut Harness, events: Vec<Event>| {
         h.time += 0.016;
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W, PANEL_H))),
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
+                Vec2::new(PANEL_W + 16.0, PANEL_H + 16.0),
+            )),
             time: Some(h.time),
             events,
             ..Default::default()

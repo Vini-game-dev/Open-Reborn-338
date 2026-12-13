@@ -84,10 +84,11 @@ fn the_textures_of_a_size_left_behind_are_dropped() {
     // during the resize the old size's textures are drawn (task-179); once the size has
     // settled for RESIZE_SETTLE_S the new size is rasterized
     run(b, 3, &mut app);
-    // (but the desk's tile, which the wider window shows for the first time)
+    // (the desk's tile is already there: the rack fit keeps its desk
+    // margin at the first size too)
     assert_eq!(
         PartTextures::count(&ctx),
-        one_size + 1,
+        one_size,
         "a resize in progress rasterizes no part of the panel"
     );
     run(b, 8, &mut app);

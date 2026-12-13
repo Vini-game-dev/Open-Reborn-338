@@ -2,7 +2,11 @@
 //!
 //! Each instance is a full rack (its own panel, link, Studio state and
 //! song) drawn in the literal Classic skin, plus a compact 707 strip in
-//! the app (Classic has no 707 row). There is no DJ surface: no Auto
+//! the app under the rack. The Classic keeps its original identity (no
+//! 707 row, Elton 12/12 20:54); the strip is the Modern sampler row in
+//! the skin's own finish (kit bar, pads, ORG sliders, pages, steps —
+//! the same controls as the Modern rack's row), never an egui block.
+//! There is no DJ surface: no Auto
 //! Mix, cue, EQ, pitch/nudge/scratch, playlist or waveform. The mix is
 //! the two instance volumes and the master gain at a fixed center; the
 //! internal `DjMix` plumbing stays with EQ flat and cue off until
@@ -146,7 +150,10 @@ impl Instance {
     pub fn draw(&mut self, ui: &mut Ui, rect: Rect, skin: &Arc<dyn Skin>, now: f64) {
         let layout = skin.layout();
         let ppp = ui.ctx().pixels_per_point();
-        let view = View::fit_size(rect, ppp, layout.size);
+        // the same desk margin as the standalone rack, so neither
+        // instance's panel touches its half's edge (the 707's sliders
+        // were cut at exact-fit heights)
+        let view = View::fit_size_margined(rect, ppp, layout.size);
         let deck_id = match self.id {
             InstanceId::A => orb_player::dj::DeckId::A,
             InstanceId::B => orb_player::dj::DeckId::B,
@@ -241,6 +248,10 @@ pub struct PerfMode {
     pub rig: LiveRig,
     pub audio: Option<PerfAudio>,
     pub skin: Arc<dyn Skin>,
+    /// The compact 707 strip's skin: the Modern rack's sampler row alone
+    /// (the focused row), in the skin's own finish — the Classic rack
+    /// above it keeps its original identity, with no 707 row.
+    pub strip_skin: Arc<dyn Skin>,
     pub enter_warning: Option<String>,
     last_tempo: [u32; 2],
     last_snap: [Snapshot; 2],
@@ -270,10 +281,14 @@ impl PerfMode {
             state: LivePaState::default(),
             rig: LiveRig::new(2),
             audio: None,
-            // The classic look with the 707 row inside the rack on both
-            // instances (Elton 11/12; the classic view itself has no 707,
-            // Elton 12/12, so the Live PA draws the classic-707 table).
-            skin: orb_ui::skin::svg::classic_707(),
+            // The literal Classic skin on both instances (Elton 11/12),
+            // its original identity: no 707 row (Elton 12/12 20:54).
+            skin: orb_ui::skin::svg::classic(),
+            // The 707 stays in the app as the declared compact strip
+            // under each rack: the Modern sampler row in its own finish.
+            strip_skin: orb_ui::skin::svg::modern()
+                .focused(4)
+                .expect("the modern sampler row focuses"),
             enter_warning: None,
             last_tempo: [0, 0],
             last_snap: [Snapshot::default(), Snapshot::default()],
@@ -1070,6 +1085,13 @@ impl PerfMode {
         self.instance(id).draw(ui, rect, &skin, now);
     }
 
+    /// Draw one instance's compact 707 strip under its rack (the Classic
+    /// has no 707 row); call `flush` after both.
+    pub fn draw_strip(&mut self, ui: &mut Ui, rect: Rect, id: InstanceId, now: f64) {
+        let skin = self.strip_skin.clone();
+        self.instance(id).draw(ui, rect, &skin, now);
+    }
+
     pub fn flush(&self, ui: &Ui) {
         flush_part_textures(ui.ctx());
     }
@@ -1223,22 +1245,33 @@ mod tests {
         assert!(!perf.instances[0].is_loaded());
         assert!(!perf.instances[1].is_loaded());
         assert!(perf.audio.is_none());
-        // The classic look with the 707 row, not Modern or Classic Modern
-        // and not the classic view's own 510-high table.
-        let classic_707 = orb_ui::skin::svg::classic_707();
-        assert_eq!(perf.skin.layout().size, classic_707.layout().size);
-        assert_ne!(
-            perf.skin.layout().size,
-            orb_ui::skin::svg::classic().layout().size
-        );
+        // The literal Classic skin, not Modern or Classic Modern.
+        let classic = orb_ui::skin::svg::classic();
+        assert_eq!(perf.skin.layout().size, classic.layout().size);
         assert_ne!(
             perf.skin.layout().size,
             orb_ui::skin::svg::modern().layout().size
         );
-        // The Live PA rack is 625 high (the 707 row inside the rack);
-        // the row is in the layout.
-        assert_eq!(perf.skin.layout().size, egui::vec2(624.0, 625.0));
-        assert!(perf.skin.layout().control("ondamoler.kit_name").is_some());
+        // The Classic keeps its original identity: 624 x 510, no 707
+        // row (Elton 12/12 20:54). The 707 is the compact strip under
+        // the rack, with the Modern row's controls.
+        assert_eq!(perf.skin.layout().size, egui::vec2(624.0, 510.0));
+        assert!(perf.skin.layout().control("ondamoler.kit_name").is_none());
+        assert!(
+            perf.strip_skin
+                .layout()
+                .control("ondamoler.kit_name")
+                .is_some()
+        );
+        assert_eq!(
+            perf.strip_skin
+                .layout()
+                .controls
+                .iter()
+                .filter(|c| c.kind == "slider")
+                .count(),
+            12
+        );
     }
 
     #[test]

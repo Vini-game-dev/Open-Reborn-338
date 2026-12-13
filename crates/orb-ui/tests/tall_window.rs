@@ -66,7 +66,7 @@ impl Harness {
     /// layout's uniform fit.
     fn at(&self, p: Pos2) -> Pos2 {
         let size = self.app.skin().layout().size;
-        let view = View::fit_size(Rect::from_min_size(Pos2::ZERO, self.size), 1.0, size);
+        let view = View::fit_size_margined(Rect::from_min_size(Pos2::ZERO, self.size), 1.0, size);
         Pos2::new(
             view.origin.x + p.x * view.scale,
             view.origin.y + p.y * view.scale,
@@ -107,18 +107,20 @@ fn center(skin: &dyn Skin, id: &str) -> Pos2 {
 }
 
 /// A tall window keeps the modern panel's proportions: the fit is uniform
-/// (scale 1.0, the 624 x 740 panel centered with the desk above and below)
-/// and the 909's first step toggles at its base place.
+/// (the 624 x 740 panel centered with the desk margin around it and the
+/// desk above and below) and the 909's first step toggles at its base
+/// place.
 #[test]
 fn a_tall_window_keeps_the_modern_panel() {
     let modern = orb_ui::skin::svg::modern();
     let size = modern.layout().size;
     assert_eq!(size, Vec2::new(624.0, 740.0));
-    let view = View::fit_size(Rect::from_min_size(Pos2::ZERO, TALL), 1.0, size);
-    assert_eq!(view.scale, 1.0);
-    assert_eq!(view.origin.x, 0.0);
-    // centered: (1315 - 740) / 2 = 287.5, snapped to whole pixels
-    assert!((view.origin.y - 287.5).abs() <= 0.5);
+    let view = View::fit_size_margined(Rect::from_min_size(Pos2::ZERO, TALL), 1.0, size);
+    // the width binds inside the desk margin: (624 - 16) / 624
+    assert!((view.scale - 608.0 / 624.0).abs() < 1e-6);
+    assert_eq!(view.origin.x, 8.0);
+    // centered, snapped to whole pixels
+    assert!((view.origin.y - (1315.0 - 740.0 * view.scale) / 2.0).abs() <= 0.5);
     let mut h = Harness::new(None, TALL);
     let base = center(&*modern, "tr909.step1");
     let other = center(&*modern, "tr808.step1");
@@ -136,17 +138,18 @@ fn a_tall_window_keeps_the_modern_panel() {
     assert_eq!(step909(&h), 0);
 }
 
-/// A tall phone window fits the panel uniformly: the width binds (390 / 624),
+/// A tall phone window fits the panel uniformly: the width binds inside
+/// the desk margin ((390 - 16) / 624),
 /// the same scale on both axes, the panel centered with the desk above and
 /// below, and the 909's first step toggles at its base place.
 #[test]
 fn a_tall_phone_window_fits_the_panel_uniformly() {
     let modern = orb_ui::skin::svg::modern();
     let size = modern.layout().size;
-    let view = View::fit_size(Rect::from_min_size(Pos2::ZERO, PHONE), 1.0, size);
-    assert!((view.scale - 390.0 / 624.0).abs() < 1e-6);
-    assert_eq!(view.origin.x, 0.0);
-    // centered: (844 - 740 * 0.625) / 2 = 190.75, snapped to whole pixels
+    let view = View::fit_size_margined(Rect::from_min_size(Pos2::ZERO, PHONE), 1.0, size);
+    assert!((view.scale - 374.0 / 624.0).abs() < 1e-6);
+    assert_eq!(view.origin.x, 8.0);
+    // centered, snapped to whole pixels
     assert!((view.origin.y - (844.0 - 740.0 * view.scale) / 2.0).abs() <= 0.5);
     let mut h = Harness::new(None, PHONE);
     let base = center(&*modern, "tr909.step1");
@@ -165,11 +168,11 @@ fn a_tall_phone_window_fits_the_panel_uniformly() {
 fn a_tall_window_keeps_the_classic_panel() {
     let classic = orb_ui::skin::svg::classic();
     let size = classic.layout().size;
-    let view = View::fit_size(Rect::from_min_size(Pos2::ZERO, TALL), 1.0, size);
-    assert_eq!(view.scale, 1.0);
-    assert_eq!(view.origin.x, 0.0);
-    // centered, snapped to whole pixels: (1315 - 510) / 2 = 402.5 -> 403
-    assert!((view.origin.y - (1315.0 - size.y) / 2.0).abs() <= 0.5);
+    let view = View::fit_size_margined(Rect::from_min_size(Pos2::ZERO, TALL), 1.0, size);
+    assert!((view.scale - 608.0 / 624.0).abs() < 1e-6);
+    assert_eq!(view.origin.x, 8.0);
+    // centered, snapped to whole pixels
+    assert!((view.origin.y - (1315.0 - size.y * view.scale) / 2.0).abs() <= 0.5);
     let mut h = Harness::new(Some(classic.clone()), TALL);
     let base = center(&*classic, "tr909.step1");
     assert_eq!(step909(&h), 0);

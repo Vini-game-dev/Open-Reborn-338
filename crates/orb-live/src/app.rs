@@ -979,21 +979,37 @@ impl LiveApp {
                 }
             });
         }
-        // Classic rack
+        // Classic rack (its original identity: no 707 row) plus the
+        // compact 707 strip under it, in the skin's finish (the strip
+        // keeps the 707 in the app with the Modern row's controls). At
+        // 100% on the desktop the two fit the window's height together
+        // (the common bar and the column header take the rest), so the
+        // strip's sliders are never below the fold; zoomed, the scroll
+        // area pans as before. On the phone the column scrolls by
+        // design (one instance in focus).
         let layout_size = self.perf.skin.layout().size;
+        let strip_size = self.perf.strip_skin.layout().size;
         let width = ui.available_width();
-        let rack_h = (width * layout_size.y / layout_size.x).min(620.0 * self.zoom);
+        let strip_h = (width * strip_size.y / strip_size.x).min(140.0 * self.zoom);
+        let mut rack_h = (width * layout_size.y / layout_size.x).min(620.0 * self.zoom);
+        if !self.phone && self.zoom <= 1.0 {
+            let budget = ui.ctx().content_rect().height() - 220.0 - strip_h;
+            rack_h = rack_h.min(budget.max(200.0));
+        }
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, rack_h), egui::Sense::click());
         self.perf.draw_instance(ui, rect, id, now);
-        // Drag-drop onto the 707 row: an audio file on a lane pad loads
-        // that lane of this instance; elsewhere on the rack, the
+        let (strip_rect, strip_response) =
+            ui.allocate_exact_size(egui::vec2(width, strip_h), egui::Sense::click());
+        self.perf.draw_strip(ui, strip_rect, id, now);
+        // Drag-drop onto the 707 strip: an audio file on a lane pad
+        // loads that lane of this instance; elsewhere on the strip, the
         // selected lane. Native only.
         #[cfg(not(target_arch = "wasm32"))]
         {
             let dropped = ui.input(|i| i.raw.dropped_files.clone());
             let pos = ui.input(|i| i.pointer.latest_pos());
-            if let Some(pos) = pos.filter(|p| rect.contains(*p)) {
+            if let Some(pos) = pos.filter(|p| strip_rect.contains(*p)) {
                 for file in dropped {
                     let path = file.path();
                     if path.as_os_str().is_empty() {
@@ -1009,15 +1025,21 @@ impl LiveApp {
                     ) {
                         continue;
                     }
-                    let size = self.perf.skin.layout().size;
-                    let px = (pos.x - rect.left()) / rect.width().max(1.0) * size.x;
-                    let py = (pos.y - rect.top()) / rect.height().max(1.0) * size.y;
+                    // the strip's own margined fit, so the lane under
+                    // the drop is the lane drawn there
+                    let view = orb_ui::app::View::fit_size_margined(
+                        strip_rect,
+                        ui.ctx().pixels_per_point(),
+                        strip_size,
+                    );
+                    let p = view.to_panel(pos);
+                    let (px, py) = (p.x, p.y);
                     let mut lane = self.perf.instances[idx]
                         .panel
                         .sampler_inst
                         .saturating_sub(1)
                         .min(10);
-                    for c in &self.perf.skin.layout().controls {
+                    for c in &self.perf.strip_skin.layout().controls {
                         if c.section == "ondamoler"
                             && px >= c.x
                             && px < c.x + c.w
@@ -1061,12 +1083,17 @@ impl LiveApp {
             }
         }
         // Double tap/click on the rack: focus that instrument (by the
-        // rack band touched) and zoom in on it (phone, Elton 23:37).
-        if response.double_clicked()
-            && let Some(pos) = response.interact_pointer_pos()
-        {
-            let band = (((pos.y - rect.top()) / rect.height().max(1.0)) * 5.0) as usize;
-            let instrument = LiveInstrument::ALL[band.min(4)];
+        // rack band touched; the Classic rack has four rows) and zoom
+        // in on it (phone, Elton 23:37). On the 707 strip: the 707.
+        let strip_tap = strip_response.double_clicked();
+        if strip_tap || response.double_clicked() {
+            let instrument = if strip_tap {
+                LiveInstrument::Tr707
+            } else {
+                let pos = response.interact_pointer_pos().unwrap_or(rect.center());
+                let band = (((pos.y - rect.top()) / rect.height().max(1.0)) * 4.0) as usize;
+                LiveInstrument::ALL[band.min(3)]
+            };
             let mut effects = Vec::new();
             self.perf.rig.set_focus(idx, instrument, &mut effects);
             let _ = self.perf.apply_effects(effects);
