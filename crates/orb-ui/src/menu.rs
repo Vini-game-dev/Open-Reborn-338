@@ -1735,7 +1735,18 @@ impl App {
             Cmd::Open => crate::web::pick(crate::web::Pick::Song),
             Cmd::Save => self.save(),
             #[cfg(target_arch = "wasm32")]
-            Cmd::SaveGithub => self.github_open = true,
+            Cmd::SaveGithub => {
+                if self.github_form.path.trim().is_empty() {
+                    let name = self.doc.name();
+                    let name = if name.to_lowercase().ends_with(".rbs") {
+                        name
+                    } else {
+                        format!("{name}.rbs")
+                    };
+                    self.github_form.path = format!("songs/{name}");
+                }
+                self.github_open = true;
+            }
             #[cfg(not(target_arch = "wasm32"))]
             Cmd::SaveGithub => {}
             #[cfg(not(target_arch = "wasm32"))]

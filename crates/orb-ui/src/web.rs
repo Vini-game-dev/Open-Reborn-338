@@ -2857,10 +2857,10 @@ impl crate::app::App {
                 if let Ok(text) = serde_json::to_string(&form) {
                     let _ = storage_set(crate::autosave::GITHUB_KEY, &text);
                 }
-            } else if let Some(w) = window() {
-                if let Ok(Some(st)) = w.local_storage() {
-                    let _ = st.remove_item(crate::autosave::GITHUB_KEY);
-                }
+            } else if let Some(w) = window()
+                && let Ok(Some(st)) = w.local_storage()
+            {
+                let _ = st.remove_item(crate::autosave::GITHUB_KEY);
             }
             if !form.remember {
                 self.github_form.token.clear();

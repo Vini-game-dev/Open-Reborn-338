@@ -2,9 +2,9 @@
 
 - Ordem do Elton (17:11-17:13): web não salva o que o usuário faz; salvar direto no GitHub; qualquer usuário mexe numa faixa e deixa direto no GH.
 - **Causa provada no código:** só settings iam ao localStorage (`settings.rs`); documento/edições nunca persistiam — recarregar = documento novo/link.
-- **Correção:** autosave da .rbs composta em localStorage (`/Reborn-338/autosave.json`, debounce 1s, serial+modified), restauração em load simples (link/radio vencem), beforeunload só se autosave falhou. Estado antigo intacto (chave nova).
-- **GitHub:** File > Salvar no GitHub... — token pessoal do usuário só no navegador dele, só api.github.com. Direto no repo dele (Contents API, sha p/ update) ou contribuição de qualquer usuário: fork de rb-songs -> branch -> commit em songs/Contribuicoes -> PR com crédito do autor, moderação no merge, sem escrita no principal. Anônimo impossível no GitHub (auth exigida) — token fine-grained é o caminho.
-- Falta: testes/gates, revisor, QC, integração, deploy, prova salvar/recarregar no navegador.
+- **Correção:** autosave da .rbs composta em localStorage (`/Reborn-338/autosave.json`, primeira escrita imediata, cadência 2s com hash, nome+modified), restauração em load simples (link/radio vencem e não apagam), beforeunload armado enquanto edição não está coberta pelo autosave. Estado antigo intacto (chave nova).
+- **GitHub:** File > Salvar no GitHub... — token pessoal do usuário só no navegador dele, só api.github.com. Direto no repo dele (Contents API, sha p/ update) ou contribuição de qualquer usuário: fork de rb-songs (público, main) -> branch -> commit em songs/Contribuicoes -> PR com crédito do autor, moderação no merge, sem escrita no principal. Anônimo impossível no GitHub (auth exigida) — token fine-grained é o caminho.
+- **Fechamento 13/12:** commit ac055caa já em main + deploy Pages success (run 49167911509), wasm ao vivo com as strings da função; revisor independente MERGE; ajustes pós-revisão: cadência/primeira escrita, prefill songs/<nome>.rbs, valid_repo barra ./... Falta: prova salvar/recarregar no navegador real (Elton) e QC final.
 
 ## 2026-12-13 (Item 11: gate oficial Steinberg validator + pluginval — branch `gate-validators`, base `98112ce`, NÃO mergeado)
 

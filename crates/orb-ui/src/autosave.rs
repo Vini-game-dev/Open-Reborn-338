@@ -47,16 +47,27 @@ pub fn should_restore(has_link: bool, radio: bool) -> bool {
 /// the current edits. An unmodified document never overwrites the record
 /// (opening a link must not erase work in progress), except the
 /// modified->saved transition, which writes the saved state once.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct AutosaveClock {
     pub last_write: f64,
     pub last_hash: u64,
     pub was_modified: bool,
     pub ok: bool,
 }
+impl Default for AutosaveClock {
+    fn default() -> Self {
+        // first edit writes at once; the cadence only throttles later writes
+        AutosaveClock {
+            last_write: -10.0,
+            last_hash: 0,
+            was_modified: false,
+            ok: false,
+        }
+    }
+}
 impl AutosaveClock {
     pub fn due(&self, modified: bool, now: f64) -> bool {
-        (modified || self.was_modified) && now - self.last_write >= 5.0
+        (modified || self.was_modified) && now - self.last_write >= 2.0
     }
 }
 pub fn hash(bytes: &[u8]) -> u64 {
@@ -111,6 +122,7 @@ pub fn valid_repo(s: &str) -> bool {
     let mut it = s.trim().split('/');
     matches!((it.next(), it.next(), it.next()),
         (Some(o), Some(n), None) if !o.is_empty() && !n.is_empty()
+            && o != "." && o != ".." && n != "." && n != ".."
             && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c)))
 }
 pub fn valid_path(s: &str) -> bool {
@@ -240,6 +252,7 @@ mod tests {
         };
         assert!(!c.due(false, 20.0)); // unmodified never overwrites
         assert!(c.due(true, 20.0));
+        assert!(AutosaveClock::default().due(true, 0.5)); // first edit writes at once
         assert!(!c.due(true, 11.0));
         let saved = AutosaveClock {
             was_modified: true,
