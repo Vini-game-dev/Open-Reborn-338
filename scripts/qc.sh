@@ -116,8 +116,8 @@ if [ "${1:-}" = "--full" ]; then
     gate wasm_builds wasm_builds
     gate wasm_check scripts/wasm-check.sh
 
-    # ci.yml job: plugin validators (needs xvfb and the pinned pluginval
-    # download, as on the CI runner)
+    # ci.yml job: plugin validators (Steinberg validator + pluginval 5;
+    # needs xvfb, git, cmake; downloads cached in target/validators)
     gate plugin_bundle scripts/bundle-plugin-suite.sh --release --features orb-ui/app
     gate plugin_validate scripts/validate-plugin.sh
 fi

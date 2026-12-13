@@ -26,10 +26,18 @@ target_dir=${CARGO_TARGET_DIR:-$root/target}
 
 rm -rf "$target_dir/bundled"
 mkdir -p "$dir"
+# DIR may be relative; resolve it so it can be compared with the bundler's
+# own output folder below
+dir=$(cd "$dir" && pwd)
 (cd "$root" && cargo xtask bundle orb-plugin "$@")
 p=OpenRB-338.vst3
 [ -e "$target_dir/bundled/$p" ] || { echo "the bundler made no $p" >&2; exit 1; }
-cp -R "$target_dir/bundled/$p" "$dir/$p"
+# the default DIR is the bundler's own folder: copying the rack onto itself
+# fails ("cannot copy a directory into itself") and took the CI validators
+# job down on Linux and macOS; only copy when DIR is somewhere else
+if [ "$dir" != "$(cd "$target_dir/bundled" && pwd)" ]; then
+    cp -R "$target_dir/bundled/$p" "$dir/$p"
+fi
 # -R: a bundle is a folder (cp -R keeps a macOS bundle's signature files)
 for spec in "303:Reborn 303" "808:Reborn 808" "909:Reborn 909" "sampler:Reborn 3-M4T1C"; do
     f=${spec%%:*}

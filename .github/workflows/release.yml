@@ -327,6 +327,36 @@ jobs:
           path: dist/${{ matrix.target }}/OpenRB-338-Plugins-*.tar.gz
           if-no-files-found: error
 
+  validate:
+    # The official plugin gate, release level: Steinberg's validator with its
+    # extensive tests and pluginval at strictness 10 on the five bundles, on
+    # Linux, macOS and Windows (scripts/validate-plugin.sh, docs/building.md
+    # "Validating"). The draft release needs this job: a red validator means
+    # no release assets are published, never a masked failure.
+    name: plugin validators release (${{ matrix.os }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BUILD_REF }}
+      - name: Install the ALSA headers (cpal), xvfb (pluginval) and cmake (validator)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev xvfb libfreetype6 libx11-6 libxext6 libxrandr2 libxinerama1 libxcursor1 cmake
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: plugin
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/validators
+          key: validators-${{ runner.os }}-${{ hashFiles('scripts/validate-plugin.sh', 'scripts/validator/CMakeLists.txt') }}
+      - run: scripts/bundle-plugin-suite.sh --release --features orb-ui/app
+      - run: scripts/validate-plugin.sh --strictness 10 --extensive
+
   release:
     # The draft release (task-113), only for a tag (a run by hand on a branch, or any pull
     # request run, builds the artifacts and stops here; a pr input on a tag too). The one job
@@ -335,7 +365,7 @@ jobs:
     # release already published is not touched.
     name: draft release
     if: github.ref_type == 'tag' && github.event_name != 'pull_request' && !inputs.pr
-    needs: [prepare, package, dmg, installer, appimage, plugins-tarball]
+    needs: [prepare, package, dmg, installer, appimage, plugins-tarball, validate]
     runs-on: ubuntu-latest
     permissions:
       contents: write

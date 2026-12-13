@@ -179,7 +179,7 @@ The Windows build of OpenRB-338 is a GUI-subsystem exe (task-111), see "The Wind
 | `scripts/build.sh TARGET` | builds `orb`, `orb-play` and `OpenRB-338` (profile `dist`) for the target into `dist/<target>/bin/` |
 | `scripts/package.sh TARGET` | `build.sh`, then packs `dist/<target>/OpenRB-338-<YYYY.MMDD.HHMM>-<target>.tar.gz|zip` (`SKIP_BUILD=1` packs the existing `bin/`) |
 | `scripts/bundle-plugin-suite.sh [DIR]` | bundles the plugin suite (the rack and the four singles) into `DIR` (default `target/bundled`); the singles share one package, so each is bundled and moved aside before the next builds (below, "The plugin") |
-| `scripts/validate-plugin.sh [DIR]` | downloads the pinned pluginval and runs it on every `.vst3` in `DIR` (default `target/bundled`); exit 1 on a failure (below, "The plugin") |
+| `scripts/validate-plugin.sh [DIR] [--strictness N] [--extensive]` | the official plugin gate: Steinberg's validator (built from the pinned SDK) and pluginval on the five `.vst3` bundles in `DIR` (default `target/bundled`); exit 1 on any failure (below, "Validating") |
 | `scripts/package-plugins.sh TARGET` | packs the Linux plugin tarball `dist/<target>/OpenRB-338-Plugins-<YYYY.MMDD.HHMM>-<target>.tar.gz` from `dist/<target>/plugins/` (below, "The plugin") |
 | `scripts/wasm-check.sh` | renders the corpus natively and on wasm32-wasip1 under the pinned wasmtime and requires equal SHA-256s; exit 1 on a difference (below, "The wasm build") |
 | `scripts/web-demo.sh [--serve [PORT]]` | builds the web player's worklet module and test page into `target/web-demo/` and serves it at `http://localhost:PORT/` (below, "The web player") |
@@ -717,8 +717,8 @@ Actions are pinned to a commit SHA (the version in a comment). No workflow uses 
     alone and runs `orb render` on a committed song. This is what keeps `orb` free of the
     audio libraries (the `orb play` tests there use a stub `orb-play`; the real one is built and
     tested by the `test` jobs).
-  - `plugin validators` (task-204) on `ubuntu-22.04` and `macos-latest`: bundles the plugin and
-    runs `scripts/validate-plugin.sh` (pluginval).
+  - `plugin validators` on `ubuntu-22.04`, `macos-latest` and `windows-latest`: bundles the
+    suite and runs `scripts/validate-plugin.sh` (Steinberg validator + pluginval strictness 5).
   - `wasm32 build and wasm-vs-native renders` (task-169) on `ubuntu-latest`: `cargo build
     --locked --target wasm32-unknown-unknown -p orb-engine -p rbs -p rbm`, the web player's
     crates (task-171: `-p orb-player -p orb-worklet`, then `-p orb-web-demo`), the web page (task-172: `-p orb-web`, and its wasm32 clippy), then
@@ -1533,16 +1533,34 @@ command per bundle (e.g.):
 `sudo` for the one in `~/Library/Audio/Plug-Ins/VST3/`. Windows may show SmartScreen for the unsigned DLL the first
 time a host loads it. The dev tasks do not install into the user's plugin folders.
 
-**Validating.** `scripts/validate-plugin.sh` (after the bundling command above) runs, with
-a downloaded release asset pinned by version and SHA-256:
-- pluginval 1.0.4 at strictness level 5, no GUI tests, on every `.vst3` in the folder (the
-  rack and the four singles; it runs VST3 plugins; it
-  is used instead of Steinberg's validator, which has to be built from the SDK with CMake).
-It runs on macOS and Linux x86_64 (xvfb for pluginval there). `ci.yml`'s job `plugin validators`
-runs it on `ubuntu-22.04` and `macos-latest` on every push and pull request that is not
-docs-only, and fails on a validator error. The Windows bundles are not validated (pluginval has no
-script here; run `pluginval.exe --validate` by hand). clap-validator was dropped with
-the CLAP format (task-278).
+**Validating.** The official gate is `scripts/validate-plugin.sh` (after the bundling
+command above): every bundle of the suite (the rack and the four singles; a missing one
+fails the gate) must pass both validators, and any failure exits 1 naming the bundle and
+the validator — a gate that did not run did not pass (a missing git/cmake/compiler is a
+clear failure, never a skip):
+- Steinberg's official VST3 validator, built from the SDK pinned by commit in the script
+  (3.8.1; MIT since SDK 3.8, nothing vendored) with only the validator target
+  (`scripts/validator/CMakeLists.txt`; the SDK's own top level also builds GUI hosting
+  examples). `--extensive` adds its extensive tests (`-e`).
+- pluginval 1.0.4, pinned by version and SHA-256 per OS, at strictness 5 by default and
+  10 with `--strictness 10` (parameter fuzzing, thread-safety, state checks), no GUI tests.
+Downloads and the validator build cache under `target/validators/` (`VALIDATORS_CACHE`
+overrides; CI caches that folder keyed by the script). It runs on Linux x86_64 (xvfb for
+pluginval), macOS and Windows (Git Bash). Locally:
+
+```
+scripts/bundle-plugin-suite.sh --release --features orb-ui/app
+scripts/validate-plugin.sh                      # CI level: strictness 5
+scripts/validate-plugin.sh --strictness 10 --extensive   # release level
+```
+
+`ci.yml`'s job `plugin validators` runs the CI level on `ubuntu-22.04`, `macos-latest`
+and `windows-latest` on every push and pull request that is not docs-only;
+`release.yml`'s job `plugin validators release` runs the release level on the same three
+systems and the draft release needs it, so a red validator publishes nothing.
+`scripts/qc.sh --full` includes bundle + gate at CI level. clap-validator was dropped
+with the CLAP format (task-278). A validator is not a DAW: the manual Ableton/REAPER smoke
+stays (docs/plugin.md).
 
 ## What the system shows for an unsigned download
 
