@@ -1,0 +1,1 @@
+{"format":"reborn-controller-index","version":1,"maps":[{"id":"fuzz","name":"Fuzz","manufacturer":"Fuzz","model":"Seed","kind":"pads","port_patterns":["fuzz seed"],"file":"maps/fuzz.json","sha256":"00","controls":1,"confidence":"community"}]}

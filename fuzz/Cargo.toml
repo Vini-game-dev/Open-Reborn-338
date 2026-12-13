@@ -1,0 +1,71 @@
+# Fuzz targets for the parsers of untrusted bytes (docs/fuzz-audit.md).
+# The plugin state target lives in ../fuzz-state: orb-plugin pulls the
+# whole editor graph (egui/wgpu), and the other targets should not pay
+# that build in every CI job.
+# This crate is its own workspace: it is not a member of the root workspace,
+# so the normal build, clippy and test gates never build libFuzzer. Run it
+# with cargo-fuzz on the pinned nightly (scripts/fuzz.sh).
+[package]
+name = "orb-fuzz"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rbs = { path = "../crates/rbs" }
+rbm = { path = "../crates/rbm" }
+orb-engine = { path = "../crates/orb-engine" }
+orb-controllers = { path = "../crates/orb-controllers" }
+
+# Prevent this from interfering with workspaces
+[profile.release]
+debug = 1
+
+# The seed generator and clippy build this crate in dev; no debug info
+# keeps the target folder (the whole plugin graph) small.
+[profile.dev]
+debug = 0
+
+[[bin]]
+name = "rbs_song"
+path = "fuzz_targets/rbs_song.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "song_json"
+path = "fuzz_targets/song_json.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "rbm_mod"
+path = "fuzz_targets/rbm_mod.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "controller_map"
+path = "fuzz_targets/controller_map.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "midi_message"
+path = "fuzz_targets/midi_message.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "samples_aiff_pe"
+path = "fuzz_targets/samples_aiff_pe.rs"
+test = false
+doc = false
+

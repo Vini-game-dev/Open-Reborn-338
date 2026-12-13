@@ -67,7 +67,10 @@ one test in seconds; the full qc.sh run is the commit gate. After any
 ## CI on GitHub
 
 `ci.yml` (fmt, clippy+tests on three OSes, experimental flags, singles,
-orb-cli without audio libraries, wasm renders, plugin validators) and
-`standalone.yml` (release assets). After a push, check the run (API or the
+orb-cli without audio libraries, wasm renders, plugin validators),
+`fuzz-audit.yml` (cargo-audit + cargo-deny, and the parser fuzz targets
+of `fuzz/`: 30 s each on PR/push, 10 min weekly; docs/fuzz-audit.md) and
+`standalone.yml` (release assets). `--full` mirrors the audit and a
+30-second fuzz pass too (needs cargo-audit, cargo-deny, cargo-fuzz). After a push, check the run (API or the
 web) before calling work done; a red CI is a bug to fix before anything
 else. When a gate changes, change ci.yml and scripts/qc.sh together.
