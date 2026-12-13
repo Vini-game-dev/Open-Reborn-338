@@ -1287,9 +1287,27 @@ pub async fn start(canvas: web_sys::HtmlCanvasElement, worklet_url: &str) -> Res
                 app.settings = settings;
                 app.web_debug_panic = debug_panic;
                 app.web_debug_audio = debug_audio;
+                let restore =
+                    crate::autosave::should_restore(initial_link.is_some(), initial_radio);
                 app.web_nav.initial = initial_link;
                 app.web_nav.initial_radio = initial_radio;
                 app.action(|app| app.start(None));
+                // autosave restore: a plain load reopens what the user was doing
+                if restore
+                    && let Some(text) = storage_get(crate::autosave::AUTOSAVE_KEY)
+                    && let Some((name, modified, bytes)) = crate::autosave::Autosave::decode(&text)
+                    && let Ok(opened) = crate::session::open_bytes(&bytes, &name)
+                {
+                    let path = Path::new(SONGS_DIR).join(safe_name(&name));
+                    app.action(|a| a.adopt(&path, opened));
+                    app.doc.modified = modified;
+                    app.status = Some(format!("Restaurado do autosave: {name}"));
+                }
+                if let Some(text) = storage_get(crate::autosave::GITHUB_KEY)
+                    && let Ok(form) = serde_json::from_str(&text)
+                {
+                    app.github_form = form;
+                }
                 Ok(Box::new(app))
             }),
         )
@@ -1342,7 +1360,8 @@ impl crate::app::App {
         set_title(&self.page_title_text());
         self.web_nav_frame();
         self.web_radio_frame();
-        set_unsaved(self.doc.modified);
+        self.autosave_tick(ctx);
+        set_unsaved(self.doc.modified && !self.autosave_clock.ok);
         self.web_audio_frame();
         if let Some(link) = &mut self.link {
             let p = link.player();
@@ -2759,4 +2778,292 @@ fn file_name(p: &Path) -> String {
         || p.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     )
+}
+
+// ---- autosave + GitHub (web persistence) ------------------------------------------------------
+
+impl crate::app::App {
+    /// Autosave: the composed song to localStorage, debounced. Before this,
+    /// only settings persisted and a reload lost every edit.
+    fn autosave_tick(&mut self, ctx: &egui::Context) {
+        let now = ctx.input(|i| i.time);
+        if self.doc.modified && self.autosave_clock.ok {
+            // an edit after a good write: not covered until the next write
+            // (hash check below re-proves it; beforeunload stays armed)
+            self.autosave_clock.ok = false;
+        }
+        if !self.autosave_clock.due(self.doc.modified, now) {
+            return;
+        }
+        self.autosave_clock.last_write = now;
+        match self.song_bytes() {
+            Ok(bytes) => {
+                let h = crate::autosave::hash(&bytes);
+                if h == self.autosave_clock.last_hash && self.autosave_clock.last_hash != 0 {
+                    self.autosave_clock.ok = true;
+                    self.autosave_clock.was_modified = self.doc.modified;
+                    return;
+                }
+                let text =
+                    crate::autosave::Autosave::encode(&self.doc.name(), self.doc.modified, &bytes);
+                match storage_set(crate::autosave::AUTOSAVE_KEY, &text) {
+                    Ok(()) => {
+                        self.autosave_clock.last_hash = h;
+                        self.autosave_clock.ok = true;
+                        self.autosave_clock.was_modified = self.doc.modified;
+                    }
+                    Err(e) => {
+                        self.autosave_clock.ok = false;
+                        self.status = Some(format!("Autosave falhou (armazenamento cheio?): {e}"));
+                    }
+                }
+            }
+            Err(_) => self.autosave_clock.ok = false,
+        }
+    }
+
+    /// File > Salvar no GitHub: own repo direct, or contribution PR for anyone.
+    pub fn github_ui(&mut self, ctx: &egui::Context) {
+        if !self.github_open {
+            return;
+        }
+        let mut open = true;
+        let mut act: Option<bool> = None; // true=direct, false=contribution
+        egui::Window::new("Salvar no GitHub")
+            .open(&mut open)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label("Token pessoal: no seu repo, fine-grained (Contents). Para contribuir via PR em repo público, classic com public_repo (limitação do GitHub). Só vai para api.github.com.");
+                ui.horizontal(|ui| { ui.label("Token:"); ui.add(egui::TextEdit::singleline(&mut self.github_form.token).password(true)); });
+                ui.horizontal(|ui| { ui.label("Seu repo (dono/nome):"); ui.text_edit_singleline(&mut self.github_form.repo); });
+                ui.horizontal(|ui| { ui.label("Arquivo:"); ui.text_edit_singleline(&mut self.github_form.path); });
+                ui.horizontal(|ui| { ui.label("Autor (crédito):"); ui.text_edit_singleline(&mut self.github_form.author); });
+                ui.checkbox(&mut self.github_form.remember, "Lembrar token neste navegador");
+                ui.horizontal(|ui| {
+                    if ui.button("Salvar no meu repo").clicked() { act = Some(true); }
+                    if ui.button("Contribuir via PR").clicked() { act = Some(false); }
+                });
+                ui.label("Contribuir: fork + branch + commit + pull request para revisão. Sem escrita direta no repo principal.");
+            });
+        self.github_open = open;
+        if let Some(direct) = act {
+            self.github_open = false;
+            let form = self.github_form.clone();
+            if form.token.trim().is_empty() {
+                self.status = Some("GitHub: informe seu token pessoal.".into());
+                return;
+            }
+            if form.remember {
+                if let Ok(text) = serde_json::to_string(&form) {
+                    let _ = storage_set(crate::autosave::GITHUB_KEY, &text);
+                }
+            } else if let Some(w) = window() {
+                if let Ok(Some(st)) = w.local_storage() {
+                    let _ = st.remove_item(crate::autosave::GITHUB_KEY);
+                }
+            }
+            if !form.remember {
+                self.github_form.token.clear();
+            }
+            match self.song_bytes() {
+                Ok(bytes) => github_save(form, bytes, direct),
+                Err(e) => self.status = Some(e),
+            }
+        }
+    }
+}
+
+/// One GitHub REST call via fetch; returns (status, json text).
+async fn gh(token: &str, call: &crate::autosave::GhCall) -> Result<(u16, String), String> {
+    let w = window().ok_or("no window")?;
+    let headers = js_sys::Object::new();
+    let set = |o: &JsValue, k: &str, v: &str| {
+        let _ = js_sys::Reflect::set(o, &k.into(), &v.into());
+    };
+    set(&headers, "Authorization", &format!("Bearer {token}"));
+    set(&headers, "Accept", "application/vnd.github+json");
+    set(&headers, "Content-Type", "application/json");
+    let opts = js_sys::Object::new();
+    set(&opts, "method", call.method);
+    let _ = js_sys::Reflect::set(&opts, &"headers".into(), &headers);
+    if call.method != "GET" {
+        set(&opts, "body", &call.body.to_string());
+    }
+    let fetch: js_sys::Function = js_sys::Reflect::get(&w, &"fetch".into())
+        .map_err(js_text)?
+        .dyn_into()
+        .map_err(|_| "no fetch")?;
+    let p = fetch
+        .call2(&w, &call.url.clone().into(), &opts)
+        .map_err(js_text)?;
+    let resp = wasm_bindgen_futures::JsFuture::from(js_sys::Promise::resolve(&p))
+        .await
+        .map_err(js_text)?;
+    let status = js_sys::Reflect::get(&resp, &"status".into())
+        .ok()
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0) as u16;
+    let text_fn: js_sys::Function = js_sys::Reflect::get(&resp, &"text".into())
+        .map_err(js_text)?
+        .dyn_into()
+        .map_err(|_| "no text")?;
+    let tp = text_fn.call0(&resp).map_err(js_text)?;
+    let text = wasm_bindgen_futures::JsFuture::from(js_sys::Promise::resolve(&tp))
+        .await
+        .map_err(js_text)?
+        .as_string()
+        .unwrap_or_default();
+    Ok((status, text))
+}
+
+fn gh_get(url: String) -> crate::autosave::GhCall {
+    crate::autosave::GhCall {
+        method: "GET",
+        url,
+        body: serde_json::json!({}),
+    }
+}
+
+fn github_save(form: crate::autosave::GithubForm, bytes: Vec<u8>, direct: bool) {
+    wasm_bindgen_futures::spawn_local(async move {
+        let r = github_save_inner(&form, &bytes, direct).await;
+        picked(Picked::Status(match r {
+            Ok(m) => m,
+            Err(e) => format!("GitHub: {e}"),
+        }));
+    });
+}
+
+async fn github_save_inner(
+    form: &crate::autosave::GithubForm,
+    bytes: &[u8],
+    direct: bool,
+) -> Result<String, String> {
+    use crate::autosave::*;
+    let token = form.token.trim();
+    if direct {
+        if !valid_repo(&form.repo) || !valid_path(&form.path) {
+            return Err("Repo dono/nome e caminho .rbs válidos.".into());
+        }
+        let get = gh_get(format!(
+            "https://api.github.com/repos/{}/contents/{}",
+            form.repo.trim(),
+            encode_path(form.path.trim())
+        ));
+        let (st, text) = gh(token, &get).await?;
+        let sha = (st == 200)
+            .then(|| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .flatten()
+            .and_then(|v| v["sha"].as_str().map(String::from));
+        let call = direct_save(form, bytes, sha.as_deref())?;
+        let (st, text) = gh(token, &call).await?;
+        if (200..300).contains(&st) {
+            Ok(format!(
+                "Salvo no GitHub: {}/{}",
+                form.repo.trim(),
+                form.path.trim()
+            ))
+        } else {
+            Err(format!(
+                "HTTP {st}: {}",
+                text.chars().take(200).collect::<String>()
+            ))
+        }
+    } else {
+        let (st, text) = gh(token, &gh_get("https://api.github.com/user".into())).await?;
+        if st != 200 {
+            return Err(format!("token recusado (HTTP {st})"));
+        }
+        let user = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v["login"].as_str().map(String::from))
+            .ok_or("sem login")?;
+        let branch = format!("contrib-{}", js_sys::Date::now() as u64);
+        // fork first (idempotent), then base sha from the fork's main
+        let fork_call = GhCall {
+            method: "POST",
+            url: format!("https://api.github.com/repos/{CONTRIB_REPO}/forks"),
+            body: serde_json::json!({}),
+        };
+        let (st, text) = gh(token, &fork_call).await?;
+        if !(200..300).contains(&st) {
+            return Err(format!(
+                "fork HTTP {st}: {}",
+                text.chars().take(200).collect::<String>()
+            ));
+        }
+        let fork = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v["full_name"].as_str().map(String::from))
+            .unwrap_or_else(|| format!("{user}/{}", CONTRIB_REPO.split('/').nth(1).unwrap()));
+        let mut base_sha = String::new();
+        for _ in 0..10 {
+            let (st, text) = gh(
+                token,
+                &gh_get(format!(
+                    "https://api.github.com/repos/{fork}/git/ref/heads/main"
+                )),
+            )
+            .await?;
+            if st == 200 {
+                base_sha = serde_json::from_str::<serde_json::Value>(&text)
+                    .ok()
+                    .and_then(|v| v["object"]["sha"].as_str().map(String::from))
+                    .unwrap_or_default();
+                if !base_sha.is_empty() {
+                    break;
+                }
+            }
+            // fork still being created: wait a second
+            let p = js_sys::Promise::new(&mut |res, _| {
+                if let Some(w) = window() {
+                    let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(&res, 1000);
+                }
+            });
+            let _ = wasm_bindgen_futures::JsFuture::from(p).await;
+        }
+        if base_sha.is_empty() {
+            return Err("fork ainda criando; tente de novo".into());
+        }
+        let file = form.path.trim().rsplit('/').next().unwrap_or("musica.rbs");
+        let (st, text) = gh(
+            token,
+            &gh_get(format!(
+                "https://api.github.com/repos/{fork}/contents/{CONTRIB_DIR}/{}?ref=main",
+                encode_path(file)
+            )),
+        )
+        .await?;
+        let existing = (st == 200)
+            .then(|| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .flatten()
+            .and_then(|v| v["sha"].as_str().map(String::from));
+        let plan = contribution_plan(
+            form,
+            &user,
+            &fork,
+            &branch,
+            &base_sha,
+            existing.as_deref(),
+            bytes,
+        )?;
+        let mut pr_url = String::new();
+        for call in &plan[1..] {
+            let (st, text) = gh(token, call).await?;
+            if !(200..300).contains(&st) {
+                return Err(format!(
+                    "{} HTTP {st}: {}",
+                    call.url,
+                    text.chars().take(200).collect::<String>()
+                ));
+            }
+            if call.url.ends_with("/pulls") {
+                pr_url = serde_json::from_str::<serde_json::Value>(&text)
+                    .ok()
+                    .and_then(|v| v["html_url"].as_str().map(String::from))
+                    .unwrap_or_default();
+            }
+        }
+        Ok(format!("Pull request aberto para revisão: {pr_url}"))
+    }
 }

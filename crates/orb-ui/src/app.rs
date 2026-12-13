@@ -525,6 +525,12 @@ pub struct App {
     pub(crate) mod_downloads: crate::mod_download::ModDownloads,
     #[cfg(target_arch = "wasm32")]
     pub(crate) web_target: Option<crate::document::SaveSlot<crate::web::SaveTarget>>,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) autosave_clock: crate::autosave::AutosaveClock,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) github_open: bool,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) github_form: crate::autosave::GithubForm,
 }
 
 impl App {
@@ -682,6 +688,12 @@ impl App {
             doc_serial: 0,
             #[cfg(target_arch = "wasm32")]
             web_target: None,
+            #[cfg(target_arch = "wasm32")]
+            autosave_clock: Default::default(),
+            #[cfg(target_arch = "wasm32")]
+            github_open: false,
+            #[cfg(target_arch = "wasm32")]
+            github_form: Default::default(),
             #[cfg(target_arch = "wasm32")]
             web_nav: Default::default(),
             #[cfg(target_arch = "wasm32")]
@@ -2575,6 +2587,8 @@ impl App {
         self.mod_info_ui(&ctx);
         #[cfg(target_arch = "wasm32")]
         self.web_download_ui(&ctx);
+        #[cfg(target_arch = "wasm32")]
+        self.github_ui(&ctx);
         self.raise_windows(&ctx);
         self.poll_export(&ctx);
         if let Some(text) = self.clip_text.take() {

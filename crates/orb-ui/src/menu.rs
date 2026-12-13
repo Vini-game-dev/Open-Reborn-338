@@ -92,6 +92,8 @@ pub enum Cmd {
     Open,
     Save,
     SaveAs,
+    /// File > Salvar no GitHub... (web only): own repo or contribution PR.
+    SaveGithub,
     Export,
     /// File > Export Standard .rbs: the song as a plain ReBirth file, every fork
     /// chunk stripped (Step 5 of the 3-M4T1C's 909 rework).
@@ -1732,6 +1734,10 @@ impl App {
             #[cfg(target_arch = "wasm32")]
             Cmd::Open => crate::web::pick(crate::web::Pick::Song),
             Cmd::Save => self.save(),
+            #[cfg(target_arch = "wasm32")]
+            Cmd::SaveGithub => self.github_open = true,
+            #[cfg(not(target_arch = "wasm32"))]
+            Cmd::SaveGithub => {}
             #[cfg(not(target_arch = "wasm32"))]
             Cmd::SaveAs => self.open_browser(Mode::SaveSong),
             // the web has no in-app save dialog: the browser's own (`showSaveFilePicker`) or a
@@ -2774,6 +2780,9 @@ impl App {
             }
             if !plugin && item(ui, "Save As...", None) {
                 *cmd = Some(Cmd::SaveAs);
+            }
+            if !plugin && cfg!(target_arch = "wasm32") && item(ui, "Salvar no GitHub...", None) {
+                *cmd = Some(Cmd::SaveGithub);
             }
             // Ctrl/Cmd+I (task-310); disabled without a song, which a plugin always has
             if item_if(
