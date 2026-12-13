@@ -204,6 +204,28 @@ for spec in "303:Reborn 303" "808:Reborn 808" "909:Reborn 909" "sampler:Reborn 3
         exit 1
     }
     mv "$target_dir/bundled/orb-plugin-single.vst3" "$plugin_dir/$name"
+    # The VST3 binary inside must carry the bundle's name: Steinberg's
+    # validator (and hosts on Linux/Windows) look for "<Plugin>.so/.vst3"
+    # inside Contents/<arch>/, and the bundler left "orb-plugin-single"
+    # there when the folder was renamed above -- the singles did not load
+    # at all on Linux (CI run 49135762670). macOS finds the binary through
+    # Info.plist, so rename there too and point the plist at the new name.
+    bundle="$plugin_dir"/"$name"
+    base=${name%.vst3}
+    for bin in "$bundle"/Contents/*/orb-plugin-single*; do
+        [ -e "$bin" ] || continue
+        ext=
+        case "$bin" in
+            *.so) ext=.so ;;
+            *.vst3) ext=.vst3 ;;
+            *.dll) ext=.dll ;;
+        esac
+        mv "$bin" "$(dirname "$bin")/$base$ext"
+    done
+    if [ -f "$bundle/Contents/Info.plist" ]; then
+        sed -i.bak "s/orb-plugin-single/$base/g" "$bundle/Contents/Info.plist"
+        rm -f "$bundle/Contents/Info.plist.bak"
+    fi
 done
 echo "bundled the plugin suite -> $plugin_dir"
 echo "built $target -> $bin_dir"
