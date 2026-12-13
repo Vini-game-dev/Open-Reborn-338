@@ -124,8 +124,11 @@ apps leave the control to Learn); renaming one is not.
 
 `controllers/index.json` (`reborn-controller-index`, version 1)
 lists every device: id, name, manufacturer, model, kind, port
-patterns, map file, the map's SHA-256, control count and source
-confidence. It is generated, never hand-edited:
+patterns, map file, the map's SHA-256, control count, source
+confidence, and the source name, license and credit line copied
+from the map (additive: an older index without them still parses,
+and the dialog then says the credit/license live in the map file).
+It is generated, never hand-edited:
 `tools/controllers/build_index.py`.
 
 ## Adding a controller (no program change)
@@ -286,6 +289,22 @@ with one vocabulary:
   keeping/sharing (nothing is sent anywhere; offering it to the
   public library is the user's move). Import of an existing map
   file is in the same window.
+- **The dialog itself** (item 6, 13/12): one window shared by
+  standalone, Live PA and plugin (`orb-ui::controller_window`),
+  with its own light cream palette in every app — the dark chrome
+  made it near-black with weak text. Every text/background pair
+  measures at least 4.5:1 (WCAG ratio, unit-tested). Each device
+  and library entry is one full-width clickable row (48 px);
+  selection is border + fill + marker, never color alone; a map
+  that matches a connected device wears the badge "casou com seu
+  dispositivo" and is pre-selected. Both lists carry counters
+  (devices found; "X de Y mapas", naming the 40-row cap), each
+  library row shows controls, confidence, credit and license,
+  and the actions (use/test/generate) live once in the detail
+  panel under the lists — no repeated per-row button. Double
+  click on a library row uses that map. The plugin never shows
+  the badge (the host hides device identity); the web build has
+  no MIDI ports and says so in the window, library for reference.
 
 Declared divergences/follow-ups: Program Change still differs
 (plugin 0–31 on device channels; standalone/Live PA 32–63
