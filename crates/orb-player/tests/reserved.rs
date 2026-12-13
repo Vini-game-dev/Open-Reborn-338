@@ -70,10 +70,13 @@ fn a_song_reserves_one_pool() {
         "a sequencer holds one pool"
     );
     assert_eq!(copy, pool, "a tracks copy holds one pool");
-    // the empty song's pool, the three tracks copies, and the rest (devices, queues, snapshots:
-    // 700188 B when measured, task-082)
+    // the empty song's pool, the three tracks copies, and the rest: the
+    // spare Studio built on the main thread (task-409, so the callback
+    // never allocates it) and the engine's pre-built rack pool dominate
+    // (36_366_380 B measured 2026-12-13; the bound is a ratchet, not a
+    // target: it only moves with a named, measured reason)
     assert!(
-        player > 4 * pool && player < 4 * pool + 1_000_000,
+        player > 4 * pool && player < 4 * pool + 34_000_000,
         "{player}"
     );
 }

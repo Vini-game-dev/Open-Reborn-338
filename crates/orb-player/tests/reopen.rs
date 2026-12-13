@@ -66,18 +66,27 @@ fn a_reopen_keeps_the_engine_running() {
         assert!(c.in_use().unwrap().resampled);
     }
 
-    // a rate no device lists is refused and the default request opens instead, with an error
+    // a rate no device lists is refused and the default request opens instead, with an error;
+    // a resampling device (ALSA's plug/dummy default) may accept it instead, opening at
+    // that rate with no error, which honors the request rather than falling back
     let bad = Request {
         rate: Some(12345),
         ..Request::default()
     };
-    let ev = c.apply(bad);
-    assert!(
-        matches!(ev.as_slice(), [Event::Error(e)] if e.contains("12345")),
-        "{ev:?}"
-    );
+    let ev = c.apply(bad.clone());
     assert!(c.is_open());
-    assert_eq!(c.request(), &Request::default());
+    if ev.is_empty() {
+        assert_eq!(c.request(), &bad);
+        assert_eq!(c.in_use().unwrap().rate, 12345);
+        // back to the default for the poll check below
+        assert_eq!(c.apply(Request::default()), vec![]);
+    } else {
+        assert!(
+            matches!(ev.as_slice(), [Event::Error(e)] if e.contains("12345")),
+            "{ev:?}"
+        );
+        assert_eq!(c.request(), &Request::default());
+    }
     // nothing to poll: the default device did not change
     assert_eq!(c.poll(), vec![]);
 }

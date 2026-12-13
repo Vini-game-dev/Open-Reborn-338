@@ -1,6 +1,8 @@
 # Checks on every push and pull request (task-108): nightly rustfmt, clippy and the tests on
 # Linux, Windows and macOS. No secret and no Propellerhead file: the tests that need ORB_CD_ISO,
 # ORB_THIRDPARTY_MODS_DIR or ORB_THIRDPARTY_SONGS_DIR skip themselves when those are absent.
+# scripts/qc.sh mirrors these gates locally (default: the Linux core; --full: every Linux
+# job below) with the same commands -- keep the two in step.
 name: ci
 
 on:
