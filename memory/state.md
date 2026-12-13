@@ -5503,3 +5503,11 @@ fileira após a 909 (painel 625); strip egui do Live PA removida.
 Kit persiste em SMPL v4 append (vazio = byte-idêntico ao antigo);
 mecanismo de kits pronto p/ integrar junto com 707-kits-estilo
 (1ff9637). Sem merge/deploy nesta frente: revisor → QC → integração.
+
+Skin clássica sem 707 (12/12/2026, branch classic-sem-707, ordem
+do Elton 20:54): a view clássica volta à identidade original
+624x510, sem a fileira 707 (classic.tsv sem pattern_s3m/
+ondamoler/mixs3m/fx707). A tabela com a fileira vira
+classic-707.tsv, desenhada só pelo Live PA (classic_707()), que
+mantém a 707 dentro do rack nas duas instâncias. Clássica
+Modern, Moderno, plugin e single mantêm a 707.

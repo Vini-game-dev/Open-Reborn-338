@@ -804,7 +804,9 @@ fn the_classic_modern_skin_is_the_five_row_table_with_our_parts() {
         assert!(!classic_ids.contains(&id.to_string()), "{id}");
     }
     assert!(modern.parts().part("knob_707o_body").is_some());
-    assert!(classic.parts().part("knob_707o_body").is_none());
+    // the classic part set carries the 707 parts for the Live PA rack's
+    // classic-707 table; the classic view's own table above has no 707 row
+    assert!(classic.parts().part("knob_707o_body").is_some());
     assert!(!Arc::ptr_eq(&modern, &classic));
 
     let (_dir, file) = temp_settings(None);

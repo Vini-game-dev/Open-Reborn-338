@@ -270,8 +270,10 @@ impl PerfMode {
             state: LivePaState::default(),
             rig: LiveRig::new(2),
             audio: None,
-            // The literal Classic skin on both instances (Elton 11/12).
-            skin: orb_ui::skin::svg::classic(),
+            // The classic look with the 707 row inside the rack on both
+            // instances (Elton 11/12; the classic view itself has no 707,
+            // Elton 12/12, so the Live PA draws the classic-707 table).
+            skin: orb_ui::skin::svg::classic_707(),
             enter_warning: None,
             last_tempo: [0, 0],
             last_snap: [Snapshot::default(), Snapshot::default()],
@@ -1221,15 +1223,20 @@ mod tests {
         assert!(!perf.instances[0].is_loaded());
         assert!(!perf.instances[1].is_loaded());
         assert!(perf.audio.is_none());
-        // The literal Classic skin, not Modern or Classic Modern.
-        let classic = orb_ui::skin::svg::classic();
-        assert_eq!(perf.skin.layout().size, classic.layout().size);
+        // The classic look with the 707 row, not Modern or Classic Modern
+        // and not the classic view's own 510-high table.
+        let classic_707 = orb_ui::skin::svg::classic_707();
+        assert_eq!(perf.skin.layout().size, classic_707.layout().size);
+        assert_ne!(
+            perf.skin.layout().size,
+            orb_ui::skin::svg::classic().layout().size
+        );
         assert_ne!(
             perf.skin.layout().size,
             orb_ui::skin::svg::modern().layout().size
         );
-        // Classic and Classic Modern are both 625 high now (the 707 row
-        // inside the rack in every skin); the row is in the layout.
+        // The Live PA rack is 625 high (the 707 row inside the rack);
+        // the row is in the layout.
         assert_eq!(perf.skin.layout().size, egui::vec2(624.0, 625.0));
         assert!(perf.skin.layout().control("ondamoler.kit_name").is_some());
     }
