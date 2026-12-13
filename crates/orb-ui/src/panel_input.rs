@@ -32,35 +32,87 @@ fn id_name(id: DeckId) -> &'static str {
     }
 }
 
-/// The kit list overlay's click: when open, a click on an item chooses
-/// that kit and the frame's other controls take nothing. Returns true
-/// when the click was consumed.
+/// The kit list overlay's input: when open, a click on a row chooses
+/// that kit, the wheel and a drag scroll the long catalog, and the
+/// frame's other controls take nothing. Returns true when the input was
+/// consumed. Geometry shared with the paint (`kit_list_window`).
 pub fn kit_list_click(ui: &mut Ui, view: &View, layout: &Layout, panel: &mut Panel) -> bool {
     if !panel.sampler_kit_list {
         return false;
     }
-    let Some((x, y, w, item_h)) = crate::skin::svg::kit_list_rect(layout) else {
+    let catalog = crate::kit_library::catalog();
+    let Some((x, y, w, item_h, first, visible)) =
+        crate::skin::svg::kit_list_window(layout, catalog.len(), panel.sampler_kit_list_scroll)
+    else {
         return false;
     };
-    let h = item_h * crate::model::SAMPLER_KITS.len() as f32;
+    panel.sampler_kit_list_scroll = first;
+    let rect = view.rect(x, y, w, item_h * visible as f32);
+    // the wheel over the list scrolls it (rows, not pixels)
+    let wheel = ui.input(|i| {
+        i.pointer
+            .hover_pos()
+            .filter(|p| rect.contains(*p))
+            .map(|_| i.smooth_scroll_delta.y)
+            .unwrap_or(0.0)
+    });
+    if wheel != 0.0 {
+        let rows = (wheel / (item_h * view.scale.max(0.1))).round() as i32;
+        let rows = if rows == 0 {
+            wheel.signum() as i32
+        } else {
+            rows
+        };
+        scroll_kit_list(panel, catalog.len(), visible, -rows);
+        return true;
+    }
     let r = ui.interact(
-        view.rect(x, y, w, h),
+        rect,
         egui::Id::unique(("kit_list", x as i32, y as i32)),
-        Sense::click(),
+        Sense::click_and_drag(),
     );
+    if r.dragged() {
+        // a touch drag scrolls by whole rows, the remainder kept
+        panel.sampler_kit_list_drag -= r.drag_delta().y / view.scale.max(0.1);
+        let rows = (panel.sampler_kit_list_drag / item_h).trunc() as i32;
+        if rows != 0 {
+            panel.sampler_kit_list_drag -= rows as f32 * item_h;
+            scroll_kit_list(panel, catalog.len(), visible, rows);
+        }
+        return true;
+    }
     if r.clicked() {
         if let Some(pos) = r.interact_pointer_pos() {
             let p = view.to_panel(pos);
-            let i = ((p.y - y) / item_h).floor() as usize;
-            if let Some(name) = crate::model::SAMPLER_KITS.get(i) {
-                panel.choose_sampler_kit(name);
+            let i = first + ((p.y - y) / item_h).floor().max(0.0) as usize;
+            if let Some(entry) = catalog.get(i) {
+                let name = entry.name.clone();
+                panel.choose_sampler_kit(&name);
                 return true;
             }
         }
         panel.sampler_kit_list = false;
         return true;
     }
+    // a press elsewhere closes the list and takes nothing else this frame
+    let pressed_outside = ui.input(|i| {
+        i.pointer.button_pressed(egui::PointerButton::Primary)
+            && i.pointer.press_origin().is_some_and(|p| {
+                !rect.contains(p) && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
+            })
+    });
+    if pressed_outside {
+        panel.sampler_kit_list = false;
+        return true;
+    }
     false
+}
+
+/// Scroll the kit list by `rows` (positive: down the catalog), clamped.
+fn scroll_kit_list(panel: &mut Panel, total: usize, visible: usize, rows: i32) {
+    let max = total.saturating_sub(visible) as i32;
+    panel.sampler_kit_list_scroll =
+        (panel.sampler_kit_list_scroll as i32 + rows).clamp(0, max.max(0)) as usize;
 }
 
 pub fn deck_panel_input(

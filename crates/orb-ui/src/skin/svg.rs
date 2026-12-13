@@ -414,29 +414,30 @@ impl SvgSkin {
         );
     }
 
-    /// The kit list overlay: the catalog under the kit bar, the current
-    /// kit highlighted. Geometry shared with the controllers' hit test
-    /// ([`kit_list_rect`]).
+    /// The kit list overlay: the catalog (embedded, the GitHub library,
+    /// "User") over the kit bar, the current kit highlighted, scrolled
+    /// to the panel's first visible row. Geometry shared with the
+    /// controllers' hit test ([`kit_list_window`]).
     fn paint_kit_list(&self, ui: &Ui, view: &View, f: &Frame) {
         if !f.panel.sampler_kit_list {
             return;
         }
-        let Some((x, y, w, item_h)) = kit_list_rect(&self.layout) else {
+        let catalog = crate::kit_library::catalog();
+        let Some((x, y, w, item_h, first, visible)) =
+            kit_list_window(&self.layout, catalog.len(), f.panel.sampler_kit_list_scroll)
+        else {
             return;
         };
         let painter = ui.painter();
-        for (i, name) in crate::model::SAMPLER_KITS.iter().enumerate() {
-            let r = view.rect(x, y + item_h * i as f32, w, item_h);
-            let current = f.panel.sampler_kit_name() == *name;
-            painter.rect_filled(
-                r,
-                2.0 * view.scale,
-                if current {
-                    Color32::from_rgb(0x1a, 0x1a, 0x1a)
-                } else {
-                    Color32::from_rgb(0xdf, 0xe0, 0xdb)
-                },
-            );
+        // the overlay's plate, so rows read over whatever they cover
+        let plate = view.rect(x, y, w, item_h * visible as f32);
+        painter.rect_filled(plate, 3.0 * view.scale, Color32::from_rgb(0xdf, 0xe0, 0xdb));
+        for (row, entry) in catalog.iter().skip(first).take(visible).enumerate() {
+            let r = view.rect(x, y + item_h * row as f32, w, item_h);
+            let current = f.panel.sampler_kit_name() == entry.name;
+            if current {
+                painter.rect_filled(r, 2.0 * view.scale, Color32::from_rgb(0x1a, 0x1a, 0x1a));
+            }
             painter.rect_stroke(
                 r,
                 2.0 * view.scale,
@@ -444,22 +445,40 @@ impl SvgSkin {
                 egui::StrokeKind::Inside,
             );
             let galley = painter.layout(
-                name.to_string(),
+                entry.label.clone(),
                 egui::FontId::proportional(9.0 * view.scale),
                 if current {
                     Color32::WHITE
                 } else {
                     Color32::from_rgb(0x1a, 0x1a, 0x1a)
                 },
-                r.width(),
+                r.width() - 14.0 * view.scale,
             );
-            painter.galley(
+            painter.with_clip_rect(r).galley(
                 egui::pos2(
                     r.left() + 6.0 * view.scale,
                     r.center().y - galley.size().y / 2.0,
                 ),
                 galley,
                 Color32::WHITE,
+            );
+        }
+        // the scrollbar, when the catalog is longer than the window
+        if catalog.len() > visible {
+            let track = view.rect(x + w - 5.0, y + 2.0, 3.0, item_h * visible as f32 - 4.0);
+            painter.rect_filled(track, 1.5 * view.scale, Color32::from_rgb(0xb9, 0xba, 0xb2));
+            let thumb_h =
+                (track.height() * visible as f32 / catalog.len() as f32).max(10.0 * view.scale);
+            let travel = track.height() - thumb_h;
+            let thumb_y =
+                track.top() + travel * first as f32 / (catalog.len() - visible).max(1) as f32;
+            painter.rect_filled(
+                egui::Rect::from_min_size(
+                    egui::pos2(track.left(), thumb_y),
+                    egui::vec2(track.width(), thumb_h),
+                ),
+                1.5 * view.scale,
+                Color32::from_rgb(0x55, 0x58, 0x52),
             );
         }
     }
@@ -629,14 +648,36 @@ impl Skin for SvgSkin {
     }
 }
 
-/// The kit list overlay's rectangle in skin units: (x, y, w, item height),
-/// under the kit name LCD. None when the layout has no kit bar.
-pub fn kit_list_rect(layout: &Layout) -> Option<(f32, f32, f32, f32)> {
+/// The kit list overlay's window in skin units: (x, y, w, item height,
+/// first visible row, visible rows), anchored on the kit name LCD —
+/// below it when the panel has room, above it when it has not (the
+/// Modern 707 row sits low), at most 14 rows, wide enough for a kit's
+/// name, Camelot code, style and root. None when the layout has no kit
+/// bar (the Classic). Paint and hit test share this geometry.
+pub fn kit_list_window(
+    layout: &Layout,
+    total: usize,
+    scroll: usize,
+) -> Option<(f32, f32, f32, f32, usize, usize)> {
     let lcd = layout
         .controls
         .iter()
         .find(|c| c.id == "ondamoler.kit_name")?;
-    Some((lcd.x - 14.0, lcd.y + lcd.h + 2.0, lcd.w + 28.0, 16.0))
+    let item_h = 16.0;
+    let w = (lcd.w + 150.0).min((layout.size.x - 8.0).max(lcd.w + 28.0));
+    let x = (lcd.x - 14.0).clamp(4.0, (layout.size.x - w - 4.0).max(4.0));
+    let want = total.min(14);
+    let below = ((layout.size.y - (lcd.y + lcd.h + 2.0)) / item_h).floor();
+    let above = ((lcd.y - 2.0) / item_h).floor();
+    let (visible, y) = if below >= want as f32 || below >= above {
+        let visible = (below.max(1.0) as usize).min(want).max(1);
+        (visible, lcd.y + lcd.h + 2.0)
+    } else {
+        let visible = (above.max(1.0) as usize).min(want).max(1);
+        (visible, lcd.y - 2.0 - item_h * visible as f32)
+    };
+    let first = scroll.min(total.saturating_sub(visible));
+    Some((x, y, w, item_h, first, visible))
 }
 
 /// The classic skin's layout table: `assets/ui/classic.tsv` (the upstream
