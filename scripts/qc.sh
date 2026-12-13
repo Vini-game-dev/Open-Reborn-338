@@ -58,6 +58,9 @@ gate() {
 }
 
 # --- the CI core (ci.yml jobs: fmt, test, wasm clippy), same commands ---
+# design: contraste medido, alvo mínimo calculado e (com --shots) screenshots
+# em três tamanhos; só stdlib, sem display (docs/design-qc.md)
+gate design python3 tools/design_qc.py
 
 # rustfmt.toml uses unstable options, so formatting is checked with the
 # pinned nightly, exactly as CI's fmt job does

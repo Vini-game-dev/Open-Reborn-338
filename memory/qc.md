@@ -30,6 +30,7 @@ The default run, identical commands to ci.yml:
 
 | gate | command | ci.yml job |
 | --- | --- | --- |
+| design | `python3 tools/design_qc.py` (docs/design-qc.md) | design-qc |
 | fmt | `cargo +nightly-2026-10-18 fmt --all --check` | fmt |
 | clippy | `cargo clippy --workspace --exclude orb-plugin-single --all-targets --locked -- -D warnings` | test |
 | test | `cargo test --workspace --exclude orb-plugin-single --locked --no-fail-fast` | test |

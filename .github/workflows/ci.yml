@@ -207,3 +207,35 @@ jobs:
       - run: cargo build --locked --target wasm32-unknown-unknown -p orb-web
       - run: cargo clippy --locked --target wasm32-unknown-unknown -p orb-web --all-targets -- -D warnings
       - run: scripts/wasm-check.sh
+
+  design-qc:
+    # Gate de design QC (docs/design-qc.md): contraste medido e alvo mínimo
+    # calculado a partir do código real, só com a stdlib do Python — sem
+    # display e sem hardware. Os screenshots nos três tamanhos são capturados
+    # sob Xvfb e validados em seguida. O fallback sem screenshots vale SÓ p/
+    # o exit 2 do script de captura (sem binário ou sem display/Xvfb): qualquer
+    # outro exit (crash do binário, erro de escrita) reprova o job — mascarar
+    # falha de captura como "indisponível" esconderia regressão de verdade.
+    name: design QC (contraste, alvos, screenshots)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 tools/design_qc.py
+      - run: python3 -m unittest tools/design_qc_test.py
+      - name: Install the ALSA and X11 headers and xvfb (screenshots)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libxcb1-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev xvfb
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: design-qc
+      - name: Capturar e validar os screenshots (menor/médio/maior)
+        run: |
+          cargo build --locked -p orb-ui --bin OpenRB-338
+          status=0
+          scripts/design-qc-shots.sh target/debug/OpenRB-338 /tmp/design-qc-shots || status=$?
+          case "$status" in
+            0) python3 tools/design_qc.py --shots /tmp/design-qc-shots ;;
+            2) echo "captura indisponível (sem binário/display); screenshots não validados"
+               python3 tools/design_qc.py ;;
+            *) echo "captura de screenshots falhou (exit $status)" >&2
+               exit "$status" ;;
+          esac
