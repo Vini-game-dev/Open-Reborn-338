@@ -491,7 +491,13 @@ fn hit(ui: &mut Ui, p: Placed, view: &View) -> Response {
 fn first_press(ui: &Ui, p: Placed, r: &Response) -> bool {
     let (id, mut g) = gesture(ui, p);
     let down = r.is_pointer_button_down_on();
-    let first = down && !g.down;
+    // a quick touch tap can press and release inside one frame (the web
+    // page queues both between animation frames): `down` is already
+    // false, so the press would be lost and the button would seem stuck
+    // (the kit list's V, Elton 14/12) — the click still counts, once:
+    // a normal press already fired on its down frame (`g.down`), so its
+    // release click must not fire again
+    let first = (down || r.clicked()) && !g.down;
     g.down = down;
     ui.data_mut(|d| d.insert_temp(id, g));
     first
