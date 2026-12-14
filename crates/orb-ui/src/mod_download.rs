@@ -248,6 +248,7 @@ impl crate::app::App {
                     }
                     match r {
                         Ok(index) => {
+                            crate::drum_kits::publish_index(&index);
                             self.mod_downloads.index = IndexState::Ready(index);
                             self.start_pending_downloads();
                         }
@@ -635,7 +636,21 @@ impl crate::app::App {
         match done.result {
             Ok(path) => {
                 self.refresh_mods();
-                if self.doc.mod_name == done.name {
+                // a kit bar choice waiting on this mod applies to its
+                // machine(s) now (Elton, 14/12)
+                if self.doc.kit_names.contains(&done.name)
+                    && self.doc.kit_names[0] != self.doc.kit_names[1]
+                {
+                    let mut kits = self.doc.kits.clone();
+                    for m in 0..2 {
+                        if self.doc.kit_names[m] == done.name {
+                            kits[m] = Kit::Mod(path.clone());
+                        }
+                    }
+                    let names = self.doc.kit_names.clone();
+                    self.apply_drum_kits(kits, names, None);
+                    self.status = Some(format!("O kit \"{}\" foi baixado e já toca.", done.name));
+                } else if self.doc.mod_name == done.name {
                     self.use_kit(Kit::Mod(path.clone()));
                     if self.doc.kit == Kit::Mod(path) {
                         self.status = Some(format!(

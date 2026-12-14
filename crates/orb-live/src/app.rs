@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use egui::{RichText, Ui};
-use orb_live_pa::catalog::{Catalog, CatalogSong, LoadedSong, load_catalog_song};
+use orb_live_pa::catalog::{Catalog, CatalogSong, LoadedSong, load_catalog_song, load_mod_kit};
 use orb_live_pa::instance::InstanceId;
 #[cfg(not(target_arch = "wasm32"))]
 use orb_live_pa::midi::LiveConfig;
@@ -66,6 +66,14 @@ struct LoadDone {
     id: InstanceId,
     song: CatalogSong,
     loaded: Result<LoadedSong, String>,
+}
+
+struct KitDone {
+    id: InstanceId,
+    machine: usize,
+    name: String,
+    samples: Arc<orb_engine::samples::SampleSet>,
+    warning: Option<String>,
 }
 
 /// Zoom limits of the two-instance view (pinch on the phone).
@@ -160,6 +168,8 @@ pub struct LiveApp {
     loading: [bool; 2],
     load_tx: Sender<LoadDone>,
     load_rx: Receiver<LoadDone>,
+    kit_tx: Sender<KitDone>,
+    kit_rx: Receiver<KitDone>,
     cache_dir: PathBuf,
     #[cfg(not(target_arch = "wasm32"))]
     rec: Option<Recorder>,
@@ -231,6 +241,7 @@ impl LiveApp {
             }
         }
         let (load_tx, load_rx) = channel();
+        let (kit_tx, kit_rx) = channel();
         let (catalog_tx, catalog_rx) = channel::<Result<Catalog, String>>();
         #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
@@ -259,6 +270,8 @@ impl LiveApp {
             loading: [false; 2],
             load_tx,
             load_rx,
+            kit_tx,
+            kit_rx,
             cache_dir: base.join("cache"),
             #[cfg(not(target_arch = "wasm32"))]
             rec: None,
@@ -312,6 +325,13 @@ impl LiveApp {
                     styles.sort();
                     styles.dedup();
                     self.catalog_styles = styles;
+                    orb_ui::drum_kits::publish_local(
+                        cat.mods
+                            .iter()
+                            .filter(|m| m.recrypted)
+                            .filter_map(|m| m.name.clone())
+                            .collect(),
+                    );
                     self.catalog = Some(Arc::new(cat));
                 }
                 Ok(Err(e)) => self.catalog_error = Some(e),
@@ -346,6 +366,8 @@ impl LiveApp {
                         song,
                         samples: Some(builtin_samples()),
                         warning: None,
+                        kit_names: orb_ui::document::kit_names_of(&source),
+                        kit_samples: [Some(builtin_samples()), Some(builtin_samples())],
                     };
                     let _ = self.perf.load_instance(id, loaded, title.into(), None);
                 }
@@ -1278,7 +1300,19 @@ impl LiveApp {
                     source,
                     song,
                     samples: Some(builtin_samples()),
-                    warning: None,
+                    warning: {
+                        let names = orb_ui::document::kit_names_of(&source);
+                        names
+                            .iter()
+                            .find(|n| *n != orb_cli::mods::STANDARD)
+                            .map(|n| {
+                                format!(
+                                    "O kit \"{n}\" da música não foi resolvido do arquivo local; toca o kit Standard."
+                                )
+                            })
+                    },
+                    kit_names: orb_ui::document::kit_names_of(&source),
+                    kit_samples: [Some(builtin_samples()), Some(builtin_samples())],
                 })
             });
         match result {
@@ -1670,9 +1704,61 @@ impl eframe::App for LiveApp {
                     self.status =
                         Some("707: solte um arquivo de áudio na página para carregar".into());
                 }
+            } else if let Some(rest) = s.strip_prefix("drumkit:") {
+                // a kit-bar choice: download the mod (cache offline)
+                // and apply it to that machine when it lands
+                let mut it = rest.splitn(3, ':');
+                let idx: usize = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                let machine: usize = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                let name = it.next().unwrap_or_default().to_string();
+                let id = InstanceId::from_index(idx.min(1));
+                self.status = Some(format!("Baixando kit {name}…"));
+                let tx = self.kit_tx.clone();
+                let catalog = self.catalog.as_deref().cloned().unwrap_or_default();
+                let cache_dir = self.cache_dir.clone();
+                #[cfg(not(target_arch = "wasm32"))]
+                std::thread::spawn(move || {
+                    let (samples, warning) = orb_live_pa::catalog::block_on(load_mod_kit(
+                        &catalog,
+                        &name,
+                        &cache_dir,
+                        &builtin_samples(),
+                    ));
+                    let _ = tx.send(KitDone {
+                        id,
+                        machine,
+                        name,
+                        samples,
+                        warning,
+                    });
+                });
+                #[cfg(target_arch = "wasm32")]
+                wasm_bindgen_futures::spawn_local(async move {
+                    let (samples, warning) =
+                        load_mod_kit(&catalog, &name, &cache_dir, &builtin_samples()).await;
+                    let _ = tx.send(KitDone {
+                        id,
+                        machine,
+                        name,
+                        samples,
+                        warning,
+                    });
+                });
             } else {
                 self.status = Some(s);
             }
+        }
+        while let Ok(done) = self.kit_rx.try_recv() {
+            self.perf
+                .apply_drum_kit(done.id, done.machine, done.name.clone(), done.samples);
+            self.status = done.warning.or_else(|| {
+                Some(format!(
+                    "Instância {} · Kit {} na {}",
+                    done.id.name(),
+                    done.name,
+                    ["808", "909"][done.machine.min(1)]
+                ))
+            });
         }
         self.drain_catalog();
         self.drain_loads();

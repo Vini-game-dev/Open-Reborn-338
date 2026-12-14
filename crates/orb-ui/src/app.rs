@@ -1348,7 +1348,8 @@ impl App {
         // and knob values take over (the panel's Edit re-sends the settings
         // box below). A bar applies once; the user's edits at a fixed bar are
         // not overridden until the bar changes.
-        let (edits, loads, auditions, kits) = crate::studio::studio_frame_events(&mut self.panel);
+        let (edits, loads, auditions, kits, drum_kits) =
+            crate::studio::studio_frame_events(&mut self.panel);
         let settings = edits.then(|| self.sampler_settings());
         if let Some(link) = &mut self.link {
             for (lane, step) in auditions {
@@ -1408,6 +1409,9 @@ impl App {
                 self.panel.sampler_kit = self.kit_applied.clone();
                 self.status = Some(format!("Kit {kit} não está na biblioteca de kits"));
             }
+        }
+        for (machine, name) in drum_kits {
+            self.apply_drum_kit(machine, &name);
         }
         self.kit_poll();
         self.studio_poll();
