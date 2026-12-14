@@ -513,6 +513,9 @@ mod tests {
                 sha256: "0".repeat(64),
                 controls: 1,
                 confidence: Confidence::Verified,
+                source_name: "manual".into(),
+                license: "GPL-3.0-only".into(),
+                credit: "teste".into(),
             }],
         };
         let out = scan(

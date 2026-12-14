@@ -111,6 +111,23 @@ impl Builder<'_> {
         self.push(id, kind, part, x, y, Extra::Plain);
     }
 
+    /// A control of a given size with no part of its own (the 707's LCD
+    /// text and ORG sliders, painted by the skin from the panel state).
+    fn rect(&mut self, id: &str, kind: &'static str, x: f32, y: f32, w: f32, h: f32) {
+        self.layout.ctls.push(Ctl {
+            id: format!("{}.{}", self.section, id),
+            section: self.section.clone(),
+            kind,
+            part: "-".into(),
+            x: self.ox + x,
+            y: self.oy + y,
+            w,
+            h,
+            extra: Extra::Plain,
+            params: String::new(),
+        });
+    }
+
     fn knob(&mut self, id: &str, design: usize, x: f32, y: f32, v: f32) {
         self.knob_of("knob", id, design, x, y, v);
     }
@@ -892,15 +909,15 @@ fn tr909_flip(b: &mut Builder) {
 /// The 3-M4T1C's step keys: their left edges are 35.5 + 25.7 i, their tops
 /// 85.4 — the 909's keys, spread like the 909's so the row runs to the MIX
 /// column (no wave screen anymore: the knobs took the wave's band).
-pub const STEP_X0_S3M: f32 = 35.5;
+pub const STEP_X0_S3M: f32 = 152.0;
 /// The 3-M4T1C's step keys' spacing (the 909's keys, spread: 21 * 448/366).
-pub const STEP_DX_S3M: f32 = 25.7;
-pub const STEP_Y_S3M: f32 = 85.4;
+pub const STEP_DX_S3M: f32 = 18.1;
+pub const STEP_Y_S3M: f32 = 95.6;
 
 /// The 3-M4T1C's lane pads: AC and the 11 instruments, 23.3 apart from x 80.8.
-pub const PAD_X0_S3M: f32 = 80.8;
-pub const PAD_DX_S3M: f32 = 23.3;
-pub const PAD_Y_S3M: f32 = 1.0;
+pub const PAD_X0_S3M: f32 = 5.3;
+pub const PAD_DX_S3M: f32 = 36.7;
+pub const PAD_Y_S3M: f32 = 34.0;
 
 /// The 3-M4T1C's LEVEL row: (id, x, demo value) — one knob per lane, except the
 /// hi-hats, which share the 909's single `hh_level` between the CH and OH places.
@@ -955,43 +972,88 @@ pub const F2_S3M: [(&str, f32, f32); 4] = [
 ];
 
 fn ondamoler(b: &mut Builder) {
-    // the machines' plate, under the TR-909: 518 x 115 at the column's x, inside
-    // the wood — the 909's full row width, so the row reads as its sibling; the
-    // pattern column sits at the row's left bay and the MIX column at its right
-    // end (drawn over the plate's last 70 px)
-    b.section("ondamoler", "bg_ondamoler", 90.0, 625.0);
-    // the header: the twelve lane pads (AC and the 11 instruments) and the load pill
-    for i in 0..12 {
+    // The RBR 707's new row (approved 12/12/2026): kit bar with LCDs,
+    // labeled lane pads, colored ORG sliders / PANEL 1 / PANEL 2 knobs,
+    // page + ALT toggles and the step keys — inside the rack in the old
+    // row's place, PATTERN and MIX columns untouched. Useful width 448
+    // (the MIX column covers the plate's last 70 px).
+    b.section("ondamoler", "bg_ondamoler_707", 90.0, 625.0);
+    // the kit bar: KIT prev/name/next/list, PTN, BANCO, LOAD SAMPLE
+    b.part("kit_prev", "trigger", "btn707_prev_rest", 24.0, 4.0);
+    b.rect("kit_name", "lcd", 38.0, 4.0, 78.0, 16.0);
+    b.part("kit_next", "trigger", "btn707_next_rest", 118.0, 4.0);
+    b.part("kit_list", "trigger", "btn707_list_rest", 132.0, 4.0);
+    b.part("ptn_prev", "trigger", "btn707_prev_rest", 174.0, 4.0);
+    b.rect("ptn_name", "lcd", 188.0, 4.0, 58.0, 16.0);
+    b.part("ptn_next", "trigger", "btn707_next_rest", 248.0, 4.0);
+    b.part("bank_prev", "trigger", "btn707_prev_rest", 296.0, 4.0);
+    b.rect("bank_name", "lcd", 310.0, 4.0, 52.0, 16.0);
+    b.part("bank_next", "trigger", "btn707_next_rest", 364.0, 4.0);
+    b.part("load", "trigger", "btn707_load_rest", 380.0, 4.0);
+    // the selected lane + sample name, always on screen
+    b.rect("sample_name", "lcd", 4.0, 23.0, 440.0, 10.0);
+    b.params("font=7".into());
+    // the lane pads, label + family color
+    let lanes = [
+        "ac", "bd", "sd", "lt", "mt", "ht", "rs", "cp", "ch", "oh", "cc", "rc",
+    ];
+    for (i, lane) in lanes.into_iter().enumerate() {
+        let x = 4.0 + (440.0 / 12.0) * i as f32 + 1.3;
         b.part(
             &format!("lane{}", i + 1),
             "toggle",
-            "step909_0",
-            PAD_X0_S3M + PAD_DX_S3M * i as f32,
-            PAD_Y_S3M,
+            &format!("pad707_{lane}_off"),
+            x,
+            34.0,
         );
-        b.params("on=step909_1 off=step909_0".to_string());
     }
-    b.part("load", "trigger", "btn_pill_17x10_rest", 374.6, 3.0);
-    // the pattern block lives in the row's own pattern column now (`pattern5`),
-    // like the 909's; the knob rows sit where the wave screen used to be.
-    // the knob rows: LEVEL for every lane (AC's is the accent), then TUNE and DECAY
-    for (id, x, v) in LEVEL_S3M {
-        b.knob(id, KNOB_909, x, 28.0, v);
+    // ORG: one colored level slider per pad column (CH/OH share the HH
+    // byte through the oh_level alias)
+    let sliders = [
+        ("accent", "#8a8d84"),
+        ("bd_level", "#e8641e"),
+        ("sd_level", "#e8b81e"),
+        ("lt_level", "#3fa34d"),
+        ("mt_level", "#3fa34d"),
+        ("ht_level", "#3fa34d"),
+        ("rs_level", "#e8b81e"),
+        ("cp_level", "#e8b81e"),
+        ("hh_level", "#2e7fc2"),
+        ("oh_level", "#2e7fc2"),
+        ("cc_level", "#2e7fc2"),
+        ("rc_level", "#2e7fc2"),
+    ];
+    for (i, (id, ink)) in sliders.into_iter().enumerate() {
+        let cx = 4.0 + (440.0 / 12.0) * i as f32 + 440.0 / 24.0;
+        b.rect(id, "slider", cx - 7.0, 54.0, 14.0, 36.0);
+        b.params(format!("page=0 span=36 ink={ink}"));
     }
-    for (id, x, v) in TUNE_S3M {
-        b.knob(id, KNOB_909, x, 49.0, v);
+    // PANEL 1: tune/decay/flam knobs, two rows in the same band
+    for (j, (id, _, v)) in TUNE_S3M.into_iter().enumerate() {
+        let (row, col) = (j / 7, j % 7);
+        let x = 30.0 + 58.0 * col as f32;
+        let y = 53.0 + 20.0 * row as f32;
+        b.knob(id, KNOB_909, x, y, v);
+        let p = b.layout.ctls.last().unwrap().params.clone();
+        b.params(format!("{p} page=1"));
     }
-    // the 707's sequencer row (F2): the selected lane's last step, scale and
-    // shuffle, and the pattern's common scale
-    for (id, x, v) in F2_S3M {
-        b.knob(id, KNOB_909, x, 70.0, v);
+    // PANEL 2: the sequencer knobs (last step, scale, shuffle, common)
+    for (j, (id, _, v)) in F2_S3M.into_iter().enumerate() {
+        let x = 60.0 + 90.0 * j as f32;
+        b.knob(id, KNOB_909, x, 62.0, v);
+        let p = b.layout.ctls.last().unwrap().params.clone();
+        b.params(format!("{p} page=2"));
     }
-    // the sixteen step keys of the selected lane, on the 909's strip geometry
+    // page + ALT toggles and the step keys
+    b.part("page_org", "toggle", "btn707_org_off", 4.0, 96.0);
+    b.part("page_panel1", "toggle", "btn707_panel1_off", 34.0, 96.0);
+    b.part("page_panel2", "toggle", "btn707_panel2_off", 74.0, 96.0);
+    b.part("alt_mode", "toggle", "btn707_alt_off", 114.0, 96.0);
     for i in 0..16 {
         b.part(
             &format!("step{}", i + 1),
             "steps",
-            "step909_0",
+            "step707_0",
             STEP_X0_S3M + STEP_DX_S3M * i as f32,
             STEP_Y_S3M,
         );
@@ -1911,8 +1973,9 @@ pub fn compose(parts: &[Part], l: &Layout) -> String {
         }
         match &c.extra {
             Extra::Plain => {
-                // `area` is the click area, not a part
-                if c.kind != "area" {
+                // `area` is the click area, not a part; the 707's `lcd`
+                // and `slider` are painted by the skin, no part either
+                if c.kind != "area" && c.kind != "lcd" && c.kind != "slider" {
                     s.g_at(c.x, c.y).raw(&get(&c.part).body).end_g();
                 }
             }

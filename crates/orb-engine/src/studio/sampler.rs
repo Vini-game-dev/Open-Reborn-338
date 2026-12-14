@@ -1,5 +1,11 @@
 //! Eleven sample lanes on the TR-909's pattern machine: the 3-M4T1C plays one sample per
-//! instrument column, with the 909's patterns, accent and flam.
+//! instrument column, with the 909's patterns, accent and flam. The 707's four
+//! alternate-sound lanes (BD, SD, RS, CP) carry a second sample (the kits'
+//! BD2/SD2/RS2/CP2): an ALT step (value 2, 4 with flam) on one of them plays
+//! the alternate sample at the plain hit's gain, as the 707 does — the accent
+//! column is the loudness. A lane with no alternate sample loaded keeps the
+//! old reading of value 2 (the strong hit), so songs and kits from before the
+//! alternate samples sound exactly as they did.
 //!
 //! The pattern bank and the per-instrument parameters live in the [`super::Settings`] box that
 //! travels to the audio thread ([`super::Settings::sampler_patterns`] and
@@ -17,6 +23,17 @@ mod tests;
 
 /// The instrument columns: 11, BD SD LT MT HT RS CP CH OH CC RC, plus the AC column.
 pub const LANES: usize = 11;
+/// The lanes with an alternate sample, in alt order: BD, SD, RS, CP (the
+/// kits' BD2/SD2/RS2/CP2; `rbs::SMPL_ALT_LANES`, the same list).
+pub const ALT_LANES: [usize; 4] = [0, 1, 5, 6];
+/// How many alternate samples the row carries.
+pub const ALT_COUNT: usize = 4;
+
+/// The alt slot of lane `lane`, when the lane has an alternate sample.
+pub fn alt_index(lane: usize) -> Option<usize> {
+    ALT_LANES.iter().position(|&l| l == lane)
+}
+
 /// The voice pool of each column (as the old sampler's).
 const VOICES: usize = 4;
 /// The flam interval's divisor, the 909's (`tr909` keeps the original's constant private).
@@ -188,6 +205,8 @@ impl Lane {
 #[derive(Clone, Copy)]
 struct Voice {
     active: bool,
+    /// The voice plays the lane's alternate sample (an ALT step).
+    alt: bool,
     position: f64,
     age: usize,
     /// The accent multiplier at the trigger (0.8, 2.0 or 1.5, times the accent).
@@ -201,6 +220,7 @@ impl Default for Voice {
     fn default() -> Self {
         Self {
             active: false,
+            alt: false,
             position: 0.0,
             age: 0,
             gain: 0.0,
@@ -212,6 +232,8 @@ impl Default for Voice {
 
 pub struct Sampler {
     pub waves: [Option<Box<Wave>>; LANES],
+    /// The alternate samples, in [`ALT_LANES`] order.
+    pub alt_waves: [Option<Box<Wave>>; ALT_COUNT],
     voices: [[Voice; VOICES]; LANES],
     tails: [[f64; 2]; LANES],
     table: Vec<[f64; 16]>,
@@ -239,9 +261,11 @@ pub struct Sampler {
     /// The accent gain of the hit that armed the lane's flam (the flam
     /// re-trigger plays at 1.5 times it, like the 909's).
     lane_flam_gain: [f32; LANES],
+    /// The armed flam plays the alternate sample (a value-4 ALT step).
+    lane_flam_alt: [bool; LANES],
     /// The sub-step re-triggers pending per lane: (tick, gain), up to 3
     /// (quadruples), fired by a later call past their tick.
-    lane_sub_pending: [[Option<(f64, f32)>; 3]; LANES],
+    lane_sub_pending: [[Option<(f64, f32, bool)>; 3]; LANES],
     /// The triggers this block fired, (lane, gain), for the tests' equality check against
     /// the 909.
     #[cfg(test)]
@@ -267,6 +291,7 @@ impl Default for Sampler {
         }
         Self {
             waves: std::array::from_fn(|_| None),
+            alt_waves: std::array::from_fn(|_| None),
             voices: [[Voice::default(); VOICES]; LANES],
             tails: [[0.0; 2]; LANES],
             table,
@@ -283,6 +308,7 @@ impl Default for Sampler {
             lane_flam_pending: [false; LANES],
             lane_flam_tick: [0.0; LANES],
             lane_flam_gain: [0.0; LANES],
+            lane_flam_alt: [false; LANES],
             lane_sub_pending: [[None; 3]; LANES],
             #[cfg(test)]
             log: Vec::new(),
@@ -355,6 +381,21 @@ impl Sampler {
         std::mem::replace(&mut self.waves[lane], wave)
     }
 
+    /// Replace alt slot `slot`'s wave (the lane's voices cut, as a lane
+    /// replace does, so no voice keeps reading the old alternate).
+    pub fn replace_alt(&mut self, slot: usize, wave: Option<Box<Wave>>) -> Option<Box<Wave>> {
+        if slot >= ALT_COUNT {
+            return wave;
+        }
+        self.cut(ALT_LANES[slot]);
+        std::mem::replace(&mut self.alt_waves[slot], wave)
+    }
+
+    /// Whether lane `lane` has an alternate sample loaded.
+    pub fn has_alt(&self, lane: usize) -> bool {
+        alt_index(lane).is_some_and(|slot| self.alt_waves[slot].is_some())
+    }
+
     /// A pad hit on lane `lane`: it plays the lane's sample at once.
     pub fn audition(&mut self, lane: usize, _step: u8) {
         if lane < LANES {
@@ -367,23 +408,24 @@ impl Sampler {
         if self.lane_flam_pending[lane] && tick > self.lane_flam_tick[lane] {
             self.lane_flam_pending[lane] = false;
             // The 909's flam re-trigger: 1.5 times the accent gain.
-            self.trigger(lane, self.lane_flam_gain[lane] * 1.5, lanes);
+            let alt = self.lane_flam_alt[lane];
+            self.trigger(lane, self.lane_flam_gain[lane] * 1.5, lanes, alt);
         }
         // Collect the due re-triggers first: firing them borrows the sampler,
         // which the pending slots' mutable borrow would not allow.
-        let mut due = [0.0f32; 3];
+        let mut due = [(0.0f32, false); 3];
         let mut n = 0;
         for slot in self.lane_sub_pending[lane].iter_mut() {
-            if let Some((t, gain)) = *slot
+            if let Some((t, gain, alt)) = *slot
                 && tick > t
             {
                 *slot = None;
-                due[n] = gain;
+                due[n] = (gain, alt);
                 n += 1;
             }
         }
-        for gain in due.iter().take(n) {
-            self.trigger(lane, *gain, lanes);
+        for (gain, alt) in due.iter().take(n) {
+            self.trigger(lane, *gain, lanes, *alt);
         }
     }
 
@@ -410,19 +452,26 @@ impl Sampler {
         let ac = pattern.get(at + AC).copied().unwrap_or(0);
         // 0x1002ACAF: f32(AC * accent level * 0.03125f + 1.0)
         let accent = (f64::from(ac) * f64::from(params[ACCENT]) * 0.03125 + 1.0) as f32;
+        // An ALT step (2, or 4 with flam) on a lane with an alternate
+        // sample loaded plays that sample at the plain hit's gain — the
+        // 707's alternate sound, the accent column carrying loudness.
+        // Without an alternate sample it is the strong hit it always was.
+        let alt = matches!(v, 2 | 4) && self.has_alt(lane);
         let k = match v {
             1 | 3 => 0.8,
+            2 | 4 if alt => 0.8,
             2 | 4 => 2.0,
             _ => return,
         };
         let gain = accent * k as f32;
-        self.trigger(lane, gain, lanes);
+        self.trigger(lane, gain, lanes, alt);
         // An accented hit (3|4) arms the lane's flam.
         if v > 2 {
             self.lane_flam_pending[lane] = true;
             self.lane_flam_tick[lane] =
                 tick + flam_delay_ticks(ext.flam_type, params[FLAM], tempo) + 1.0;
             self.lane_flam_gain[lane] = accent;
+            self.lane_flam_alt[lane] = alt;
         }
         // A divided step re-triggers the lane inside the step: doubles once,
         // triples twice, quadruples three times, evenly spaced.
@@ -432,7 +481,7 @@ impl Sampler {
             for k in 1..=sub {
                 let t = tick + tps * f64::from(k) / n;
                 if let Some(slot) = self.lane_sub_pending[lane].iter_mut().find(|s| s.is_none()) {
-                    *slot = Some((t, gain));
+                    *slot = Some((t, gain, alt));
                 }
             }
         }
@@ -528,8 +577,9 @@ impl Sampler {
     /// Triggers lane `lane` at the accent multiplier `gain`; a lane without a sample is
     /// silence. A full pool ignores the excess trigger: a one-shot already playing is
     /// never stolen by a later sequencer trigger. The voice plays the whole sample.
-    fn trigger(&mut self, lane: usize, gain: f32, lanes: &[Lane; LANES]) {
-        if self.waves[lane].is_none() {
+    fn trigger(&mut self, lane: usize, gain: f32, lanes: &[Lane; LANES], alt: bool) {
+        let alt = alt && self.has_alt(lane);
+        if !alt && self.waves[lane].is_none() {
             return;
         }
         let setting = &lanes[lane];
@@ -542,6 +592,7 @@ impl Sampler {
         };
         self.voices[lane][index] = Voice {
             active: true,
+            alt,
             position: 0.0,
             gain,
             env: 1.0,
@@ -592,7 +643,7 @@ impl Sampler {
             for (i, lane) in settings.lanes.iter().enumerate() {
                 if self.audition[i] {
                     self.audition[i] = false;
-                    self.trigger(i, 1.0, &settings.lanes);
+                    self.trigger(i, 1.0, &settings.lanes, false);
                 }
                 let mut sample = self.tails[i];
                 for x in &mut self.tails[i] {
@@ -601,8 +652,7 @@ impl Sampler {
                         *x = 0.0;
                     }
                 }
-                if let Some(wave) = &self.waves[i] {
-                    let frames = wave.frames.len();
+                {
                     let rate = rates[i];
                     let pitch = match tune_byte(i + 1) {
                         Some(b) => ((f64::from(params[b]) - 64.0) / 64.0 * 12.0).round() as i32,
@@ -610,6 +660,18 @@ impl Sampler {
                     };
                     let table_index = (pitch + 24).clamp(0, 48) as usize;
                     for voice in &mut self.voices[i] {
+                        // the voice's own wave: the alternate sample for an
+                        // ALT hit, the lane's sample otherwise
+                        let wave = if voice.alt {
+                            alt_index(i).and_then(|slot| self.alt_waves[slot].as_deref())
+                        } else {
+                            self.waves[i].as_deref()
+                        };
+                        let Some(wave) = wave else {
+                            voice.active = false;
+                            continue;
+                        };
+                        let frames = wave.frames.len();
                         if frames < 2 || !voice.active {
                             voice.active = false;
                             continue;

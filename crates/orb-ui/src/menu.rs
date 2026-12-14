@@ -6,7 +6,7 @@
 //!   the texts come from [`crate::shortcuts`]; a song that was never saved goes to Save As), Save
 //!   As, Info ([`crate::info`]), Export loop as audio file, Export Standard .rbs (the song as a
 //!   plain ReBirth file, every fork chunk stripped). The browser (task-046) returns paths only; the
-//!   writes happen here and their errors are shown in the message box ([`crate::error_box`]).
+//!   writes happen here and their errors are shown in the error banner ([`crate::error_banner`]).
 //! - **Edit**: Undo (one level), Cut, Copy, Paste, Duplicate and Clear Pattern on the focused
 //!   pattern editor's pattern, else on the focused row's selected pattern ([`App::undo`],
 //!   [`App::copy_pattern`], [`App::paste_pattern`], [`App::duplicate_pattern`],
@@ -43,7 +43,6 @@ use orb_cli::mods::{self, Kit, ModOpts, STANDARD};
 #[cfg(not(target_arch = "wasm32"))]
 use orb_cli::render::DEFAULT_QUALITY;
 use orb_cli::render::{DEFAULT_IDLE_BLOCKS, Renderer, load_mod};
-use orb_engine::frame::LoadRefused;
 use orb_engine::samples::SampleSet;
 
 use crate::app::App;
@@ -56,6 +55,7 @@ use crate::palette::{INK, INK_DIM, SLATE_DARK, SLATE_LINE};
 use crate::session;
 use crate::settings::Theme;
 use crate::shortcuts;
+use crate::value_format::{selectable, selectable_row};
 
 /// File > Open...: on the web the browser's file picker (the user's decision of 2026-11-27); the
 /// collection is File > Open from Collection... (task-174).
@@ -92,14 +92,16 @@ pub enum Cmd {
     Open,
     Save,
     SaveAs,
+    /// File > Save to GitHub... (web only): own repo or contribution PR.
+    SaveGithub,
     Export,
     /// File > Export Standard .rbs: the song as a plain ReBirth file, every fork
     /// chunk stripped (Step 5 of the 3-M4T1C's 909 rework).
     ExportStandardRbs,
-    /// File > Convert to MIDI... (a plugin's editor only, suite plan §6.1): the whole
+    /// File > Converter para MIDI... (a plugin's editor only, suite plan §6.1): the whole
     /// song as a type-1 MIDI file, through the plugin's converter and the native save dialog.
     ConvertFullMidi,
-    /// File > Send notes to track (a plugin's editor only): the live MIDI output on
+    /// File > Send notes p/ faixa (a plugin's editor only): the live MIDI output on
     /// or off.
     ToggleMidiOut,
     /// File > Info: the current song's information window.
@@ -126,13 +128,13 @@ pub enum Cmd {
     PluginUsage,
     /// Options > Output Routing... (a plugin's editor only, task-300).
     OutputRouting,
-    /// Options > Live MIDI (a plugin's editor only): the live-playing
+    /// Options > MIDI ao vivo (a plugin's editor only): the live-playing
     /// settings as the submenu left them.
     LiveMidi(LiveMidiSettings),
-    /// Options > Live MIDI > Clear MIDI Learn (a plugin's editor
+    /// Options > MIDI ao vivo > Limpar MIDI Learn (a plugin's editor
     /// only): every learned binding goes.
     LearnClearAll,
-    /// Options > Live MIDI > Cancel MIDI Learn: disarm the capture.
+    /// Options > MIDI ao vivo > Cancelar MIDI Learn: disarm the capture.
     LearnDisarm,
     /// Options > Controller: scanner, guided test, map generator.
     Controller,
@@ -215,15 +217,15 @@ pub enum Cmd {
     /// The modular rack (Module 5): removes the module `id` from the rack.
     #[cfg(feature = "rack-modular")]
     RemoveModule(u32),
-    /// The modular rack (Module 5, Step 2): the module menu's Load mod/kit — opens
+    /// The modular rack (Module 5, Passo 2): the module menu's Load mod/kit — opens
     /// the mod browser for the module `id`; the choice writes `spec.kit`.
     #[cfg(feature = "rack-modular")]
     LoadKitForModule(u32),
-    /// The modular rack (Module 5, Step 3): collapses or expands the row or
+    /// The modular rack (Module 5, Passo 3): collapses or expands the row or
     /// module `owner` — its 24 px bar, or its plate back.
     #[cfg(feature = "rack-modular")]
     ToggleCollapse(crate::rack_layout::Owner),
-    /// The modular rack (Module 5, Step 5): adds or removes the row or module
+    /// The modular rack (Module 5, Passo 5): adds or removes the row or module
     /// `owner`'s dedicated FX rack — its own PCF/Delay/Dist/Comp before the Master.
     #[cfg(feature = "rack-modular")]
     ToggleDedicatedFx(crate::rack_layout::Owner),
@@ -563,7 +565,7 @@ impl App {
     /// Mods > Refresh List: [`App::refresh_mods`], then the result on the status line, as the
     /// export reports its end: "Mod list refreshed: N mods in <folder> (+a, -b)" with what
     /// changed against the previous list (by file), or a read error of the folder in the
-    /// message box. The scan is synchronous and fast, so there is no "in progress" line.
+    /// error banner. The scan is synchronous and fast, so there is no "in progress" line.
     pub fn refresh_mods_reported(&mut self) {
         self.action(|s| s.refresh_mods_reported_now());
     }
@@ -667,8 +669,8 @@ impl App {
                     return Kit::Standard;
                 }
                 self.fail(format!(
-                    "The mod \"{mod_name}\" was not found in the Mods folder; the built-in kit \
-                     plays. Choose it in the Mods menu."
+                    "O mod \"{mod_name}\" não foi achado na pasta de mods; o kit embutido \
+                     toca. Escolha-o no menu Mods."
                 ));
                 Kit::Standard
             }
@@ -705,8 +707,8 @@ impl App {
             rbs::KitRef::Mod { name } => self.kit_for(name),
             rbs::KitRef::User { dir } => {
                 self.fail(format!(
-                    "The user kit folder \"{dir}\" is not supported yet; the built-in kit plays \
-                     for that machine."
+                    "The user kit folder \"{dir}\" ainda não é suportada; the embedded kit plays \
+                     nessa máquina."
                 ));
                 Kit::Standard
             }
@@ -774,7 +776,7 @@ impl App {
     }
 
     /// Opens the song at `path` in the player, replacing the document; a failure goes to the
-    /// message box and leaves the song open as it was.
+    /// error banner and leaves the song open as it was.
     pub fn open_now(&mut self, path: &Path) {
         self.action(|s| s.open_now_inner(path));
     }
@@ -784,7 +786,7 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         self.radio_stop_on_manual_open();
         if self.link.is_none() {
-            self.fail("There is no player to open the song in.");
+            self.fail("No player to open the song.");
             return;
         }
         match session::open_song(path) {
@@ -864,8 +866,8 @@ impl App {
                         }
                     }
                     if !skipped.is_empty() {
-                        self.status = Some(format!(
-                            "Samples skipped (over the 16 MiB cap or undecodable): {}",
+                        self.fail(format!(
+                            "Samples skipped (over the 16 MiB limit or undecodable): {}",
                             skipped.join(", ")
                         ));
                     }
@@ -881,7 +883,7 @@ impl App {
         // a song the node pool refuses opens no window (sub_40B575's STOP alert): the current
         // song, the panel and the document stay, and no startup sound plays
         if link.load(&opened.engine, samples, &mut self.panel).is_err() {
-            self.fail(LoadRefused::ALERT);
+            self.fail("Not enough memory to open the song.");
             // the start song refused: the player keeps the built-in kit, which counts as the
             // kit that played, so a later song on it plays nothing (task-099)
             self.settled = true;
@@ -901,11 +903,11 @@ impl App {
         self.bitcrush = studio.bitcrush;
         let skipped = studio_load.skipped;
         for (lane, wave) in studio_load.waves {
-            self.studio_wave_done(lane, wave);
+            self.studio_sample_done(lane, wave);
         }
         if !skipped.is_empty() {
-            self.status = Some(format!(
-                "Samples skipped (over the 16 MiB cap or undecodable): {}",
+            self.fail(format!(
+                "Samples skipped (over the 16 MiB limit or undecodable): {}",
                 skipped.join(", ")
             ));
         }
@@ -966,14 +968,14 @@ impl App {
     /// Opens the `Demo.rbs` of the mod file `mod_path` as a song that was never saved
     /// (Untitled, so Save goes to Save As and never writes into the mod), on that mod. The
     /// load is [`App::adopt_as`]'s: the player stops the playing song, and a demo the node pool
-    /// refuses opens nothing. A failure goes to the message box.
+    /// refuses opens nothing. A failure goes to the error banner.
     pub fn open_demo_now(&mut self, mod_path: &Path) {
         self.action(|s| s.open_demo_inner(mod_path));
     }
 
     fn open_demo_inner(&mut self, mod_path: &Path) {
         if self.link.is_none() {
-            self.fail("There is no player to open the song in.");
+            self.fail("No player to open the song.");
             return;
         }
         let label = format!("{}: {}", mod_path.display(), session::DEMO);
@@ -1123,7 +1125,7 @@ impl App {
     pub fn song_bytes(&mut self) -> Result<Vec<u8>, String> {
         self.song_for_save(false)?
             .write()
-            .map_err(|e| format!("cannot write the song: {e}"))
+            .map_err(|e| format!("could not write the song: {e}"))
     }
 
     pub(crate) fn song_for_save(&mut self, rbsx: bool) -> Result<rbs::Song, String> {
@@ -1173,7 +1175,7 @@ impl App {
 
     /// Exports the song as a standard `.rbs` to `path`: an export, so the
     /// song's file and its modified flag do not change. An error is shown in
-    /// the message box and nothing else changes.
+    /// the error banner and nothing else changes.
     pub fn export_standard_rbs_to(&mut self, path: &Path) {
         self.action(|s| s.export_standard_rbs_to_inner(path));
     }
@@ -1182,7 +1184,7 @@ impl App {
         let result = self.song_for_standard_rbs().and_then(|song| {
             let bytes = song
                 .write()
-                .map_err(|e| format!("cannot write the song: {e}"))?;
+                .map_err(|e| format!("could not write the song: {e}"))?;
             session::write_file(path, &bytes)?;
             Ok(())
         });
@@ -1215,7 +1217,7 @@ impl App {
     }
 
     /// Writes the song to `path`; it becomes the song's file and the song is no longer modified.
-    /// An error is shown in the message box and nothing else changes.
+    /// An error is shown in the error banner and nothing else changes.
     pub fn save_to(&mut self, path: &Path) {
         self.action(|s| s.save_to_inner(path));
     }
@@ -1238,7 +1240,7 @@ impl App {
                 song.container = rbs::Container::of_save_path(path);
                 let bytes = song
                     .write()
-                    .map_err(|e| format!("cannot write the song: {e}"))?;
+                    .map_err(|e| format!("could not write the song: {e}"))?;
                 session::write_file(path, &bytes)?;
                 // the page's files are its memory's: the song goes to the computer where Save As
                 // chose (`web_save_to`; task-172); `web_written` finishes the save
@@ -1299,13 +1301,13 @@ impl App {
             ExportFormat::Ogg => Format::Ogg,
         }) else {
             self.fail(format!(
-                "{}: the export's extension must be .wav, .flac or .ogg",
+                "{}: the export extension must be .wav, .flac or .ogg",
                 path.display()
             ));
             return;
         };
         if self.export.is_some() {
-            self.fail("An export is still running.");
+            self.fail("An export is still in progress.");
             return;
         }
         // the web exports FLAC only, whatever the name says (the user's decision of 2026-11-27)
@@ -1403,7 +1405,7 @@ impl App {
             Some(Err(e)) => {
                 self.status = None;
                 self.export = None;
-                self.fail(e);
+                self.fail(format!("Export failed: {e}"));
             }
         }
     }
@@ -1439,7 +1441,7 @@ impl App {
     pub(crate) fn web_export_standard_rbs_to(&mut self, target: crate::web::SaveTarget) {
         let bytes = match self.song_for_standard_rbs().and_then(|song| {
             song.write()
-                .map_err(|e| format!("cannot write the song: {e}"))
+                .map_err(|e| format!("could not write the song: {e}"))
         }) {
             Ok(bytes) => bytes,
             Err(e) => {
@@ -1450,7 +1452,7 @@ impl App {
         crate::web::write_target(crate::web::SaveFor::StandardRbs, &target, bytes);
     }
 
-    /// File > Convert to MIDI... (a plugin's editor only, suite plan §6.1): the whole
+    /// File > Converter para MIDI... (a plugin's editor only, suite plan §6.1): the whole
     /// song as a type-1 MIDI file, through the plugin's converter and the native save dialog.
     /// The plugin never runs on the web, so there is no web branch.
     fn convert_full_midi(&mut self) {
@@ -1475,7 +1477,7 @@ impl App {
     }
 
     /// Writes the converted MIDI bytes (the browser's answer to Export MIDI) to
-    /// `path`: the plugin's "Convert to MIDI" (suite plan §6.1).
+    /// `path`: the plugin's "Converter para MIDI" (suite plan §6.1).
     pub fn export_midi_to(&mut self, path: &Path) {
         let Some(bytes) = self.midi_export.take() else {
             self.fail("No MIDI conversion is pending.");
@@ -1492,7 +1494,7 @@ impl App {
             Ok(()) => {
                 self.status = Some(format!("Converted to MIDI: {}", path.display()));
             }
-            Err(e) => self.fail(format!("cannot write {}: {e}", path.display())),
+            Err(e) => self.fail(format!("could not write {}: {e}", path.display())),
         }
     }
 
@@ -1501,7 +1503,7 @@ impl App {
     #[cfg(target_arch = "wasm32")]
     fn web_export(&mut self) {
         if self.export.is_some() {
-            self.fail("An export is still running.");
+            self.fail("An export is still in progress.");
             return;
         }
         let name = self.doc.name();
@@ -1564,7 +1566,7 @@ impl App {
                 self.status = None;
                 self.doc.modified = true;
                 self.after_save = None;
-                self.fail(format!("{name}: cannot save: {e}"));
+                self.fail(format!("{name}: could not save: {e}"));
             }
             (crate::web::SaveFor::Export, Ok(())) => {
                 let verb = if downloaded { "Downloaded" } else { "Exported" };
@@ -1572,7 +1574,7 @@ impl App {
             }
             (crate::web::SaveFor::Export, Err(e)) => {
                 self.status = None;
-                self.fail(format!("{name}: cannot export: {e}"));
+                self.fail(format!("{name}: could not export: {e}"));
             }
             (crate::web::SaveFor::StandardRbs, Ok(())) => {
                 let verb = if downloaded { "Downloaded" } else { "Exported" };
@@ -1580,7 +1582,7 @@ impl App {
             }
             (crate::web::SaveFor::StandardRbs, Err(e)) => {
                 self.status = None;
-                self.fail(format!("{name}: cannot export: {e}"));
+                self.fail(format!("{name}: could not export: {e}"));
             }
         }
     }
@@ -1598,7 +1600,7 @@ impl App {
             }
             Ok(Err(e)) => {
                 self.status = None;
-                self.fail(e);
+                self.fail(format!("Export failed: {e}"));
                 self.export = None;
             }
             Err(TryRecvError::Empty) => {
@@ -1606,7 +1608,7 @@ impl App {
             }
             Err(TryRecvError::Disconnected) => {
                 self.status = None;
-                self.fail("The export stopped unexpectedly.");
+                self.fail("Export stopped unexpectedly.");
                 self.export = None;
             }
         }
@@ -1653,7 +1655,7 @@ impl App {
             return;
         }
         let Some(link) = &mut self.link else {
-            self.fail("There is no player to change the mod of.");
+            self.fail("No player to switch the mod.");
             return;
         };
         if let Some(samples) = samples {
@@ -1732,6 +1734,21 @@ impl App {
             #[cfg(target_arch = "wasm32")]
             Cmd::Open => crate::web::pick(crate::web::Pick::Song),
             Cmd::Save => self.save(),
+            #[cfg(target_arch = "wasm32")]
+            Cmd::SaveGithub => {
+                if self.github_form.path.trim().is_empty() {
+                    let name = self.doc.name();
+                    let name = if name.to_lowercase().ends_with(".rbs") {
+                        name
+                    } else {
+                        format!("{name}.rbs")
+                    };
+                    self.github_form.path = format!("songs/{name}");
+                }
+                self.github_open = true;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Cmd::SaveGithub => {}
             #[cfg(not(target_arch = "wasm32"))]
             Cmd::SaveAs => self.open_browser(Mode::SaveSong),
             // the web has no in-app save dialog: the browser's own (`showSaveFilePicker`) or a
@@ -1746,8 +1763,8 @@ impl App {
                     self.web_export();
                 } else {
                     self.fail(
-                        "Export needs song mode: the original's export is disabled in pattern \
-                         mode.",
+                        "Exportar precisa do song mode: a exportação do original é desativada no modo \
+                         pattern.",
                     );
                 }
             }
@@ -2057,7 +2074,7 @@ impl App {
             Ok(text) => text,
             Err(why) => {
                 // a 303 tone no note name stands for (only a file can hold one)
-                self.status = Some(format!("{row}: {name} cannot be copied: {why}"));
+                self.fail(format!("{row}: {name} cannot be copied: {why}"));
                 return;
             }
         };
@@ -2087,27 +2104,27 @@ impl App {
     pub(crate) fn paste_pattern_at(&mut self, r: usize, p: u8) {
         match self.clipboard.read() {
             Some(text) => self.paste_text_at(r, p, &text),
-            None => self.status = Some("The clipboard holds no pattern".into()),
+            None => self.fail("The clipboard holds no pattern"),
         }
     }
 
     /// `text`, the clipboard's text, into pattern `p` of row `r`: nothing is written, and the
-    /// status says why, unless the text is a valid pattern of the row's device.
+    /// error banner says why, unless the text is a valid pattern of the row's device.
     pub(crate) fn paste_text_at(&mut self, r: usize, p: u8, text: &str) {
         use crate::pattern_json::{Refused, parse_for};
         let pattern = match parse_for(text, ROW_KINDS[r]) {
             Ok(pattern) => pattern,
             Err(Refused::NotPattern) => {
-                self.status = Some("The clipboard holds no pattern".into());
+                self.fail("The clipboard holds no pattern");
                 return;
             }
             Err(Refused::Invalid(why)) => {
-                self.status = Some(format!("The clipboard's pattern is not valid: {why}"));
+                self.fail(format!("The clipboard pattern is not valid: {why}"));
                 return;
             }
         };
         if pattern.device != ROW_KINDS[r] {
-            self.status = Some(format!("The clipboard holds a {} pattern", pattern.device));
+            self.fail(format!("The clipboard holds a pattern {}", pattern.device));
             return;
         }
         let bytes = pattern.bytes;
@@ -2132,7 +2149,7 @@ impl App {
         };
         let row = ROW_NAMES[r];
         let Some(to) = next_empty_pattern(r, &link.patterns()[r], p) else {
-            self.status = Some(format!("{row}: no empty pattern left"));
+            self.fail(format!("{row}: nenhum pattern vazio restante"));
             return;
         };
         let bytes = link.pattern(r, p).to_vec();
@@ -2342,7 +2359,7 @@ impl App {
         ));
     }
 
-    /// The module menu's Load mod/kit (Module 5, Step 2): opens the mod browser
+    /// The module menu's Load mod/kit (Module 5, Passo 2): opens the mod browser
     /// for the module `id`; the browser's choice writes `spec.kit` (see `chosen`).
     /// Drums only — the menu disables it for other kinds.
     #[cfg(feature = "rack-modular")]
@@ -2354,7 +2371,7 @@ impl App {
         self.command(Cmd::ChooseModFile);
     }
 
-    /// Writes the chosen mod into the module `id`'s kit (Module 5, Step 2): the
+    /// Writes the chosen mod into the module `id`'s kit (Module 5, Passo 2): the
     /// mod's INFO name, never the file name. The engine resolves the mod's
     /// samples from the Mods folder when it builds the module; a mod it cannot
     /// find there falls back to the song's kit.
@@ -2375,7 +2392,7 @@ impl App {
         self.studio_start();
     }
 
-    /// What a chosen mod is for: the module `kit_target` names (Module 5, Step 2),
+    /// What a chosen mod is for: the module `kit_target` names (Module 5, Passo 2),
     /// or the song's own kit.
     fn choose_mod(&mut self, path: PathBuf) {
         #[cfg(feature = "rack-modular")]
@@ -2389,7 +2406,7 @@ impl App {
         self.command(Cmd::UseKit(Kit::Mod(path)));
     }
 
-    /// What a picked mod is for on the web (Module 5, Step 2): the module
+    /// What a picked mod is for on the web (Module 5, Passo 2): the module
     /// `kit_target` names, or the song's own kit.
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn use_picked_mod(&mut self, path: PathBuf) {
@@ -2645,7 +2662,7 @@ impl App {
         let mut cmd: Option<Cmd> = None;
         // the Edit menu's places are this frame's only: none while it is closed
         self.edit_items.clear();
-        let enabled = !self.browsing() && !self.prompting() && !self.error_open();
+        let enabled = !self.browsing() && !self.prompting();
         egui::Panel::top("orb_menu")
             .exact_size(MENU_H)
             .show(ui, |ui| {
@@ -2727,8 +2744,7 @@ impl App {
             if skip_icon(ui, icon).on_hover_text("Next song").clicked() {
                 *cmd = Some(Cmd::NextRadio);
             }
-            let on = ui
-                .add(egui::Button::selectable(true, label))
+            let on = selectable(ui, true, label)
                 .on_hover_text("Radio Mode is on. Click to turn it off.");
             if on.clicked() {
                 *cmd = Some(Cmd::ToggleRadio);
@@ -2775,6 +2791,9 @@ impl App {
             if !plugin && item(ui, "Save As...", None) {
                 *cmd = Some(Cmd::SaveAs);
             }
+            if !plugin && cfg!(target_arch = "wasm32") && item(ui, "Save to GitHub...", None) {
+                *cmd = Some(Cmd::SaveGithub);
+            }
             // Ctrl/Cmd+I (task-310); disabled without a song, which a plugin always has
             if item_if(
                 ui,
@@ -2787,7 +2806,7 @@ impl App {
                 *cmd = Some(Cmd::Info);
             }
             // the whole song as a type-1 MIDI file (a plugin's editor only, suite plan §6.1)
-            if plugin && item(ui, "Convert to MIDI...", None) {
+            if plugin && item(ui, "Converter para MIDI...", None) {
                 *cmd = Some(Cmd::ConvertFullMidi);
                 ui.close();
             }
@@ -2795,7 +2814,7 @@ impl App {
             // a checkable item, on while the plugin sends the song's notes to the DAW
             if plugin {
                 let on = self.embed().is_some_and(|e| e.midi_out());
-                if ui.selectable_label(on, "Send notes to track").clicked() {
+                if selectable_row(ui, on, "Send notes p/ faixa").clicked() {
                     *cmd = Some(Cmd::ToggleMidiOut);
                     ui.close();
                 }
@@ -2904,7 +2923,7 @@ impl App {
                 Some(Ok(l)) => self.mod_checks(l),
                 _ => self.mod_checks(&[]),
             };
-            if ui.selectable_label(std_on, STANDARD).clicked() {
+            if selectable_row(ui, std_on, STANDARD).clicked() {
                 *cmd = Some(Cmd::UseKit(Kit::Standard));
                 ui.close();
             }
@@ -2918,29 +2937,42 @@ impl App {
                                 let on = checked == Some(i);
                                 if !e.variants.is_empty() {
                                     // mods that share a name: a submenu of files
-                                    let mut b = egui::containers::menu::SubMenuButton::new(&e.name);
+                                    let name = if on {
+                                        egui::RichText::new(&e.name).strong()
+                                    } else {
+                                        egui::RichText::new(&e.name)
+                                    };
+                                    let mut b = egui::containers::menu::SubMenuButton::new(name);
                                     b.button = b.button.selected(on);
                                     let active = match &self.doc.kit {
                                         Kit::Mod(p) => Some(p),
                                         Kit::Standard => None,
                                     };
                                     let pref = self.preferred_variant(e);
-                                    b.ui(ui, |ui| {
+                                    let sub = b.ui(ui, |ui| {
                                         for v in &e.variants {
                                             let mut t = v.label();
                                             if pref.is_some_and(|p| p == v) {
                                                 t.push_str("  (preferred)");
                                             }
                                             let me = active == Some(&v.path);
-                                            if ui.selectable_label(me, t).clicked() {
+                                            if selectable_row(ui, me, t).clicked() {
                                                 *cmd = Some(Cmd::ChooseVariant(v.path.clone()));
                                                 ui.close();
                                             }
                                         }
                                     });
+                                    if on {
+                                        ui.painter().rect_stroke(
+                                            sub.0.rect,
+                                            ui.visuals().widgets.active.corner_radius,
+                                            egui::Stroke::new(2.0, ui.visuals().text_color()),
+                                            egui::StrokeKind::Inside,
+                                        );
+                                    }
                                     continue;
                                 }
-                                if ui.selectable_label(on, &e.name).clicked() {
+                                if selectable_row(ui, on, &e.name).clicked() {
                                     *cmd = Some(Cmd::UseKit(Kit::Mod(e.path.clone())));
                                     ui.close();
                                 }
@@ -3039,7 +3071,7 @@ impl App {
                 if let Some(settings) = self.embed().and_then(|e| e.live_midi()) {
                     let learn = self.embed().and_then(|e| e.learn_status());
                     ui.separator();
-                    let b = egui::containers::menu::SubMenuButton::new("Live MIDI");
+                    let b = egui::containers::menu::SubMenuButton::new("MIDI ao vivo");
                     b.ui(ui, |ui| {
                         live_midi_menu(ui, settings, learn.as_ref(), cmd);
                     });
@@ -3052,7 +3084,7 @@ impl App {
                     }
                 }
                 ui.separator();
-                if item(ui, "Controller...", None) {
+                if item(ui, "Controladora...", None) {
                     *cmd = Some(Cmd::Controller);
                 }
                 return;
@@ -3090,7 +3122,7 @@ impl App {
                     *cmd = Some(Cmd::MidiSettings);
                     ui.close();
                 }
-                if item(ui, "Controller...", None) {
+                if item(ui, "Controladora...", None) {
                     *cmd = Some(Cmd::Controller);
                     ui.close();
                 }
@@ -3136,7 +3168,7 @@ impl App {
     }
 }
 
-/// Options > Live MIDI: the remote control switch and channel, and how
+/// Options > MIDI ao vivo: the remote control switch and channel, and how
 /// the keyboard plays (transpose, wheels, pedal, velocity, omni). Every
 /// choice is one [`Cmd::LiveMidi`] with the settings as left.
 fn live_midi_menu(
@@ -3150,15 +3182,15 @@ fn live_midi_menu(
     if ui
         .checkbox(&mut s.remote_enabled, "Remote MIDI Control")
         .on_hover_text(
-            "Knobs on the remote channel and on the section channels (CC 74 cutoff, 71 \
-             resonance, 75 decay, 7 volume, 10 pan).",
+            "Knobs pelo canal remoto e pelos canais das seções (CC 74 cutoff, 71 \
+             ressonância, 75 decay, 7 volume, 10 pan).",
         )
         .clicked()
     {
         changed = true;
     }
     let b = egui::containers::menu::SubMenuButton::new(format!(
-        "Remote channel: {}",
+        "Canal remoto: {}",
         s.remote_channel + 1
     ));
     b.ui(ui, |ui| {
@@ -3177,7 +3209,7 @@ fn live_midi_menu(
     if ui
         .checkbox(&mut s.omni_focus, "Omni keyboard on the focused section")
         .on_hover_text(
-            "Notes, wheels and pedal from any channel play the section with the panel's focus.",
+            "Notes, wheels and pedal from any channel play the section with panel focus.",
         )
         .clicked()
     {
@@ -3186,32 +3218,32 @@ fn live_midi_menu(
     if ui
         .checkbox(&mut s.continuous_velocity, "Continuous velocity")
         .on_hover_text(
-            "The note's velocity becomes continuous accent and volume; off, accent only \
-             from velocity 100 up.",
+            "A força da nota vira accent e volume contínuos; desligado, accent só de \
+             velocity 100 para cima.",
         )
         .clicked()
     {
         changed = true;
     }
     if ui
-        .checkbox(&mut s.transpose_latch, "Transpose pattern with latch")
+        .checkbox(&mut s.transpose_latch, "Transpor pattern com trava (latch)")
         .on_hover_text(
-            "In Song Mode, a note on the 303's channel transposes the pattern (note 36 is \
-             the written pitch). With latch, it stays until the next note; without latch, \
-             only while the note is held.",
+            "Em Song Mode, uma nota no canal do 303 transpõe o pattern (nota 36 é o tom \
+             escrito). Com trava, fica até a próxima nota; sem trava, só enquanto a nota \
+             estiver segurada.",
         )
         .clicked()
     {
         changed = true;
     }
     let b = egui::containers::menu::SubMenuButton::new(format!(
-        "Pitch bend: ±{} semitones",
+        "Pitch bend: ±{} semitons",
         s.bend_range
     ));
     b.ui(ui, |ui| {
         for range in [2u8, 12] {
             if ui
-                .radio(s.bend_range == range, format!("±{range} semitones"))
+                .radio(s.bend_range == range, format!("±{range} semitons"))
                 .clicked()
             {
                 s.bend_range = range;
@@ -3249,8 +3281,8 @@ fn live_midi_menu(
         ui.separator();
         match &learn.armed {
             Some(name) => {
-                ui.label(format!("MIDI Learn: {name} — move a control…"));
-                if item(ui, "Cancel MIDI Learn", None) {
+                ui.label(format!("MIDI Learn: {name} — mova um controle…"));
+                if item(ui, "Cancelar MIDI Learn", None) {
                     *cmd = Some(Cmd::LearnDisarm);
                 }
             }
@@ -3259,16 +3291,16 @@ fn live_midi_menu(
                     "MIDI Learn: {} {} (right-click a knob)",
                     learn.bindings,
                     if learn.bindings == 1 {
-                        "control"
+                        "controle"
                     } else {
-                        "controls"
+                        "controles"
                     }
                 ))
                 .on_hover_text(
-                    "Right-click a knob, MIDI Learn, and move the controller's \
-                     control. The map is saved in the plugin state.",
+                    "Botão direito num knob, MIDI Learn, e mova o controle da \
+                     controladora. O mapa fica salvo no estado do plugin.",
                 );
-                if learn.bindings > 0 && item(ui, "Clear MIDI Learn", None) {
+                if learn.bindings > 0 && item(ui, "Limpar MIDI Learn", None) {
                     *cmd = Some(Cmd::LearnClearAll);
                 }
             }

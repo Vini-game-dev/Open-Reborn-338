@@ -47,6 +47,19 @@ impl OwnPcf {
             self.env *= decay;
             let fc = (base * (1.0 + (octaves - 1.0) * self.env)).min(RATE * 0.45);
             let f = (core::f64::consts::PI * 2.0 * fc / RATE).clamp(0.0, 1.0);
+            // The Chamberlin SVF is stable only while f^2 + 2*f*damping < 4
+            // (the Jury criterion on its state matrix: trace 2 - f^2 -
+            // f*damping, determinant 1 - f*damping). Past that a pole
+            // leaves the unit circle through -1 and the state grows
+            // geometrically to Inf, then NaN (pluginval's random automation
+            // found it: freq and q both high). The damping saturates at
+            // the boundary instead, so the freq knob keeps its whole range
+            // and every stable setting renders exactly as before; only
+            // the settings that exploded change. The 0.95 keeps the pole
+            // off the boundary itself, where it would ring at Nyquist
+            // with a gain in the dozens on any discontinuity. f is never
+            // 0 here (the base is at least 80 Hz), so the bound is finite.
+            let damping = damping.min(0.95 * (4.0 - f * f) / (2.0 * f));
             let high = *l - *lp0 - damping * *bp0;
             *bp0 += f * high;
             *lp0 += f * *bp0;
@@ -88,6 +101,16 @@ impl Default for OwnDelay {
 }
 
 impl OwnDelay {
+    /// Silence, keeping the buffer (task-409's pool).
+    pub fn reset(&mut self) {
+        self.buf.fill([0.0; 2]);
+        self.write = 0;
+        self.gain = [0.0; 2];
+        self.fb = 0.0;
+        self.dstate = [0.0; 2];
+        self.on = false;
+    }
+
     /// One block of the row's dry bus through the delay. `frames_per_step` is the
     /// transport's sixteenth in frames (the caller derives it from the tempo).
     pub fn process(

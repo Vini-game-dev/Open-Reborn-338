@@ -76,6 +76,17 @@ fn a_refused_request_gives_the_defaults_with_an_error_and_the_engine_back() {
         let (_p, audio) = Player::new(tables(), Some(samples()));
         let (mut c, events) = Controller::start(audio, bad.clone());
         let errs = errors(&events);
+        // A resampling device (ALSA's plug/dummy default) may accept the
+        // unlisted rate instead of refusing it: then it opens at that rate
+        // with no error, which is the device honoring the request, not a
+        // fallback. The unknown driver is refused on every machine.
+        if errs.is_empty() {
+            assert_eq!(bad.rate, Some(12345), "{events:?}");
+            assert!(c.is_open(), "{events:?}");
+            assert_eq!(c.request(), &bad);
+            assert_eq!(c.in_use().unwrap().rate, 12345);
+            continue;
+        }
         assert_eq!(errs.len(), 1, "{events:?}");
         // with an output device the error names the refused driver or rate; with none (CI) the
         // first refusal may be the missing device, and the default fails too

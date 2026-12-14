@@ -46,7 +46,8 @@
 //! Each call records the host's transport at its first frame ([`HostTransport`]). Engine block
 //! `m` belongs to host timeline frame `h = 64m * rate / 44100`; before it renders, the host's
 //! tempo and position at `h` are taken from the last record that starts at or before `h`
-//! (extrapolated at its tempo while the host plays):
+//! (extrapolated at its tempo while the host plays, from the first record of the run of
+//! records that agree with it, `HostClock`; adaptado de OpenRB-338 task-263):
 //!
 //! - the tempo (song msg 35 `{4, v}`) is the host's, rounded to BPM*1000, or the song's when the
 //!   host reports none;
@@ -207,6 +208,51 @@ struct Record {
     t: HostTransport,
 }
 
+/// How far, in host frames, a call's position may lie from where the anchor's position and
+/// tempo put it and still continue the anchor's run ([`HostClock`]): a thousandth of a frame,
+/// far above the rounding of an f64 position (2^-52 relative) and far below any seek or loop.
+const ANCHOR_TOLERANCE_FRAMES: f64 = 1.0e-3;
+
+/// The host's position while it plays, extrapolated at its tempo (adaptado de OpenRB-338
+/// task-263): the beat at host frame `h` is `p + (h - start) * bpm / 60 / rate` from an anchor,
+/// a call that starts at host frame `start` at beat `p`. The anchor is the first call of a run
+/// of calls that agree with it: the same tempo and a position within
+/// [`ANCHOR_TOLERANCE_FRAMES`] of the anchor's extrapolated to the call's start. A call that
+/// does not agree (a seek, a loop, a tempo change, a start) is the new anchor, and a host that
+/// stops or reports no position ends the run. Each call's own position is a rounded f64 that
+/// differs from the anchor's extrapolation by an ULP or two, so a block extrapolated from the
+/// call in force came out on either side of an exact tick (768.0 or 767.9999999999999) by where
+/// the host had split its calls; from the anchor the block's position depends on the host's
+/// timeline alone.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct HostClock {
+    /// The anchor's start, beat and BPM.
+    anchor: Option<(u64, f64, f64)>,
+}
+
+impl HostClock {
+    /// The beat at host frame `h` (at `rate`) for the call that starts at host frame `start` at
+    /// beat `p` and `bpm` (positive, finite).
+    pub(crate) fn beats(&mut self, start: u64, p: f64, bpm: f64, rate: u32, h: f64) -> f64 {
+        let at = |(s, b, t): (u64, f64, f64), x: f64| b + (x - s as f64) * t / 60.0 / rate as f64;
+        let keeps = self.anchor.is_some_and(|a| {
+            a.2 == bpm
+                && a.0 <= start
+                && (at(a, start as f64) - p).abs()
+                    <= ANCHOR_TOLERANCE_FRAMES * bpm / 60.0 / rate as f64
+        });
+        if !keeps {
+            self.anchor = Some((start, p, bpm));
+        }
+        at(self.anchor.unwrap_or((start, p, bpm)), h)
+    }
+
+    /// The host stops or reports no position: the run ends.
+    pub(crate) fn reset(&mut self) {
+        self.anchor = None;
+    }
+}
+
 /// The notes 0..31 held on one section's channel in Gate Pattern Mode, oldest first.
 #[derive(Clone, Copy, Debug, Default)]
 struct Held {
@@ -279,6 +325,8 @@ struct Engine {
     records: Box<[Record]>,
     next: usize,
     len: usize,
+    /// The host's position from the records (task-263).
+    clock: HostClock,
     /// The block before followed the host's position, which was `last_tick`.
     following: bool,
     last_tick: f64,
@@ -328,9 +376,14 @@ struct Engine {
     /// The controller map's routing state (focused instrument,
     /// bank, smoothing): one instance in the plugin.
     controller_routing: orb_player::controllers::ControllerRouting,
-    /// The controller map id the pickup was seeded for (`None`:
-    /// no map / not seeded yet).
-    controller_seeded: Option<String>,
+    /// The controller map (Options > Controller), owned by
+    /// the process side: the editor writes it through the
+    /// triple buffer, no lock in `process` (task-409).
+    controller_out: triple_buffer::Output<Option<orb_controllers::compiled::CompiledMap>>,
+    /// The hash of the controller map id the pickup was seeded
+    /// for (`None`: no map / not seeded yet; a hash, so seeding
+    /// allocates no `String`).
+    controller_seeded: Option<u64>,
     /// The live MIDI output's scheduler.
     live_out: LiveOut,
 }
@@ -625,13 +678,18 @@ impl Engine {
         self.host_was_playing = playing;
         let host_plays = self.mode.patterns() && playing;
         // the host's tick at `h` while it plays with a position, 192 a quarter note
+        // `playing` is ours (the flag or the position rolling, `ClockMode`): the anchor's run
+        // ends when the host is not playing by that measure, or reports no position
         let host_tick = match rec.t.pos_beats {
             Some(p) if playing && p.is_finite() => {
                 let bpm = host_tempo.unwrap_or(tempo as f64 / 1000.0);
-                let beats = p + (h - rec.start as f64) * bpm / 60.0 / self.rate as f64;
+                let beats = self.clock.beats(rec.start, p, bpm, self.rate, h);
                 Some((beats * TICKS_PER_BEAT).clamp(0.0, MAX_TICK))
             }
-            _ => None,
+            _ => {
+                self.clock.reset();
+                None
+            }
         };
         let tick = if !self.preview && host_plays {
             match mode {
@@ -1111,24 +1169,28 @@ impl Engine {
         self.controller_routing
             .set_context(snap.tempo, snap.playing, snap.tick);
         self.controller_routing.set_loop_on(snap.loop_on);
-        if let Ok(mut slot) = self.shared.controller.try_lock() {
-            match slot.as_mut() {
-                Some(compiled) => {
-                    let value_of = |target: &orb_controllers::Target| {
-                        let resolved = orb_controllers::targets::resolve(target, focused)?;
-                        orb_player::controllers::software_value(
-                            resolved, &snap, &[0; 33], 100, 64, 1.0,
-                        )
-                    };
-                    if self.controller_seeded.as_deref() != Some(compiled.id()) {
-                        compiled.seed_software(value_of);
-                        self.controller_seeded = Some(compiled.id().to_string());
-                    } else {
-                        compiled.refresh_software(value_of);
-                    }
+        self.controller_out.update();
+        match self.controller_out.output_buffer_mut().as_mut() {
+            Some(compiled) => {
+                let value_of = |target: &orb_controllers::Target| {
+                    let resolved = orb_controllers::targets::resolve(target, focused)?;
+                    orb_player::controllers::software_value(resolved, &snap, &[0; 33], 100, 64, 1.0)
+                };
+                // FNV-1a of the id: seeding allocates nothing
+                let id_hash = compiled
+                    .id()
+                    .bytes()
+                    .fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+                    });
+                if self.controller_seeded != Some(id_hash) {
+                    compiled.seed_software(value_of);
+                    self.controller_seeded = Some(id_hash);
+                } else {
+                    compiled.refresh_software(value_of);
                 }
-                None => self.controller_seeded = None,
             }
+            None => self.controller_seeded = None,
         }
         let dt_ms = BLOCK as f32 / ENGINE_RATE as f32 * 1000.0;
         let mut routed = orb_player::controllers::RoutedBuf::new();
@@ -1173,34 +1235,33 @@ impl Engine {
             },
             _ => return false,
         };
-        let Ok(mut slot) = self.shared.controller.try_lock() else {
-            return false;
-        };
-        let Some(compiled) = slot.as_mut() else {
-            return false;
-        };
-        let mut actions = [RtAction::default(); MAX_ACTIONS];
-        let n = compiled.feed(msg, &mut actions);
-        if !compiled.last_consumed() {
-            return false;
-        }
+        self.controller_out.update();
         let mut routed = orb_player::controllers::RoutedBuf::new();
-        for action in &actions[..n] {
-            let Some(target) = compiled.target(action.entry) else {
-                continue;
+        {
+            let Some(compiled) = self.controller_out.output_buffer_mut().as_mut() else {
+                return false;
             };
-            if target.instance == Instance::B {
-                continue;
+            let mut actions = [RtAction::default(); MAX_ACTIONS];
+            let n = compiled.feed(msg, &mut actions);
+            if !compiled.last_consumed() {
+                return false;
             }
-            let Some(resolved) =
-                orb_controllers::targets::resolve(target, self.controller_routing.focused())
-            else {
-                continue;
-            };
-            self.controller_routing
-                .apply(resolved, action.kind, &mut routed);
+            for action in &actions[..n] {
+                let Some(target) = compiled.target(action.entry) else {
+                    continue;
+                };
+                if target.instance == Instance::B {
+                    continue;
+                }
+                let Some(resolved) =
+                    orb_controllers::targets::resolve(target, self.controller_routing.focused())
+                else {
+                    continue;
+                };
+                self.controller_routing
+                    .apply(resolved, action.kind, &mut routed);
+            }
         }
-        drop(slot);
         self.apply_routed(&mut routed);
         true
     }
@@ -1362,10 +1423,10 @@ impl Engine {
                     let m = Self::with_channel(*m, 0);
                     self.send(Command::ModuleMidi {
                         module,
-                        events: vec![TimedMidi {
+                        events: orb_player::ModuleEvents::one(TimedMidi {
                             frame: 0,
                             message: m,
-                        }],
+                        }),
                     });
                     return;
                 }
@@ -1436,10 +1497,8 @@ impl Engine {
                 } => [0xb0 | channel, controller, value],
                 _ => [0, 0, 0],
             };
-            if bytes[0] != 0
-                && let Ok(mut q) = self.shared.captured.try_lock()
-            {
-                q.push(bytes);
+            if bytes[0] != 0 {
+                self.shared.captured.push(bytes);
             }
         }
         if self.controller_message(m) {
@@ -1659,6 +1718,7 @@ impl Core {
         };
         let mut mapping = StandardMapping::new();
         mapping.channel = shared.remote_channel();
+        let controller_out = shared.take_controller_out();
         Core {
             engine: Engine {
                 audio,
@@ -1677,6 +1737,7 @@ impl Core {
                 records: vec![Record::default(); RECORDS].into_boxed_slice(),
                 next: 0,
                 len: 0,
+                clock: HostClock::default(),
                 following: false,
                 last_tick: 0.0,
                 last_pos_beats: None,
@@ -1700,6 +1761,7 @@ impl Core {
                 learn_value: [-1; MAX_BINDINGS],
                 shared,
                 controller_routing: orb_player::controllers::ControllerRouting::new(),
+                controller_out,
                 controller_seeded: None,
                 live_out: LiveOut::new(),
             },
@@ -1759,6 +1821,12 @@ impl Core {
     /// in order. The rest stay for the next call.
     pub fn take_midi_out(&mut self, up_to: u64) -> Vec<OutEvent> {
         self.engine.live_out.take(up_to)
+    }
+
+    /// [`Core::take_midi_out`] into the caller's reused buffer:
+    /// the process side allocates nothing (task-409).
+    pub fn take_midi_out_into(&mut self, up_to: u64, due: &mut Vec<OutEvent>) {
+        self.engine.live_out.take_into(up_to, due);
     }
 
     /// [`Core::process_with`] for a host that reports no transport and sends no MIDI.
@@ -1937,5 +2005,85 @@ impl Core {
             }
             Out::Resampled(rs) => rs.fill(l, r, aux, at, &mut self.engine),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::HostClock;
+
+    /// The host's own position at host frame `f`, rolling from beat `b` at frame `s`.
+    fn host(s: u64, b: f64, bpm: f64, rate: u32, f: u64) -> f64 {
+        b + (f - s) as f64 * bpm / 60.0 / rate as f64
+    }
+
+    /// The extrapolation from one call: `p` at frame `s`, the beat at `h`.
+    fn from(s: u64, p: f64, bpm: f64, rate: u32, h: f64) -> f64 {
+        p + (h - s as f64) * bpm / 60.0 / rate as f64
+    }
+
+    /// task-263: block 1323 at 48 kHz (host frame 92160) at 125 BPM is bar 2's tick, 768,
+    /// whatever the calls; extrapolated from the call in force (here the last call that starts
+    /// before the block's frame: a block renders ahead, in an earlier call) it was not.
+    #[test]
+    fn the_block_tick_does_not_depend_on_the_calls() {
+        let (rate, bpm, h) = (48_000, 125.0, 92_160.0);
+        let mut by_call = Vec::new();
+        for buf in [128u64, 256, 512, 1024, 2048] {
+            let mut c = HostClock::default();
+            let mut start = 0;
+            let mut tick = None;
+            while (start as f64) < h {
+                let p = host(0, 0.0, bpm, rate, start);
+                let t = c.beats(start, p, bpm, rate, h) * 192.0;
+                if (start + buf) as f64 >= h {
+                    tick = Some(t);
+                    by_call.push(from(start, p, bpm, rate, h) * 192.0);
+                }
+                start += buf;
+            }
+            assert_eq!(tick, Some(768.0), "calls of {buf}");
+        }
+        // the old extrapolation, from the call in force, landed on either side
+        assert!(by_call.contains(&768.0), "{by_call:?}");
+        assert!(by_call.contains(&767.9999999999999), "{by_call:?}");
+    }
+
+    /// The first call of a run is its own anchor (the old value, bit for bit); a seek, a tempo
+    /// change and a stop start a new run.
+    #[test]
+    fn a_jump_a_tempo_change_or_a_stop_reanchors() {
+        let rate = 44_100;
+        let mut c = HostClock::default();
+        let (p, h) = (3.3, 1000.5);
+        assert_eq!(
+            c.beats(500, p, 120.0, rate, h),
+            from(500, p, 120.0, rate, h)
+        );
+        // the run goes on: the anchor's extrapolation, not the call's
+        let q = host(500, p, 120.0, rate, 900);
+        assert_eq!(
+            c.beats(900, q, 120.0, rate, h),
+            from(500, p, 120.0, rate, h)
+        );
+        // a seek by a hundredth of a frame is a new anchor
+        let s = q + 0.01 * 120.0 / 60.0 / rate as f64;
+        assert_eq!(
+            c.beats(900, s, 120.0, rate, h),
+            from(900, s, 120.0, rate, h)
+        );
+        // a tempo change at the same position
+        let a = host(900, s, 120.0, rate, 1000);
+        assert_eq!(
+            c.beats(1000, a, 130.0, rate, 1200.0),
+            from(1000, a, 130.0, rate, 1200.0)
+        );
+        // a stop ends the run: the next start is its own anchor
+        c.reset();
+        let b = host(1000, a, 130.0, rate, 5000);
+        assert_eq!(
+            c.beats(5000, b, 130.0, rate, 5100.0),
+            from(5000, b, 130.0, rate, 5100.0)
+        );
     }
 }

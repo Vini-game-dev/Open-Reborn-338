@@ -83,6 +83,39 @@ fn the_filter_switch_keeps_the_state_clean() {
     }
 }
 
+/// Every freq/q corner stays finite and bounded: past the Chamberlin
+/// SVF's stability boundary (f^2 + 2*f*damping = 4) the state used to
+/// grow to Inf and NaN within a block (pluginval's random automation).
+#[test]
+fn the_filter_stays_finite_at_every_freq_and_q() {
+    for mode in [0, 1] {
+        for freq in [0.0, 0.25, 0.5, 0.75, 0.9, 1.0] {
+            for q in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                let s = OwnPcfSettings {
+                    enabled: true,
+                    mode,
+                    freq,
+                    q,
+                    amt: 1.0,
+                    dec: 1.0,
+                    ..OwnPcfSettings::default()
+                };
+                let mut p = OwnPcf::default();
+                let mut peak = 0.0f64;
+                for _ in 0..200 {
+                    let mut b = block_tone();
+                    p.process(&mut b, &s);
+                    for &x in b.iter().flatten() {
+                        assert!(x.is_finite(), "mode {mode} freq {freq} q {q}: {x}");
+                        peak = peak.max(x.abs());
+                    }
+                }
+                assert!(peak < 10.0, "mode {mode} freq {freq} q {q}: peak {peak}");
+            }
+        }
+    }
+}
+
 #[test]
 fn the_delay_echoes_one_step_later() {
     let s = OwnDelaySettings {

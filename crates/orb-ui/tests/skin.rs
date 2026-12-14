@@ -9,7 +9,7 @@ use std::sync::Arc;
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 use orb_ui::app::App;
 use orb_ui::art::PartSet;
-use orb_ui::layout::{PANEL_H, PANEL_W};
+use orb_ui::layout::PANEL_W;
 use orb_ui::model::Panel;
 use orb_ui::skin::Skin;
 use orb_ui::skin::svg::SvgSkin;
@@ -47,7 +47,10 @@ impl Harness {
         self.time += 0.016;
         events.insert(0, Event::ModifiersChanged(modifiers));
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W, PANEL_H))),
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
+                Vec2::new(PANEL_W + 16.0, 526.0),
+            )),
             time: Some(self.time),
             events,
             ..Default::default()
@@ -59,12 +62,14 @@ impl Harness {
     }
 
     fn move_to(&mut self, p: Pos2) {
+        // the window is the 624 x 510 panel plus its 8-point desk
+        // margin: panel points are screen points less (8, 8)
         self.pos = p;
-        self.frame(vec![Event::PointerMoved(p)]);
+        self.frame(vec![Event::PointerMoved(p + Vec2::splat(8.0))]);
     }
 
     fn button(&mut self, pressed: bool) {
-        let pos = self.pos;
+        let pos = self.pos + Vec2::splat(8.0);
         self.frame(vec![Event::PointerButton {
             pos,
             button: PointerButton::Primary,
@@ -250,7 +255,8 @@ fn a_second_svg_skin_is_data_only_and_runs_through_the_same_controller_and_rende
     let skin = Arc::new(SvgSkin::new(&dummy_table(), parts).expect("the dummy skin"));
     assert_eq!(skin.layout().size, Vec2::new(312.0, 255.0));
     let mut h = Harness::new(skin.clone());
-    // the window is 624 x 510 points: 2 points per skin unit
+    // the window is 640 x 526 points (the panel plus its desk
+    // margin): 2 points per skin unit, origin (8, 8)
     h.frame(vec![]);
     assert!(h.shapes > 0);
     assert!(orb_ui::app::PartTextures::count(&h.ctx) > 0);

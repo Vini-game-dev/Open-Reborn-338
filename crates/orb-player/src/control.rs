@@ -31,7 +31,7 @@ const RETRY_EVERY: Duration = Duration::from_secs(2);
 pub enum Event {
     /// A change that is not an error: the status line.
     Note(String),
-    /// A failure: the error box.
+    /// A failure: the error banner.
     Error(String),
 }
 
@@ -44,7 +44,7 @@ pub struct Controller {
     request: Request,
     /// When the default device or a retry was looked at last.
     checked: Instant,
-    /// A stall was reported already: one error box per stream.
+    /// A stall was reported already: one error banner per stream.
     stall_reported: bool,
     /// The DJ mix (P3): pushed to the live slot whenever it changes, and
     /// re-pushed when a rebuilt stream brings a new slot.
@@ -215,7 +215,7 @@ impl Controller {
                 .is_some();
             if !there {
                 events.push(Event::Note(format!(
-                    "Audio device {} is not available; using System default",
+                    "Audio device {} is unavailable; using the system default",
                     d.name
                 )));
                 request = request.on_system_default();
@@ -227,7 +227,7 @@ impl Controller {
         };
         if request.is_default() {
             events.push(Event::Error(format!(
-                "Audio output: {first}; the panel runs without sound"
+                "Audio output: {first}; the panel runs silent"
             )));
             self.checked = Instant::now();
             return events;
@@ -235,10 +235,10 @@ impl Controller {
         self.request = Request::default();
         match self.try_open(&Request::default()) {
             Ok(()) => events.push(Event::Error(format!(
-                "Audio output: {first}; using the System default with the default settings"
+                "Audio output: {first}; using the system default with default settings"
             ))),
             Err(e) => events.push(Event::Error(format!(
-                "Audio output: {first}; the default failed too ({e}); the panel runs without sound"
+                "Audio output: {first}; the default also failed ({e}); the panel runs silent"
             ))),
         }
         self.checked = Instant::now();

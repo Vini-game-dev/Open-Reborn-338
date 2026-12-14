@@ -528,10 +528,7 @@ fn shift_clear_copy_paste_length_shuffle_and_their_undo() {
     h.press("Paste");
     assert_eq!(h.app.undo_name(), None, "nothing pasted");
     assert_eq!(h.bytes(), base);
-    assert_eq!(
-        h.app.status.as_deref(),
-        Some("The clipboard holds a 303 pattern")
-    );
+    assert_eq!(h.app.error(), Some("The clipboard holds a pattern 303"));
 }
 
 #[test]

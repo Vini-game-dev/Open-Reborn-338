@@ -142,7 +142,13 @@ fn hit(ui: &mut Ui, p: Placed, view: &View) -> Response {
 fn first_press(ui: &Ui, p: Placed, r: &Response) -> bool {
     let (id, mut g) = gesture(ui, p);
     let down = r.is_pointer_button_down_on();
-    let first = down && !g.down;
+    // a quick touch tap can press and release inside one frame (the web
+    // page queues both between animation frames): `down` is already
+    // false, so the press would be lost and the button would seem stuck
+    // (the kit list's V, Elton 14/12) — the click still counts, once:
+    // a normal press already fired on its down frame (`g.down`), so its
+    // release click must not fire again
+    let first = (down || r.clicked()) && !g.down;
     g.down = down;
     ui.data_mut(|d| d.insert_temp(id, g));
     first
@@ -287,6 +293,9 @@ impl App {
     /// Returns, per control of the layout, whether it shows pressed (the mouse or a computer
     /// key holds it). The plugin's hidden controls take nothing.
     pub(crate) fn panel_input(&mut self, ui: &mut Ui, view: &View, layout: &Layout) -> Vec<bool> {
+        if crate::panel_input::kit_list_click(ui, view, layout, &mut self.panel) {
+            return vec![false; layout.controls.len()];
+        }
         let now = ui.input(|i| i.time);
         let mut pressed = vec![false; layout.controls.len()];
         for (n, c) in layout.controls.iter().enumerate() {
@@ -305,8 +314,9 @@ impl App {
         match c.kind.as_str() {
             // display only; the 808's mod window takes no input of its own (its press gives the
             // row the focus, as any press in a row does)
-            "area" | "steps" | "display" | "led" | "meter" | "modview" | "label" | "kit" => false,
-            "knob" | "lfoknob" => {
+            "area" | "steps" | "display" | "led" | "meter" | "modview" | "label" | "kit"
+            | "lcd" => false,
+            "knob" | "lfoknob" | "slider" => {
                 self.knob(ui, view, p);
                 false
             }

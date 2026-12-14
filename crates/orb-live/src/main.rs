@@ -13,6 +13,8 @@
 use orb_live::app::LiveApp;
 
 fn main() {
+    // panic: log + box in English (the standalone's same fatal path)
+    orb_ui::crash::install(orb_ui::about::VERSION);
     // LIVE_PA_SIZE=390x844 opens at a phone size (Linux test evidence).
     let size = std::env::var("LIVE_PA_SIZE")
         .ok()
@@ -33,7 +35,13 @@ fn main() {
         Box::new(|cc| Ok(Box::new(LiveApp::new(cc)))),
     );
     if let Err(e) = result {
-        eprintln!("Live PA: {e}");
+        orb_ui::crash::fatal_box(
+            "Live PA",
+            &format!(
+                "Live PA could not open the window: {e}\n\n\
+                 Check the video driver and open Live PA again."
+            ),
+        );
         std::process::exit(1);
     }
 }

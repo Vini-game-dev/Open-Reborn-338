@@ -119,7 +119,7 @@ pub fn host(driver: Option<&str>) -> Result<cpal::Host, Error> {
     let id = cpal::available_hosts()
         .into_iter()
         .find(|h| h.name() == name)
-        .ok_or_else(|| Error(format!("the audio driver {name} is not available")))?;
+        .ok_or_else(|| Error(format!("audio driver {name} is unavailable")))?;
     if is_asio(Some(name)) {
         ASIO_USED.store(true, Ordering::SeqCst);
     }
@@ -263,7 +263,7 @@ pub fn caps(driver: Option<&str>, device: Option<&str>) -> Result<Caps, Error> {
     };
     let configs: Vec<SupportedStreamConfigRange> = d
         .supported_output_configs()
-        .map_err(|e| Error(format!("the output configurations: {e}")))?
+        .map_err(|e| Error(format!("the output settings: {e}")))?
         .collect();
     let spans: Vec<(u32, u32)> = configs
         .iter()

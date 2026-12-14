@@ -3,7 +3,10 @@
 //! As orb-player's `no_alloc`: this binary's allocator counts what a thread does while it is
 //! armed, and the test arms itself only around `Core::process_with`, the whole of what the
 //! plugin's `process` does besides reading the parameters' atomics and the transport and
-//! draining the host's note events into a buffer reserved at construction (nice-plug's). The
+//! draining the host's note events into a buffer reserved at construction (nice-plug's).
+//! `process_host_does_not_allocate` arms itself around that whole host call instead
+//! (`OrbPlugin::process_host`: event collection, audio, live MIDI output, under the
+//! `catch_unwind` crash guard), so the guard is measured, not assumed free. The
 //! simulated host plays, stops, jumps and changes its tempo, and sends pattern notes, note-offs
 //! and Standard Mapping control changes (task-198). Between the calls, unarmed, the main thread
 //! does what the editor and the host do: parameter changes of every kind, the mode off and on, a
@@ -317,4 +320,270 @@ fn the_process_side_holds_no_lock() {
         }
     }
     assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// The conditional paths the session above does not reach
+/// (task-409): a chosen controller map (seed/refresh/feed, the
+/// capture ring armed), a Learn binding driving its knob, the
+/// live MIDI output sending into a reused buffer, a module
+/// single's notes, and StudioParam automation creating the
+/// dedicated racks and moving the bitcrusher. None of them may
+/// allocate or free in `process`.
+#[test]
+fn conditional_paths_do_not_allocate() {
+    use orb_plugin::instance::ControllerChoice;
+
+    let p = with_song("full_mix");
+    let json = std::fs::read_to_string(
+        common::root().join("controllers/maps/behringer-bcd3000-reborn.json"),
+    )
+    .unwrap();
+    p.set_controller(Some(ControllerChoice {
+        id: "behringer-bcd3000-reborn".into(),
+        name: "Behringer BCD3000 (Reborn)".into(),
+        sha256: orb_plugin::instance::sha256_hex(json.as_bytes()),
+        json,
+    }));
+    p.set_controller_capture(true);
+    p.set_midi_out(true);
+    // a Learn binding on the 303-1 cutoff, channel 16 CC 20
+    let cutoff = orb_plugin::params::SPECS
+        .iter()
+        .position(|s| orb_plugin::params::id(s.target) == "d1c3")
+        .unwrap();
+    p.learn_arm(cutoff);
+    let mut core = activate(&p, 44_100);
+    let mut h = Host::default();
+    let (mut l, mut r) = (vec![0f32; 512], vec![0f32; 512]);
+    let mut due = Vec::with_capacity(1024);
+    let mut events = 0;
+    // capture the learn binding first (unarmed: the editor's call)
+    let capture = [HostEvent {
+        frame: 0,
+        message: Message::ControlChange {
+            channel: 15,
+            controller: 20,
+            value: 64,
+        },
+    }];
+    core.process_with(&mut l, &mut r, &p.values(), &h.transport(44_100), &capture);
+    for k in 0..200u8 {
+        // the map's EQ sweep (CC 5), the learned CC, a note, and
+        // StudioParam automation through the parameter values
+        let ev = [
+            HostEvent {
+                frame: 0,
+                message: Message::ControlChange {
+                    channel: 0,
+                    controller: 5,
+                    value: k % 128,
+                },
+            },
+            HostEvent {
+                frame: 128,
+                message: Message::ControlChange {
+                    channel: 15,
+                    controller: 20,
+                    value: ((u16::from(k) * 3) % 128) as u8,
+                },
+            },
+            HostEvent {
+                frame: 256,
+                message: Message::NoteOn {
+                    channel: 0,
+                    note: 36 + k % 24,
+                    velocity: 100,
+                },
+            },
+        ];
+        if k % 10 == 0 {
+            // dedicated FX + bitcrusher knobs move (ids by target)
+            for (id, v) in [
+                ("fx0k1", i32::from(k % 128)),
+                ("fx1k6", i32::from(k % 100)),
+                ("bc1", i32::from(k % 2)),
+                ("bc3", 1 + i32::from(k % 16)),
+            ] {
+                set(&p, id, v);
+            }
+        }
+        let t = h.transport(44_100);
+        events += armed(|| {
+            let values = p.values();
+            core.process_with(&mut l, &mut r, &values, &t, &ev);
+            core.take_midi_out_into(core.frames(), &mut due);
+        });
+        h.frames += 512;
+        h.calls += 1;
+    }
+    assert_eq!(
+        events, 0,
+        "conditional paths allocated or freed {events} times"
+    );
+
+    // a module single: notes ride Command::ModuleMidi inline
+    p.shared().set_single_module(Some(7));
+    let mut events = 0;
+    for k in 0..100u8 {
+        let ev = [HostEvent {
+            frame: 0,
+            message: Message::NoteOn {
+                channel: 0,
+                note: 36 + k % 24,
+                velocity: 100,
+            },
+        }];
+        let t = h.transport(44_100);
+        events += armed(|| {
+            let values = p.values();
+            core.process_with(&mut l, &mut r, &values, &t, &ev);
+            core.take_midi_out_into(core.frames(), &mut due);
+        });
+        h.frames += 512;
+        h.calls += 1;
+    }
+    assert_eq!(events, 0, "module single allocated or freed {events} times");
+}
+
+/// The whole host process call under the crash guard allocates and frees
+/// nothing on the happy path (task-341): `OrbPlugin::process_host` as the
+/// rack and the singles call it — collecting the host's events into the
+/// reserved buffer, the audio half over main and every aux bus, and the
+/// live MIDI output sending through the context — inside `catch_unwind`.
+/// The host is faked here (nice-plug's `Buffer`s over owned channels, a
+/// `ProcessContext` handing out two events a call and counting the sends);
+/// only the `process_host` call itself is armed, the buffer plumbing is
+/// the host's and stays unarmed.
+#[test]
+fn process_host_does_not_allocate() {
+    use nice_plug::context::process::SendEventError;
+    use nice_plug::midi::{Channel, Key, VoiceID};
+    use nice_plug::prelude::{
+        AuxiliaryBuffers, Buffer, NoteEvent, PluginApi, ProcessContext, ProcessStatus, Transport,
+    };
+    use orb_plugin::OrbPlugin;
+
+    struct HostContext {
+        transport: Transport,
+        events: Vec<NoteEvent<()>>,
+        next: usize,
+        sent: usize,
+    }
+
+    impl ProcessContext<OrbPlugin> for HostContext {
+        fn plugin_api(&self) -> PluginApi {
+            PluginApi::Vst3
+        }
+        fn execute_background(&self, _task: ()) {}
+        fn execute_gui(&self, _task: ()) {}
+        fn transport(&self) -> &Transport {
+            &self.transport
+        }
+        fn next_event(&mut self) -> Option<NoteEvent<()>> {
+            let event = self.events.get(self.next).copied();
+            self.next += usize::from(event.is_some());
+            event
+        }
+        fn try_send_event(
+            &mut self,
+            _event: NoteEvent<()>,
+        ) -> Result<(), (NoteEvent<()>, SendEventError)> {
+            self.sent += 1;
+            Ok(())
+        }
+        fn set_latency_samples(&self, _samples: u32) {}
+        fn request_restart(&self) {}
+        fn set_current_voice_capacity(&self, _capacity: u32) {}
+    }
+
+    let mut plugin = OrbPlugin::default();
+    for (id, v) in plugin
+        .orb_params()
+        .load_song(song_bytes("full_mix"))
+        .unwrap()
+    {
+        set(plugin.orb_params(), &id, v);
+    }
+    plugin.orb_params().set_mode(Mode::Song);
+    plugin.orb_params().set_midi_out(true);
+    assert!(plugin.activate_guarded(44_100).is_some());
+
+    let mut transport = Transport::new(44_100.0);
+    transport.playing = true;
+    transport.tempo = Some(120.0);
+    let mut context = HostContext {
+        transport,
+        events: Vec::with_capacity(4),
+        next: 0,
+        sent: 0,
+    };
+    let mut main = vec![vec![0f32; 512]; 2];
+    let mut aux_channels = vec![vec![0f32; 512]; 2 * AUX_OUTPUTS];
+    let mut events = 0;
+    let mut peak = 0f32;
+    // the first calls unarmed (any lazy first-call work), then armed
+    for call in 0..220u32 {
+        context.next = 0;
+        context.transport.pos_beats = Some(f64::from(call) * 512.0 * 2.0 / 44_100.0);
+        context.events.clear();
+        context.events.push(NoteEvent::NoteOn {
+            timing: 0,
+            voice_id: VoiceID::Wildcard,
+            channel: Channel::Number(0),
+            key: Key::Number(36 + (call % 24) as u8),
+            velocity: 0.8,
+        });
+        context.events.push(NoteEvent::MidiCC {
+            timing: 128,
+            channel: 0,
+            cc: 7,
+            value: 0.5,
+        });
+        let mut buffer = Buffer::default();
+        // SAFETY: the slices point into `main`, alive for the whole call
+        unsafe {
+            buffer.set_slices(512, |v| v.extend(main.iter_mut().map(|c| &mut c[..])));
+        }
+        let mut aux_buffers: Vec<Buffer> = Vec::with_capacity(AUX_OUTPUTS);
+        let mut channels = aux_channels.iter_mut();
+        for _ in 0..AUX_OUTPUTS {
+            let (l, r) = (channels.next().unwrap(), channels.next().unwrap());
+            let mut bus = Buffer::default();
+            // SAFETY: the slices point into `aux_channels`, alive for the call
+            unsafe {
+                bus.set_slices(512, |v| {
+                    v.push(&mut l[..]);
+                    v.push(&mut r[..]);
+                });
+            }
+            aux_buffers.push(bus);
+        }
+        let mut no_inputs: [Buffer; 0] = [];
+        let mut aux = AuxiliaryBuffers {
+            inputs: &mut no_inputs,
+            outputs: &mut aux_buffers,
+        };
+        if call < 20 {
+            assert!(matches!(
+                plugin.process_host(&mut buffer, &mut aux, &mut context),
+                ProcessStatus::KeepAlive
+            ));
+        } else {
+            events += armed(|| {
+                assert!(matches!(
+                    plugin.process_host(&mut buffer, &mut aux, &mut context),
+                    ProcessStatus::KeepAlive
+                ));
+            });
+        }
+        peak = main.iter().flatten().fold(peak, |p, s| p.max(s.abs()));
+    }
+    assert_eq!(
+        events, 0,
+        "process_host allocated or freed {events} times under the guard"
+    );
+    // the armed calls really processed: the song sounded and the live
+    // MIDI output sent through the context
+    assert!(peak > 0.0, "the playing song stayed silent");
+    assert!(context.sent > 0, "the live MIDI output sent nothing");
 }

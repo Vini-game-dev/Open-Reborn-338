@@ -3808,7 +3808,13 @@ mod tests {
     #[test]
     fn map_generator_captures_and_map_file_round_trips() {
         let mut generator = MapGenerator::new("Controller X".into(), 1, 2);
-        assert!(generator.current().unwrap().label.contains("Play/Pause button B"));
+        assert!(
+            generator
+                .current()
+                .unwrap()
+                .label
+                .contains("Play/Pause button B")
+        );
         // a note release / low CC does not capture a button step
         assert!(!generator.capture(Message::ControlChange {
             channel: 0,

@@ -156,11 +156,13 @@ pub enum Theme {
     #[default]
     Modern,
     /// The upstream OpenRB-338's modern panel, Reborn-branded (`skin::svg::classic`):
-    /// the upstream layout exactly, no horizontal effects strip, no sampler row.
+    /// the upstream layout, no horizontal effects strip and no RBR 707 row
+    /// (Elton, 12/12/2026: the classic view keeps its original identity;
+    /// the 707 lives in the other skins and the Live PA rack).
     Classic,
     /// The classic layout with our skin (`skin::svg::classic_modern`): the
     /// five-row classic-modern table (`assets/ui/classic-modern.tsv` — the
-    /// classic table plus a 707 row, 303-1, 303-2, 707, 808, 909) drawn with
+    /// classic table plus a 707 row last, below the 909: 303-1, 303-2, 808, 909, 707) drawn with
     /// the modern part set, so the panel keeps the classic's places and wears
     /// our look.
     ClassicModern,
@@ -681,7 +683,7 @@ pub struct Settings {
     /// written.
     #[doc(hidden)]
     pub notice: Option<String>,
-    /// A message for the error box, taken by `App::show`: the portable file does not parse.
+    /// A message for the error banner, taken by `App::show`: the portable file does not parse.
     #[doc(hidden)]
     pub load_error: Option<String>,
     /// The values as last read from or written to the file: a save changes only what differs
@@ -1350,7 +1352,7 @@ impl Settings {
                     self.warned = true;
                     let dir = file.parent().unwrap_or(Path::new("."));
                     self.notice = Some(format!(
-                        "Settings cannot be saved in {}: {reason}",
+                        "Settings cannot be saved to {}: {reason}",
                         dir.display()
                     ));
                 }
@@ -1361,7 +1363,9 @@ impl Settings {
     }
 
     fn save_to(&mut self, file: &Path) -> Result<(), String> {
-        let m = self.merged(file).map_err(|e| format!("cannot read: {e}"))?;
+        let m = self
+            .merged(file)
+            .map_err(|e| format!("could not read: {e}"))?;
         let text = toml::to_string(&Stored {
             songs_dir: m.songs_dir.as_deref().and_then(storable),
             mods_dir: m.mods_dir.as_deref().and_then(storable),
@@ -1386,13 +1390,13 @@ impl Settings {
                 .collect(),
             midi: &m.midi,
         })
-        .map_err(|e| format!("cannot encode: {e}"))?;
+        .map_err(|e| format!("could not encode: {e}"))?;
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)
-                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+                .map_err(|e| format!("could not create {}: {e}", dir.display()))?;
         }
-        write_atomic(file, text.as_bytes()).map_err(|e| format!("cannot write: {e}"))?;
+        write_atomic(file, text.as_bytes()).map_err(|e| format!("could not write: {e}"))?;
         self.startup_sound = m.startup_sound;
         self.songs_dir = m.songs_dir.clone();
         self.mods_dir = m.mods_dir.clone();

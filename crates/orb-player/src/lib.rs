@@ -124,6 +124,7 @@ pub mod wire;
 pub mod worklet;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use orb_engine::frame::edit::PatternShape;
 use orb_engine::frame::export::REALTIME_FRAMES;
@@ -185,10 +186,77 @@ impl std::fmt::Display for LoadError {
 /// any other message, and the apply arm converts to the engine's
 /// [`MidiEvent`](orb_engine::rack::MidiEvent) (the engine cannot name the
 /// player's [`Message`](crate::midi::Message) without a dependency cycle).
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct TimedMidi {
     pub frame: u32,
     pub message: crate::midi::Message,
+}
+
+/// The notes of one [`Command::ModuleMidi`], inline: a fixed
+/// buffer, so a module single's note allocates nothing on the
+/// audio thread (task-409; it was a `Vec` per note). Twelve
+/// notes a block is past every sender (the plugin and the live
+/// input send one); the wire keeps the first twelve.
+#[derive(Clone, Copy, Debug)]
+pub struct ModuleEvents {
+    buf: [TimedMidi; 12],
+    len: u8,
+}
+
+impl Default for ModuleEvents {
+    fn default() -> Self {
+        ModuleEvents {
+            buf: [TimedMidi {
+                frame: 0,
+                message: crate::midi::Message::NoteOff {
+                    channel: 0,
+                    note: 0,
+                    velocity: 0,
+                },
+            }; 12],
+            len: 0,
+        }
+    }
+}
+
+impl ModuleEvents {
+    /// One note.
+    pub fn one(event: TimedMidi) -> ModuleEvents {
+        let mut events = ModuleEvents::default();
+        events.push(event);
+        events
+    }
+
+    /// Adds a note; past twelve it is dropped.
+    pub fn push(&mut self, event: TimedMidi) {
+        if (self.len as usize) < self.buf.len() {
+            self.buf[self.len as usize] = event;
+            self.len += 1;
+        }
+    }
+
+    /// The notes, in order.
+    pub fn iter(&self) -> impl Iterator<Item = &TimedMidi> {
+        self.buf[..self.len as usize].iter()
+    }
+
+    /// How many notes.
+    pub fn len(&self) -> usize {
+        self.len as usize
+    }
+
+    /// No notes.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+impl std::ops::Index<usize> for ModuleEvents {
+    type Output = TimedMidi;
+
+    fn index(&self, at: usize) -> &TimedMidi {
+        &self.buf[..self.len as usize][at]
+    }
 }
 
 /// What the UI sends to the newest song (current, or pending: see the crate doc). Each variant
@@ -348,8 +416,17 @@ pub enum Command {
     /// through the garbage queue. [`orb_engine::studio::Settings::sanitize`] runs on the
     /// audio thread before the swap.
     StudioSettings(Box<studio::Settings>),
+    /// A spare Studio, built on the main thread (the synthetic
+    /// room's convolver is hundreds of allocations): the callback
+    /// installs it when a settings box or a wave arrives before
+    /// any Studio exists, instead of building one in `process`
+    /// (task-409). Sent by [`Player::send`] itself when the
+    /// callback asks; never by the UI.
+    StudioSpare(Box<studio::Studio>),
     /// A lane's sample (not a message of the original's): `Some` loads it — the lane's old
     /// wave, if any, goes back through the garbage queue — and `None` unloads it.
+    /// `lane` 0..=10 is a lane (BD..RC); 11..=14 is an alternate sample
+    /// slot (BD2/SD2/RS2/CP2, the ALT step's sound).
     StudioSample { lane: u8, wave: Option<Box<Wave>> },
     /// One dedicated-FX knob of a fixed instrument (the Reborn extension CCs,
     /// `docs/midi.md` §5): the process side patches the instrument's rack in the
@@ -389,7 +466,7 @@ pub enum Command {
     /// The pattern editor's notes for a rack module by id (not a message of the
     /// original's): into the slot's MIDI queue ([`Engine::module_midi`]), for the
     /// block loop to drain into the module's device.
-    ModuleMidi { module: u32, events: Vec<TimedMidi> },
+    ModuleMidi { module: u32, events: ModuleEvents },
     /// Top-level msg 58 `{u16 mod}` (`sub_1001DC14`): the preview player plays `sample` from
     /// its start, replacing what it played. Built by [`Player::startup_sound`]; the box it
     /// replaces goes back through the garbage queue.
@@ -546,6 +623,8 @@ pub enum Garbage {
     Pool(Box<Pool>),
     /// The 3-M4T1C sampler's settings box a swap replaced.
     Settings(Box<studio::Settings>),
+    /// A spare Studio a newer spare replaced (task-409).
+    Studio(Box<studio::Studio>),
     /// A lane's wave a load or unload replaced.
     Wave(Box<Wave>),
 }
@@ -693,6 +772,9 @@ pub struct Tracks {
 pub struct Player {
     commands: rtrb::Producer<Command>,
     garbage: rtrb::Consumer<Garbage>,
+    /// The callback took the spare Studio and wants another
+    /// (task-409).
+    studio_spare_wanted: Arc<AtomicBool>,
     snapshot: triple_buffer::Output<Snapshot>,
     tracks: triple_buffer::Output<Tracks>,
     tables: Arc<Tables>,
@@ -729,6 +811,11 @@ pub struct Audio {
     /// The live MIDI output's tracks ([`Command::LiveTracks`]), kept until a new one
     /// replaces them.
     live_tracks: Option<Box<live_out::LiveTracks>>,
+    /// A Studio built on the main thread, ready to install when
+    /// a settings box or a wave arrives before any Studio exists
+    /// (task-409); replenished by [`Player::send`].
+    studio_spare: Option<Box<studio::Studio>>,
+    studio_spare_wanted: Arc<AtomicBool>,
     /// Its position (engine `+0x42C`), frames.
     preview_pos: usize,
     /// It plays (engine `+0x428` not null).
@@ -741,6 +828,16 @@ pub struct Audio {
     midi_in: u64,
     /// A copy of the snapshot last published, for the callback's owner.
     last: Snapshot,
+}
+
+/// A Studio with the synthetic small room, built on the main
+/// thread: the spare the callback installs (task-409). The UI
+/// sends a real impulse response later.
+fn spare_studio() -> Box<studio::Studio> {
+    let room = convolution::synthetic(0, 2.0);
+    let convolver = convolution::Convolver::new(&room)
+        .unwrap_or_else(|_| convolution::Convolver::new(&[[0.0; 2]; 64]).unwrap());
+    Box::new(studio::Studio::new(Box::new(convolver)))
 }
 
 impl Player {
@@ -764,6 +861,7 @@ impl Player {
             tables.clone(),
             Devices::implemented_with(samples, process.clone()),
         ));
+        let studio_spare_wanted = Arc::new(AtomicBool::new(false));
         let (cp, cc) = rtrb::RingBuffer::new(COMMANDS);
         let (gp, gc) = rtrb::RingBuffer::new(GARBAGE);
         let (si, so) = triple_buffer::triple_buffer(&Snapshot::default());
@@ -786,6 +884,8 @@ impl Player {
             output_errors: 0,
             preview: None,
             live_tracks: None,
+            studio_spare: Some(spare_studio()),
+            studio_spare_wanted: studio_spare_wanted.clone(),
             preview_pos: 0,
             preview_on: false,
             loads: 0,
@@ -797,6 +897,7 @@ impl Player {
         let player = Player {
             commands: cp,
             garbage: gc,
+            studio_spare_wanted,
             snapshot: so,
             tracks: to,
             tables,
@@ -869,8 +970,24 @@ impl Player {
     /// Queues a command (after dropping what the callback handed back). A full queue returns
     /// the command. A data block of the wrong length is refused here (the device would read
     /// past it).
-    pub fn send(&mut self, c: Command) -> Result<(), Command> {
+    pub fn send(&mut self, mut c: Command) -> Result<(), Command> {
         self.collect_garbage();
+        // the settings box keeps room for the 12 dedicated racks,
+        // reserved here so the callback's sanitize and the
+        // automation's rack creation never allocate (task-409)
+        if let Command::StudioSettings(settings) = &mut c
+            && settings.dedicated.capacity() < 12
+        {
+            settings.dedicated.reserve(12 - settings.dedicated.len());
+        }
+        // the callback took the spare Studio: build the next one
+        // here, on the main thread, ahead of this command
+        if self.studio_spare_wanted.swap(false, Ordering::Relaxed) {
+            let spare = Command::StudioSpare(spare_studio());
+            if let Err(rtrb::PushError::Full(_)) = self.commands.push(spare) {
+                self.studio_spare_wanted.store(true, Ordering::Relaxed);
+            }
+        }
         if let Command::DeviceData { device, payload } = &c
             && payload.len() != device.data_len()
         {
@@ -1076,6 +1193,17 @@ impl Audio {
         }
     }
 
+    /// The spare Studio, for a settings box or a wave that
+    /// arrives before any Studio exists: built on the main
+    /// thread, never here (task-409). The fallback build stays
+    /// for the path where the main thread has not replenished
+    /// yet (the web worklet's first wave); it asks for a spare
+    /// either way.
+    fn take_spare_studio(&mut self) -> Box<studio::Studio> {
+        self.studio_spare_wanted.store(true, Ordering::Relaxed);
+        self.studio_spare.take().unwrap_or_else(spare_studio)
+    }
+
     fn apply(&mut self, c: Command) {
         match c {
             Command::Play => {
@@ -1205,85 +1333,78 @@ impl Audio {
                 self.throw(Garbage::Mod(m));
             }
             Command::StudioSettings(settings) => {
+                let spare = if self.target().frame.studio.is_none() {
+                    Some(self.take_spare_studio())
+                } else {
+                    None
+                };
                 let old = {
                     let engine = self.target();
                     let old = match &mut engine.frame.studio {
                         None => {
-                            // A synthetic small room; the UI sends a real impulse response
-                            // later. One-time work of about a millisecond on this thread.
-                            let room = convolution::synthetic(0, 2.0);
-                            let convolver =
-                                convolution::Convolver::new(&room).unwrap_or_else(|_| {
-                                    convolution::Convolver::new(&[[0.0; 2]; 64]).unwrap()
-                                });
-                            let mut studio = studio::Studio::new(Box::new(convolver));
+                            // the spare Studio, built on the main
+                            // thread (task-409)
+                            let mut studio = spare.expect("taken above");
                             let old = studio.replace_settings(settings);
-                            engine.frame.studio = Some(Box::new(studio));
+                            engine.frame.studio = Some(studio);
                             old
                         }
                         Some(studio) => studio.replace_settings(settings),
                     };
                     engine.frame.sync_studio_drum_banks();
-                    // Phase 1 / T9.1 + Step 4: the rack's modules ride the settings box;
+                    // Fase 1 / T9.1 + Passo 4: the rack's modules ride the settings box;
                     // rebuild the frame's slots from them (a no-op when the list is
                     // unchanged, and empty for every old session, so nothing sounds).
-                    let modules = engine
-                        .frame
-                        .studio
-                        .as_ref()
-                        .map(|studio| studio.settings.modules.clone())
-                        .unwrap_or_default();
-                    engine.frame.set_modules(&modules, None, &|_| None);
-                    // Module 5, Step 5: the dedicated racks ride the same box, after the
-                    // modules (a removed module's rack state is pruned with it); a no-op
-                    // when the list is unchanged, and empty for every old session.
-                    let dedicated = engine
-                        .frame
-                        .studio
-                        .as_ref()
-                        .map(|studio| studio.settings.dedicated.clone())
-                        .unwrap_or_default();
-                    engine.frame.set_dedicated(&dedicated);
-                    // Best-of-three P0-7: the Master Rack's bitcrusher rides the same
-                    // box; off by default, so every old session stays silent.
-                    let bitcrush = engine
-                        .frame
-                        .studio
-                        .as_ref()
-                        .map(|studio| studio.settings.bitcrush)
-                        .unwrap_or_default();
-                    engine.frame.set_bitcrush(bitcrush);
+                    // unchanged list: no clone on the audio thread
+                    // (task-409); a changed list is the editor's
+                    // rebuild, built here as before
+                    let unchanged =
+                        engine.frame.studio.as_ref().is_some_and(|studio| {
+                            engine.frame.modules_match(&studio.settings.modules)
+                        }) || (engine.frame.studio.is_none() && engine.frame.modules_match(&[]));
+                    if !unchanged {
+                        let modules = engine
+                            .frame
+                            .studio
+                            .as_ref()
+                            .map(|studio| studio.settings.modules.clone())
+                            .unwrap_or_default();
+                        engine.frame.set_modules(&modules, None, &|_| None);
+                    }
+                    // Module 5, Passo 5 + best-of-three P0-7: the
+                    // dedicated racks and the bitcrusher ride the
+                    // same box, after the modules (a removed
+                    // module's rack state is pruned with it); read
+                    // in place, no clone (task-409)
+                    engine.frame.sync_studio_fx();
                     old
                 };
                 self.throw(Garbage::Settings(old));
             }
             Command::DedicatedFx { owner, knob, value } => {
-                let specs = match self.target().frame.studio.as_mut() {
-                    None => None,
-                    Some(studio) => {
-                        let mut specs = studio.settings.dedicated.clone();
-                        match specs.iter_mut().find(|s| s.owner == owner) {
-                            Some(spec) => spec.settings.set_knob(knob, value),
-                            None => specs.push(studio::DedicatedFxSpec {
-                                owner,
-                                settings: {
-                                    let mut s = studio::DedicatedFxSettings::default();
-                                    s.set_knob(knob, value);
-                                    s
-                                },
-                            }),
-                        }
-                        studio.settings.dedicated = specs.clone();
-                        Some(specs)
+                // in place in the settings box (its list reserves
+                // the 12 racks up front), then the frame follows
+                // without a clone (task-409)
+                let frame = &mut self.target().frame;
+                if let Some(studio) = frame.studio.as_mut() {
+                    let specs = &mut studio.settings.dedicated;
+                    match specs.iter_mut().find(|s| s.owner == owner) {
+                        Some(spec) => spec.settings.set_knob(knob, value),
+                        None => specs.push(studio::DedicatedFxSpec {
+                            owner,
+                            settings: {
+                                let mut s = studio::DedicatedFxSettings::default();
+                                s.set_knob(knob, value);
+                                s
+                            },
+                        }),
                     }
-                };
-                if let Some(specs) = specs {
-                    self.target().frame.set_dedicated(&specs);
+                    frame.sync_studio_fx();
                 }
             }
             Command::ModuleMidi { module, events } => {
                 let engine = self.target();
-                for event in events {
+                for event in events.iter().copied() {
                     let midi = match event.message {
                         crate::midi::Message::NoteOn {
                             channel,
@@ -1324,17 +1445,11 @@ impl Audio {
                     None => false,
                 };
                 if changed {
-                    // the dedicated list or the bitcrusher: the frame's
-                    // own copies follow the settings (a no-op when they
-                    // already hold them)
-                    let (dedicated, bitcrush) = match engine.frame.studio.as_ref() {
-                        Some(studio) => {
-                            (studio.settings.dedicated.clone(), studio.settings.bitcrush)
-                        }
-                        None => (Vec::new(), Default::default()),
-                    };
-                    engine.frame.set_dedicated(&dedicated);
-                    engine.frame.set_bitcrush(bitcrush);
+                    // the dedicated list or the bitcrusher: the
+                    // frame's own copies follow the settings, read
+                    // in place — the clone here was the 409
+                    // (task-409)
+                    engine.frame.sync_studio_fx();
                 }
             }
             Command::StudioAudition { lane, step } => {
@@ -1344,26 +1459,32 @@ impl Audio {
                 }
             }
             Command::StudioSample { lane, wave } => {
-                let lane = usize::from(lane).min(studio::sampler::LANES - 1);
+                let lane =
+                    usize::from(lane).min(studio::sampler::LANES + studio::sampler::ALT_COUNT - 1);
                 // The wave's Studio, built if absent: the first sample can arrive before any
                 // StudioSettings (the web's boot message rides a transport whose port only
                 // connects at the first gesture, which drops it), and a picked wave must not
                 // be lost to "no Studio yet".
                 if wave.is_some() && self.target().frame.studio.is_none() {
-                    let room = convolution::synthetic(0, 2.0);
-                    let convolver = convolution::Convolver::new(&room)
-                        .unwrap_or_else(|_| convolution::Convolver::new(&[[0.0; 2]; 64]).unwrap());
-                    self.target().frame.studio =
-                        Some(Box::new(studio::Studio::new(Box::new(convolver))));
+                    let studio = self.take_spare_studio();
+                    self.target().frame.studio = Some(studio);
                 }
-                let old = self
-                    .target()
-                    .frame
-                    .studio
-                    .as_mut()
-                    .and_then(|s| s.sampler.replace(lane, wave));
+                let old = self.target().frame.studio.as_mut().and_then(|s| {
+                    if lane >= studio::sampler::LANES {
+                        s.sampler.replace_alt(lane - studio::sampler::LANES, wave)
+                    } else {
+                        s.sampler.replace(lane, wave)
+                    }
+                });
                 if let Some(old) = old {
                     self.throw(Garbage::Wave(old));
+                }
+            }
+            Command::StudioSpare(studio) => {
+                // a spare already waiting (two replenishes raced):
+                // the older one goes back through the garbage queue
+                if let Some(old) = self.studio_spare.replace(studio) {
+                    self.throw(Garbage::Studio(old));
                 }
             }
             Command::Preview(p) => {

@@ -17,10 +17,12 @@ pub struct StudioState {
 }
 
 /// What a song load produced for the Studio: samples that were skipped
-/// (over the cap or undecodable) and the decoded lane waves to send.
+/// (over the cap or undecodable) and every slot's decoded wave to send:
+/// lanes 0..=10 and alternate slots 11..=14, `None` for an empty slot —
+/// the previous song's sample must never leak into this one.
 pub struct StudioLoad {
     pub skipped: Vec<String>,
-    pub waves: Vec<(usize, orb_engine::studio::audio_file::Wave)>,
+    pub waves: Vec<(usize, Option<orb_engine::studio::audio_file::Wave>)>,
 }
 
 impl StudioState {
@@ -38,24 +40,31 @@ impl StudioState {
         }
         self.bitcrush = crate::document::bitcrush_of(source.bcsh.as_ref());
         let mut skipped = Vec::new();
-        let mut waves = Vec::new();
         match &source.smpl {
-            Some(smpl) => {
-                skipped.extend(panel.apply_smpl(smpl));
-                let samples: Vec<(usize, String, std::sync::Arc<Vec<u8>>)> = panel
-                    .sampler_samples
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, s)| s.as_ref().map(|s| (i, s.name.clone(), s.bytes.clone())))
-                    .collect();
-                for (lane, name, bytes) in samples {
-                    match orb_engine::studio::audio_file::Wave::decode(&bytes) {
-                        Ok(wave) => waves.push((lane, wave)),
-                        Err(_) => skipped.push(name),
-                    }
-                }
-            }
+            Some(smpl) => skipped.extend(panel.apply_smpl(smpl)),
             None => panel.clear_sampler(),
+        }
+        // every slot, empty ones included: lanes 0..=10, alternates 11..=14
+        let slots: Vec<_> = panel
+            .sampler_samples
+            .iter()
+            .chain(panel.sampler_alt_samples.iter())
+            .enumerate()
+            .map(|(i, s)| (i, s.as_ref().map(|s| (s.name.clone(), s.bytes.clone()))))
+            .collect();
+        let mut waves = Vec::with_capacity(slots.len());
+        for (lane, sample) in slots {
+            let wave = match sample {
+                Some((name, bytes)) => match orb_engine::studio::audio_file::Wave::decode(&bytes) {
+                    Ok(wave) => Some(wave),
+                    Err(_) => {
+                        skipped.push(name);
+                        None
+                    }
+                },
+                None => None,
+            };
+            waves.push((lane, wave));
         }
         StudioLoad { skipped, waves }
     }
@@ -69,6 +78,7 @@ impl StudioState {
             sampler_patterns: p.sampler_patterns.clone(),
             sampler_params: p.sampler_params(),
             sampler_pattern: p.sampler_pattern,
+            sampler_kit: p.sampler_kit.clone(),
             sampler_ext: p.sampler_ext,
             sampler_bus: orb_engine::studio::SamplerBusSettings {
                 enabled: p.sampler_enabled && !p.toggle_on("mixer5.mute"),
@@ -185,10 +195,13 @@ fn module_section(id: u32, modules: &[orb_engine::rack::ModuleSpec]) -> Option<S
     None
 }
 
+/// One frame of Studio panel events: (edited, lane loads, auditions,
+/// kit choices). The app sends the settings box when edited.
+pub type StudioFrameEvents = (bool, Vec<usize>, Vec<(usize, usize)>, Vec<String>);
+
 /// One frame of Studio panel events: the 707's song events apply bar by
-/// bar, and the panel's Studio events drain into (edited, lane loads,
-/// auditions). The app sends the settings box when edited.
-pub fn studio_frame_events(panel: &mut Panel) -> (bool, Vec<usize>, Vec<(usize, usize)>) {
+/// bar, and the panel's Studio events drain into [`StudioFrameEvents`].
+pub fn studio_frame_events(panel: &mut Panel) -> StudioFrameEvents {
     if panel.transport.song_mode {
         let bar = panel.song_bar();
         if bar != panel.sampler_song_bar {
@@ -198,17 +211,19 @@ pub fn studio_frame_events(panel: &mut Panel) -> (bool, Vec<usize>, Vec<(usize, 
     let mut edits = false;
     let mut loads: Vec<usize> = Vec::new();
     let mut auditions: Vec<(usize, usize)> = Vec::new();
+    let mut kits: Vec<String> = Vec::new();
     let mut rest = Vec::new();
     for e in panel.events.drain(..) {
         match e {
             Event::Studio(StudioUiEvent::Edit) => edits = true,
             Event::Studio(StudioUiEvent::Load { lane }) => loads.push(lane),
             Event::Studio(StudioUiEvent::Audition { lane, step }) => auditions.push((lane, step)),
+            Event::Studio(StudioUiEvent::Kit { name }) => kits.push(name),
             e => rest.push(e),
         }
     }
     panel.events = rest;
-    (edits, loads, auditions)
+    (edits, loads, auditions, kits)
 }
 
 /// Apply one live effect to an instance's panel, queueing engine commands.

@@ -179,7 +179,7 @@ The Windows build of OpenRB-338 is a GUI-subsystem exe (task-111), see "The Wind
 | `scripts/build.sh TARGET` | builds `orb`, `orb-play` and `OpenRB-338` (profile `dist`) for the target into `dist/<target>/bin/` |
 | `scripts/package.sh TARGET` | `build.sh`, then packs `dist/<target>/OpenRB-338-<YYYY.MMDD.HHMM>-<target>.tar.gz|zip` (`SKIP_BUILD=1` packs the existing `bin/`) |
 | `scripts/bundle-plugin-suite.sh [DIR]` | bundles the plugin suite (the rack and the four singles) into `DIR` (default `target/bundled`); the singles share one package, so each is bundled and moved aside before the next builds (below, "The plugin") |
-| `scripts/validate-plugin.sh [DIR]` | downloads the pinned pluginval and runs it on every `.vst3` in `DIR` (default `target/bundled`); exit 1 on a failure (below, "The plugin") |
+| `scripts/validate-plugin.sh [DIR] [--strictness N] [--extensive]` | the official plugin gate: Steinberg's validator (built from the pinned SDK) and pluginval on the five `.vst3` bundles in `DIR` (default `target/bundled`); exit 1 on any failure (below, "Validating") |
 | `scripts/package-plugins.sh TARGET` | packs the Linux plugin tarball `dist/<target>/OpenRB-338-Plugins-<YYYY.MMDD.HHMM>-<target>.tar.gz` from `dist/<target>/plugins/` (below, "The plugin") |
 | `scripts/wasm-check.sh` | renders the corpus natively and on wasm32-wasip1 under the pinned wasmtime and requires equal SHA-256s; exit 1 on a difference (below, "The wasm build") |
 | `scripts/web-demo.sh [--serve [PORT]]` | builds the web player's worklet module and test page into `target/web-demo/` and serves it at `http://localhost:PORT/` (below, "The web player") |
@@ -281,6 +281,9 @@ and `OPENRB_` names are not read any more and have no deprecated alias.
 | `ORB_LOGO_T` | OpenRB-338 | seconds: freezes the logo's startup animation at that time (pictures; task-114, `crates/orb-ui/src/logo_anim.rs`) | none |
 | `ORB_GPU_INFO` | OpenRB-338 | `1` prints the renderer (`renderer: wgpu` or `renderer: glow`), then the graphics adapter wgpu chose (`gpu: BACKEND TYPE NAME`, read by `scripts/appimage-smoke.sh`) or OpenGL's vendor, renderer and version (`gl: ...`); "The window's renderer" below | `OPENRB_GPU_INFO` |
 | `ORB_RENDERER` | OpenRB-338 (`renderers` in `crates/orb-ui/src/main.rs`, task-328) | `wgpu` or `glow` (also `gl`, `opengl`; any case): only that renderer is tried; unset or empty: wgpu, then OpenGL (glow) when wgpu cannot start; anything else prints a warning and uses the default ("The window's renderer" below) | none |
+| `ORB_KIT_INDEX_URL` | OpenRB-338, Live PA, plugin (`crates/orb-ui/src/kit_library.rs`) | the 707 kit library index URL instead of the `reborn-338-samples` GitHub one (tests and screenshots point it at a local server or a dead address for the cache) | none |
+| `ORB_KIT_CACHE_DIR` | same | the kit cache folder instead of `~/.cache/reborn-338/kits` | none |
+| `ORB_KIT_LIBRARY` | same | `off`: no background kit index download (the catalog holds the embedded kits and "User") | none |
 | `ORB_UI_FRAME_STATS` | OpenRB-338 (`FrameStats`, `crates/orb-ui/src/app.rs`, task-153) | `1` prints, every 2 s of frames, the frames drawn per second and eframe's mean CPU time of a frame | none |
 | `ORB_UI_START_STATS` | OpenRB-338 (`start_stats`, `crates/orb-ui/src/app.rs`, task-179) | `1` prints the ms from the process's start to the first complete frame, and to every end of a background rasterizing at full resolution | none |
 | `ORB_PLUGIN_SIZE_LOG` | the plugin (`editor::size_log`, `crates/orb-plugin/src/editor.rs`, task-234) | a file to which the editor appends the host's size calls (`adjust_size`/`checkSizeConstraint`, `set_size`/`onSize`, `size`/`getSize`, `resize_hint`/`canResize`, `set_parent`), egui's `resized` and the size requests, with ms; unset: no log (docs/plugin.md section 10) | none |
@@ -349,7 +352,7 @@ ASIO is a trademark and software of Steinberg Media Technologies GmbH.
   the ASIO devices by loading each driver in turn, and ASIO loads one driver at a time, so
   while a stream holds a driver the window lists the devices of the last enumeration
   (`orb_player::devices::all_devices`). A driver that fails to open (busy, or it refuses the
-  rate) shows the error box and the output falls back to the defaults, as for any driver.
+  rate) shows the error banner and the output falls back to the defaults, as for any driver.
 - **ASIO4ALL hangs the process at exit when its panel is open (round 2, 2026-11-24).** The user
   closed OpenRB-338 with ASIO4ALL's configuration window open (opened from the driver's own tray
   icon, which lives in our process); the window went, the process stayed, "Not Responding", with
@@ -399,11 +402,11 @@ standalone app and the plugin; `crates/orb-ui/src/portable.rs`, `settings.rs`):
   `OpenRB-338.toml`. Present, it is used as it is, read and written there, the per-user file
   never touched; absent (the first start), the per-user settings (with the `ui.toml` fallback)
   are written into it at the start, and it is used from then on; a file that does not parse is
-  an error box and the defaults, never a fallback. Marker absent: the per-user file, even when
+  an error banner and the defaults, never a fallback. Marker absent: the per-user file, even when
   a local `OpenRB-338.toml` exists (it is ignored, not deleted);
 - the crash logs, the plugin's log and its switch file `plugin.log` are in `logs\` there;
 - a folder that cannot be written (Program Files): the settings as read are used, the status
-  line says once `Settings cannot be saved in <folder>: <reason>`, and nothing goes per-user;
+  line says once `Settings cannot be saved to <folder>: <reason>`, and nothing goes per-user;
 - every save goes through a temporary file and a rename, so the file is never half written;
 - upgrade: unzip the new zip over the folder; the settings in `OpenRB-338.toml` stay;
 - off: delete `OpenRB-338.portable`, and move `OpenRB-338.toml` to
@@ -498,7 +501,7 @@ work as ever.
 `OpenRB-338 --help` (also `-h`) prints `usage: OpenRB-338 [SONG]` and exits 0; a bad option or
 value prints the same and exits 2. `SONG` (one, a path with spaces is one argument) is an RBS 4.x
 or ReBirth 1.x song; one that does not open starts the app on a new song with the error in the
-message box, as File > Open reports it. An argument `-psn_...` (Finder on old macOS) is ignored.
+error banner, as File > Open reports it. An argument `-psn_...` (Finder on old macOS) is ignored.
 The parser is `parse_args` in `crates/orb-ui/src/main.rs` (unit tests there and in
 `crates/orb-ui/tests/cli_args.rs`); `orb`'s is the clap definition in `crates/orb-cli/src/main.rs`
 (`hide = true` on `Compare`; `crates/orb-cli/tests/compare.rs`).
@@ -717,8 +720,8 @@ Actions are pinned to a commit SHA (the version in a comment). No workflow uses 
     alone and runs `orb render` on a committed song. This is what keeps `orb` free of the
     audio libraries (the `orb play` tests there use a stub `orb-play`; the real one is built and
     tested by the `test` jobs).
-  - `plugin validators` (task-204) on `ubuntu-22.04` and `macos-latest`: bundles the plugin and
-    runs `scripts/validate-plugin.sh` (pluginval).
+  - `plugin validators` on `ubuntu-22.04`, `macos-latest` and `windows-latest`: bundles the
+    suite and runs `scripts/validate-plugin.sh` (Steinberg validator + pluginval strictness 5).
   - `wasm32 build and wasm-vs-native renders` (task-169) on `ubuntu-latest`: `cargo build
     --locked --target wasm32-unknown-unknown -p orb-engine -p rbs -p rbm`, the web player's
     crates (task-171: `-p orb-player -p orb-worklet`, then `-p orb-web-demo`), the web page (task-172: `-p orb-web`, and its wasm32 clippy), then
@@ -1093,7 +1096,7 @@ program that started it (`cmd`, PowerShell) with `AttachConsole` and points stdo
 open and the audio error show in a terminal. Still lost: `cmd` and PowerShell do not wait for a
 GUI program, so the prompt comes back at once and the text appears over it (`start /wait
 OpenRB-338.exe`, or `| more`, waits); started from the Start menu or Explorer, the text goes
-nowhere (the errors that matter also show in the app's message box). `--screenshot OUT.png`
+nowhere (the errors that matter also show in the app's error banner). `--screenshot OUT.png`
 writes a file and is not affected.
 
 **The icon and the version resource** (Windows targets only). `assets/app_icon.ico` is the
@@ -1533,16 +1536,34 @@ command per bundle (e.g.):
 `sudo` for the one in `~/Library/Audio/Plug-Ins/VST3/`. Windows may show SmartScreen for the unsigned DLL the first
 time a host loads it. The dev tasks do not install into the user's plugin folders.
 
-**Validating.** `scripts/validate-plugin.sh` (after the bundling command above) runs, with
-a downloaded release asset pinned by version and SHA-256:
-- pluginval 1.0.4 at strictness level 5, no GUI tests, on every `.vst3` in the folder (the
-  rack and the four singles; it runs VST3 plugins; it
-  is used instead of Steinberg's validator, which has to be built from the SDK with CMake).
-It runs on macOS and Linux x86_64 (xvfb for pluginval there). `ci.yml`'s job `plugin validators`
-runs it on `ubuntu-22.04` and `macos-latest` on every push and pull request that is not
-docs-only, and fails on a validator error. The Windows bundles are not validated (pluginval has no
-script here; run `pluginval.exe --validate` by hand). clap-validator was dropped with
-the CLAP format (task-278).
+**Validating.** The official gate is `scripts/validate-plugin.sh` (after the bundling
+command above): every bundle of the suite (the rack and the four singles; a missing one
+fails the gate) must pass both validators, and any failure exits 1 naming the bundle and
+the validator — a gate that did not run did not pass (a missing git/cmake/compiler is a
+clear failure, never a skip):
+- Steinberg's official VST3 validator, built from the SDK pinned by commit in the script
+  (3.8.1; MIT since SDK 3.8, nothing vendored) with only the validator target
+  (`scripts/validator/CMakeLists.txt`; the SDK's own top level also builds GUI hosting
+  examples). `--extensive` adds its extensive tests (`-e`).
+- pluginval 1.0.4, pinned by version and SHA-256 per OS, at strictness 5 by default and
+  10 with `--strictness 10` (parameter fuzzing, thread-safety, state checks), no GUI tests.
+Downloads and the validator build cache under `target/validators/` (`VALIDATORS_CACHE`
+overrides; CI caches that folder keyed by the script). It runs on Linux x86_64 (xvfb for
+pluginval), macOS and Windows (Git Bash). Locally:
+
+```
+scripts/bundle-plugin-suite.sh --release --features orb-ui/app
+scripts/validate-plugin.sh                      # CI level: strictness 5
+scripts/validate-plugin.sh --strictness 10 --extensive   # release level
+```
+
+`ci.yml`'s job `plugin validators` runs the CI level on `ubuntu-22.04`, `macos-latest`
+and `windows-latest` on every push and pull request that is not docs-only;
+`release.yml`'s job `plugin validators release` runs the release level on the same three
+systems and the draft release needs it, so a red validator publishes nothing.
+`scripts/qc.sh --full` includes bundle + gate at CI level. clap-validator was dropped
+with the CLAP format (task-278). A validator is not a DAW: the manual Ableton/REAPER smoke
+stays (docs/plugin.md).
 
 ## What the system shows for an unsigned download
 
@@ -1581,7 +1602,7 @@ device is reported and the loop continues). So orb does not stop at an error:
 `HostUnavailable` and `StreamInvalidated`. Every other error kind (`Xrun`, `RealtimeDenied`,
 `DeviceChanged` and `DeviceBusy` too) never fails on its own; it fails the stream only when the
 data callback then stays silent for 500 ms. A silent stop with no error reported at all is not
-detected. `orb-play` then ends with the reason; OpenRB-338 shows it once in the message box. The
+detected. `orb-play` then ends with the reason; OpenRB-338 shows it once in the error banner. The
 UI checks on every frame it repaints (during playback), so a device lost while it is idle is
 reported on the next frame. Errors are logged at most once per second, with a count; the count
 held back at the end of a burst is logged by the poller (`orb-play`, the UI) a second later.

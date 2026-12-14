@@ -62,7 +62,7 @@ impl H {
 }
 
 /// The rectangles of the windows that cannot be resized, in a window of `size`: the four file
-/// dialogs, About, Audio Output, the error box, the 303, 808 and 909 pattern editors (the 909
+/// dialogs, About, Audio Output, the error banner, the 303, 808 and 909 pattern editors (the 909
 /// with its entry switch, its tallest case), Mod Information with a long missing-mod notice and
 /// the unsaved-changes prompt of a long file name, by name.
 fn windows(size: Vec2) -> Vec<(&'static str, Rect)> {
@@ -97,7 +97,7 @@ fn windows(size: Vec2) -> Vec<(&'static str, Rect)> {
     h.app.fail(vec![long; 12].join("\n"));
     h.app.fail("another error");
     h.settle();
-    v.push(("error box", h.app.error_box_rect().unwrap()));
+    v.push(("error banner", h.app.error_banner_rect().unwrap()));
     let mut h = H::new(size);
     h.app.open_pattern_editor(0);
     h.settle();

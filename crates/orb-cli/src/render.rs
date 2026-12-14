@@ -88,19 +88,21 @@ pub fn warn_unsupported(song: &Song) {
     }
 }
 
-/// The drum machines that play in the song: "808" and "909".
+/// The drum machines that play in the song, or that step into a fault: "808" and "909"
+/// (adaptado de OpenRB-338 task-337).
 pub fn drums_playing(song: &Song) -> Vec<&'static str> {
     // A drum machine is audible when it is enabled and a pattern it plays has a step: the
     // initial selection (controller 1, `params[1]`) plus the values of its controller-1 track
     // events (tracks 3 and 4, docs/song_load.md section 5). With no such event the initial
     // selection plays throughout.
     // The enable flag counts as on when the chunk or any enable event (controller 0) sets it.
+    // A pattern longer than 16 steps counts as having one: its later steps read the bytes after
+    // it (OB-27), such as the next pattern's length, the bass drum of its step 16. A pattern of
+    // length 0 counts, enabled or not: its step divides by zero, which the engine's device
+    // models and the placeholder does not.
     let plays = |params: &[u8], track: usize, patterns: &[DrumPattern]| {
-        (params[0] != 0
-            || song.tracks[track]
-                .iter()
-                .any(|e| e.ctrl == 0 && e.value != 0))
-            && std::iter::once(params[1])
+        let played = || {
+            std::iter::once(params[1])
                 .chain(
                     song.tracks[track]
                         .iter()
@@ -108,7 +110,15 @@ pub fn drums_playing(song: &Song) -> Vec<&'static str> {
                         .map(|e| e.value),
                 )
                 .filter_map(|p| patterns.get(p as usize))
-                .any(|p| p.steps.iter().any(|s| s.iter().any(|&c| c != 0)))
+        };
+        let enabled = params[0] != 0
+            || song.tracks[track]
+                .iter()
+                .any(|e| e.ctrl == 0 && e.value != 0);
+        played().any(|p| p.length == 0)
+            || enabled
+                && played()
+                    .any(|p| p.length > 16 || p.steps.iter().any(|s| s.iter().any(|&c| c != 0)))
     };
     let mut v = Vec::new();
     if plays(&song.tr808.params, 3, &song.tr808.patterns) {
@@ -187,12 +197,14 @@ impl Renderer {
         let mut engine = Engine::new(self.tables.clone(), Devices::implemented(samples));
         let samples = export::export_song(&mut engine, song, idle_blocks)
             .map_err(|r| fail(1, format!("{label}: {r}")))?;
-        // A render call that faults in the original (the PCF's divide by zero) writes nothing;
-        // the output is what the original writes, but say why it is silent or repeats itself.
+        // A render call that faults in the original (a divide by zero: the PCF's, or a step
+        // function's on a pattern of length 0) writes nothing; the output is what the original
+        // writes, but say why it is silent or repeats itself.
         if let Some(f) = engine.fault() {
             eprintln!(
-                "orb: warning: {label}: the original produces silence here: {}; {} render calls \
-                 faulted, the first in block {}, and each left its output unwritten",
+                "orb: warning: {label}: the original's render calls fault here: {}; {} render \
+                 calls faulted, the first in block {}, and each left its output unwritten, so the \
+                 export is silent or repeats earlier audio from there",
                 f.first, f.calls, f.block
             );
         }
@@ -263,6 +275,32 @@ mod tests {
                 "slot {id} differs between the bytes and file paths"
             );
         }
+    }
+
+    /// task-337: a played drum pattern of length 0 counts even disabled (its step faults), and
+    /// one longer than 16 counts when enabled (its later steps read the bytes after it).
+    #[test]
+    fn drums_playing_counts_zero_and_long_lengths() {
+        let song = || orb_engine::load::convert(&rbs::Song::empty()).unwrap();
+        let mut s = song();
+        s.tr808.params[0] = 0;
+        s.tr808.patterns[0].length = 16;
+        s.tr808.patterns[0].steps = [[0; 12]; 16];
+        assert!(
+            drums_playing(&s).is_empty(),
+            "disabled, empty: {:?}",
+            drums_playing(&s)
+        );
+        s.tr808.patterns[0].length = 0;
+        assert_eq!(drums_playing(&s), ["808"], "length 0 faults even disabled");
+        s.tr808.patterns[0].length = 20;
+        assert!(drums_playing(&s).is_empty(), "long but disabled");
+        s.tr808.params[0] = 1;
+        assert_eq!(
+            drums_playing(&s),
+            ["808"],
+            "length 20 enabled plays past the 16th"
+        );
     }
 
     #[test]

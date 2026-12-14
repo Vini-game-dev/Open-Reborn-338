@@ -326,10 +326,160 @@ impl SvgSkin {
                 }
             }
             "display" => self.paint_display(ui, view, c, f.panel.display(&c.id)),
+            "lcd" => self.paint_lcd(ui, view, f, c),
+            "slider" => self.paint_slider(ui, view, f, c),
             _ => {
                 let name = self.part_name(f.panel, c, pressed, f.now);
                 self.paint_row(ui, &name, view, c);
             }
+        }
+    }
+
+    /// The 707 kit bar's LCD: dynamic text (kit, pattern, bank, sample)
+    /// on the dark LCD the background art frames. Green on near-black,
+    /// like the approved mockup; contrast measured in the design skill.
+    fn paint_lcd(&self, ui: &Ui, view: &View, f: &Frame, c: &Ctl) {
+        let panel = f.panel;
+        let text = match c.name() {
+            "kit_name" => panel.sampler_kit_name().to_string(),
+            "ptn_name" => format!("Pattern {}", panel.sampler_pattern + 1),
+            "bank_name" => format!("Banco {}", (b'A' + panel.sampler_bank.min(3)) as char),
+            "sample_name" => {
+                let lane = [
+                    "AC", "BD", "SD", "LT", "MT", "HT", "RS", "CP", "CH", "OH", "CC", "RC",
+                ][panel.sampler_inst.min(11)];
+                let name = panel.sampler_sample_name();
+                if name.is_empty() {
+                    format!("{lane} · —")
+                } else {
+                    format!("{lane} · {name}")
+                }
+            }
+            _ => String::new(),
+        };
+        let r = view.rect(c.x, c.y, c.w, c.h);
+        let painter = ui.painter().with_clip_rect(r);
+        painter.rect_filled(r, 2.0 * view.scale, Color32::from_rgb(0x20, 0x24, 0x1f));
+        // one line, shrunk to fit the LCD (the narrow classic kit bar)
+        let mut size = c.params.num("font").unwrap_or(8.0) * view.scale;
+        let galley = loop {
+            let g = painter.layout(
+                text.clone(),
+                egui::FontId::monospace(size),
+                Color32::from_rgb(0xb8, 0xe6, 0xa0),
+                f32::INFINITY,
+            );
+            if g.size().x <= r.width() - 6.0 * view.scale || size <= 4.0 * view.scale {
+                break g;
+            }
+            size *= 0.9;
+        };
+        let pos = egui::pos2(
+            r.left() + 4.0 * view.scale,
+            r.center().y - galley.size().y / 2.0,
+        );
+        painter.galley(pos, galley, Color32::WHITE);
+    }
+
+    /// An ORG level slider: the track the background art frames, the
+    /// handle in the lane family's color (`ink=`), value from the knob
+    /// byte the slider shares with the old level knob (same id).
+    fn paint_slider(&self, ui: &Ui, view: &View, f: &Frame, c: &Ctl) {
+        let r = view.rect(c.x, c.y, c.w, c.h);
+        let painter = ui.painter();
+        painter.rect_filled(r, 3.0 * view.scale, Color32::from_rgb(0xb9, 0xba, 0xb2));
+        painter.rect_stroke(
+            r,
+            3.0 * view.scale,
+            egui::Stroke::new(view.scale.max(0.5), Color32::from_rgb(0x8a, 0x8d, 0x84)),
+            egui::StrokeKind::Inside,
+        );
+        let v = (f.panel.knob(&c.id) as f32 / 1000.0).clamp(0.0, 1.0);
+        let ink = c
+            .param("ink")
+            .and_then(hex_color)
+            .unwrap_or(Color32::from_rgb(0xe8, 0x64, 0x1e));
+        let hh = 7.0 * view.scale;
+        let y = r.bottom() - hh - v * (r.height() - hh);
+        let handle = egui::Rect::from_min_size(
+            egui::pos2(r.left() - 2.0 * view.scale, y),
+            egui::vec2(r.width() + 4.0 * view.scale, hh),
+        );
+        painter.rect_filled(handle, 2.0 * view.scale, ink);
+        painter.rect_stroke(
+            handle,
+            2.0 * view.scale,
+            egui::Stroke::new(view.scale.max(0.5), Color32::from_rgb(0x33, 0x33, 0x33)),
+            egui::StrokeKind::Inside,
+        );
+    }
+
+    /// The kit list overlay: the catalog (embedded, the GitHub library,
+    /// "User") over the kit bar, the current kit highlighted, scrolled
+    /// to the panel's first visible row. Geometry shared with the
+    /// controllers' hit test ([`kit_list_window`]).
+    fn paint_kit_list(&self, ui: &Ui, view: &View, f: &Frame) {
+        if !f.panel.sampler_kit_list {
+            return;
+        }
+        let catalog = crate::kit_library::catalog();
+        let Some((x, y, w, item_h, first, visible)) =
+            kit_list_window(&self.layout, catalog.len(), f.panel.sampler_kit_list_scroll)
+        else {
+            return;
+        };
+        let painter = ui.painter();
+        // the overlay's plate, so rows read over whatever they cover
+        let plate = view.rect(x, y, w, item_h * visible as f32);
+        painter.rect_filled(plate, 3.0 * view.scale, Color32::from_rgb(0xdf, 0xe0, 0xdb));
+        for (row, entry) in catalog.iter().skip(first).take(visible).enumerate() {
+            let r = view.rect(x, y + item_h * row as f32, w, item_h);
+            let current = f.panel.sampler_kit_name() == entry.name;
+            if current {
+                painter.rect_filled(r, 2.0 * view.scale, Color32::from_rgb(0x1a, 0x1a, 0x1a));
+            }
+            painter.rect_stroke(
+                r,
+                2.0 * view.scale,
+                egui::Stroke::new(view.scale.max(0.5), Color32::from_rgb(0x8a, 0x8d, 0x84)),
+                egui::StrokeKind::Inside,
+            );
+            let galley = painter.layout(
+                entry.label.clone(),
+                egui::FontId::proportional(9.0 * view.scale),
+                if current {
+                    Color32::WHITE
+                } else {
+                    Color32::from_rgb(0x1a, 0x1a, 0x1a)
+                },
+                r.width() - 14.0 * view.scale,
+            );
+            painter.with_clip_rect(r).galley(
+                egui::pos2(
+                    r.left() + 6.0 * view.scale,
+                    r.center().y - galley.size().y / 2.0,
+                ),
+                galley,
+                Color32::WHITE,
+            );
+        }
+        // the scrollbar, when the catalog is longer than the window
+        if catalog.len() > visible {
+            let track = view.rect(x + w - 5.0, y + 2.0, 3.0, item_h * visible as f32 - 4.0);
+            painter.rect_filled(track, 1.5 * view.scale, Color32::from_rgb(0xb9, 0xba, 0xb2));
+            let thumb_h =
+                (track.height() * visible as f32 / catalog.len() as f32).max(10.0 * view.scale);
+            let travel = track.height() - thumb_h;
+            let thumb_y =
+                track.top() + travel * first as f32 / (catalog.len() - visible).max(1) as f32;
+            painter.rect_filled(
+                egui::Rect::from_min_size(
+                    egui::pos2(track.left(), thumb_y),
+                    egui::vec2(track.width(), thumb_h),
+                ),
+                1.5 * view.scale,
+                Color32::from_rgb(0x55, 0x58, 0x52),
+            );
         }
     }
 
@@ -494,15 +644,51 @@ impl Skin for SvgSkin {
         for m in &self.marks {
             self.paint_mark(ui, view, f, m);
         }
+        self.paint_kit_list(ui, view, f);
     }
 }
 
-/// The classic skin's layout table: `assets/ui/classic.tsv` (the upstream panel's table).
+/// The kit list overlay's window in skin units: (x, y, w, item height,
+/// first visible row, visible rows), anchored on the kit name LCD —
+/// below it when the panel has room, above it when it has not (the
+/// Modern 707 row sits low), at most 14 rows, wide enough for a kit's
+/// name, Camelot code, style and root. None when the layout has no kit
+/// bar (the Classic). Paint and hit test share this geometry.
+pub fn kit_list_window(
+    layout: &Layout,
+    total: usize,
+    scroll: usize,
+) -> Option<(f32, f32, f32, f32, usize, usize)> {
+    let lcd = layout
+        .controls
+        .iter()
+        .find(|c| c.id == "ondamoler.kit_name")?;
+    let item_h = 16.0;
+    let w = (lcd.w + 150.0).min((layout.size.x - 8.0).max(lcd.w + 28.0));
+    let x = (lcd.x - 14.0).clamp(4.0, (layout.size.x - w - 4.0).max(4.0));
+    let want = total.min(14);
+    let below = ((layout.size.y - (lcd.y + lcd.h + 2.0)) / item_h).floor();
+    let above = ((lcd.y - 2.0) / item_h).floor();
+    let (visible, y) = if below >= want as f32 || below >= above {
+        let visible = (below.max(1.0) as usize).min(want).max(1);
+        (visible, lcd.y + lcd.h + 2.0)
+    } else {
+        let visible = (above.max(1.0) as usize).min(want).max(1);
+        (visible, lcd.y - 2.0 - item_h * visible as f32)
+    };
+    let first = scroll.min(total.saturating_sub(visible));
+    Some((x, y, w, item_h, first, visible))
+}
+
+/// The classic skin's layout table: `assets/ui/classic.tsv` (the upstream
+/// panel's table, 624 x 510, no sampler row — the Classic's original
+/// identity, Elton 12/12 20:54; the 707 lives in the Modern and
+/// Classic Modern rows and in the Live PA's compact strip).
 pub const CLASSIC_TSV: &str = include_str!("../../../../assets/ui/classic.tsv");
 
 /// The classic-modern skin's layout table: `assets/ui/classic-modern.tsv`
-/// (the classic table with a 707 row between the 303s and the 808, five rows:
-/// 303-1, 303-2, 707, 808, 909; the panel is 625 high, the FX column one
+/// (the classic table with a 707 row last, below the 909, five rows:
+/// 303-1, 303-2, 808, 909, 707; the panel is 625 high, the FX column one
 /// module per row).
 pub const CLASSIC_MODERN_TSV: &str = include_str!("../../../../assets/ui/classic-modern.tsv");
 
@@ -612,7 +798,7 @@ mod tests {
         };
         assert_eq!(
             at("ondamoler.bd_level"),
-            Some(("knob_707o".to_string(), 151.2, 653.0))
+            Some(("-".to_string(), 142.0, 679.0)) // the ORG slider, skin-painted
         );
         assert_eq!(
             at("pattern_s3m.pattern1"),
@@ -726,7 +912,7 @@ mod tests {
             f3m.layout()
                 .control("ondamoler.load")
                 .map(|c| (c.x, c.y, c.w, c.h)),
-            Some((464.6 - 16.0, 628.0 - 625.0, 17.0, 10.0))
+            Some((470.0 - 16.0, 629.0 - 625.0, 64.0, 16.0))
         );
         // the trait path focuses the same skin
         assert!(skin.focused(2).is_some());

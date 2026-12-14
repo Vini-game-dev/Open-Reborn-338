@@ -16,7 +16,9 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{
+    AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering,
+};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use base64::Engine as _;
@@ -186,7 +188,7 @@ fn default_bend_range() -> u8 {
     2
 }
 
-/// The live-playing settings (Options > Live MIDI), kept in the state.
+/// The live-playing settings (Options > MIDI ao vivo), kept in the state.
 /// Every default is the behavior a session saved before they existed had,
 /// except where a fresh instance chooses otherwise in its document (a
 /// single's omni): continuous velocity off (the binary accent), omni off
@@ -263,10 +265,14 @@ pub struct Doc {
     /// song opened lives only here — the state saves it and `send_studio` sends it, so the
     /// sample survives a state save and restore and an editor reopen.
     pub samples: [Option<orb_ui::model::SampleRef>; 11],
+    /// The sampler's alternate samples (BD2/SD2/RS2/CP2), as the panel
+    /// holds them: saved and sent like `samples`, so the ALT steps
+    /// keep their sound across a state restore and an editor reopen.
+    pub alt_samples: [Option<orb_ui::model::SampleRef>; 4],
     /// Options > Output Routing (task-300): what goes to Mix-L/R and to the drum machines'
     /// buses; everything by default.
     pub routing: OutputRouting,
-    /// Options > Live MIDI: the live-playing settings.
+    /// Options > MIDI ao vivo: the live-playing settings.
     pub live: LiveSettings,
     /// The MIDI Learn map (`crate::learn`): exact (channel, CC) to a
     /// parameter id; empty until the first learn.
@@ -307,6 +313,7 @@ impl Default for Doc {
             mode: Mode::default(),
             preview: None,
             samples: Default::default(),
+            alt_samples: Default::default(),
             routing: OutputRouting::default(),
             live: LiveSettings::default(),
             learn: Vec::new(),
@@ -384,7 +391,7 @@ pub struct Shared {
     /// (`u32::MAX`: not a module single). Read live by the process side, like
     /// `single_channel`: a module single has no section channel.
     single_module: AtomicU32,
-    /// The live MIDI output ("Send notes to track") is on. Read live by the process
+    /// The live MIDI output ("Send notes p/ faixa") is on. Read live by the process
     /// side, so the button takes effect at once.
     midi_out: AtomicBool,
     /// The host transport played in the last process call: the editor's live-output
@@ -393,6 +400,13 @@ pub struct Shared {
     /// The live MIDI output's sends the host refused since it was last turned on:
     /// the editor shows the count instead of dropping them in silence.
     midi_out_dropped: AtomicU64,
+    /// Panics the process guard contained (`crate::OrbPlugin::process_host`): the
+    /// instance is silenced until the host reactivates it, and the editor's status
+    /// line shows the count instead of the silence being unexplained.
+    process_faults: AtomicU64,
+    /// The instance is silenced by a contained panic until reactivation
+    /// (the editor's status line; cleared by a successful activation).
+    process_faulted: AtomicBool,
     /// The live-playing switches, packed: bit 0 continuous velocity, bit 1
     /// omni/focus, bit 2 transpose latch ([`LiveSettings`]).
     live_bits: AtomicU32,
@@ -411,62 +425,80 @@ pub struct Shared {
     keyboard_hint: AtomicU64,
     /// The MIDI Learn map and arming (`crate::learn`).
     pub learn: crate::learn::Learn,
-    /// The compiled controller map (Options > Controller). The
-    /// editor compiles and swaps it; the process side only
-    /// `try_lock`s, so it never blocks the audio thread, and the
-    /// table itself allocates nothing per message.
-    pub controller: Mutex<Option<orb_controllers::compiled::CompiledMap>>,
+    /// The compiled controller map (Options > Controller): a
+    /// triple buffer (task-409). The editor compiles and writes
+    /// the input (main thread only, behind the mutex); the
+    /// process side owns the output and never locks — a map
+    /// change can no longer make a note fall through to the
+    /// wrong routing while the editor held the lock.
+    controller_in: Mutex<triple_buffer::Input<Option<orb_controllers::compiled::CompiledMap>>>,
+    controller_out:
+        Mutex<Option<triple_buffer::Output<Option<orb_controllers::compiled::CompiledMap>>>>,
     /// Raw host MIDI capture for the editor's guided
     /// test/generator (armed only while that window asks): a
-    /// fixed ring the process side writes without allocating.
+    /// lock-free ring the process side writes without allocating
+    /// or locking (task-409).
     pub capture_armed: AtomicBool,
-    pub captured: Mutex<CaptureRing>,
+    pub captured: CaptureRing,
 }
 
-/// The fixed capture ring: 256 messages, oldest overwritten.
+/// The fixed capture ring: 256 messages, lock-free (one producer,
+/// the audio thread; one consumer, the editor). A full ring
+/// drops the newest message; the guided test drains it every
+/// frame, so that is past any hand.
 pub struct CaptureRing {
-    buf: [[u8; 3]; 256],
-    head: usize,
-    len: usize,
+    buf: [AtomicU32; 256],
+    /// Next slot to write (the producer's count).
+    head: AtomicUsize,
+    /// Next slot to read (the consumer's count).
+    tail: AtomicUsize,
 }
 
 impl Default for CaptureRing {
     fn default() -> Self {
         Self {
-            buf: [[0; 3]; 256],
-            head: 0,
-            len: 0,
+            buf: std::array::from_fn(|_| AtomicU32::new(0)),
+            head: AtomicUsize::new(0),
+            tail: AtomicUsize::new(0),
         }
     }
 }
 
 impl CaptureRing {
-    pub fn push(&mut self, bytes: [u8; 3]) {
-        let at = (self.head + self.len) % self.buf.len();
-        self.buf[at] = bytes;
-        if self.len == self.buf.len() {
-            self.head = (self.head + 1) % self.buf.len();
-        } else {
-            self.len += 1;
+    /// The audio thread: never blocks, never allocates.
+    pub fn push(&self, bytes: [u8; 3]) {
+        let head = self.head.load(Ordering::Relaxed);
+        let tail = self.tail.load(Ordering::Acquire);
+        if head - tail >= self.buf.len() {
+            return;
         }
+        let packed = u32::from(bytes[0]) | u32::from(bytes[1]) << 8 | u32::from(bytes[2]) << 16;
+        self.buf[head % self.buf.len()].store(packed, Ordering::Relaxed);
+        self.head.store(head + 1, Ordering::Release);
     }
 
-    pub fn clear(&mut self) {
-        self.head = 0;
-        self.len = 0;
+    pub fn clear(&self) {
+        let head = self.head.load(Ordering::Acquire);
+        self.tail.store(head, Ordering::Release);
     }
 
-    pub fn drain(&mut self) -> Vec<[u8; 3]> {
-        let out = (0..self.len)
-            .map(|i| self.buf[(self.head + i) % self.buf.len()])
-            .collect();
-        self.clear();
+    pub fn drain(&self) -> Vec<[u8; 3]> {
+        let head = self.head.load(Ordering::Acquire);
+        let mut tail = self.tail.load(Ordering::Relaxed);
+        let mut out = Vec::with_capacity(head - tail);
+        while tail < head {
+            let packed = self.buf[tail % self.buf.len()].load(Ordering::Relaxed);
+            out.push([packed as u8, (packed >> 8) as u8, (packed >> 16) as u8]);
+            tail += 1;
+        }
+        self.tail.store(tail, Ordering::Release);
         out
     }
 }
 
 impl Default for Shared {
     fn default() -> Shared {
+        let (controller_in, controller_out) = triple_buffer::triple_buffer(&None);
         Shared {
             remote_enabled: AtomicBool::new(true),
             remote_channel: AtomicU8::new(DEFAULT_REMOTE_CHANNEL),
@@ -479,6 +511,8 @@ impl Default for Shared {
             midi_out: AtomicBool::new(false),
             host_playing: AtomicBool::new(false),
             midi_out_dropped: AtomicU64::new(0),
+            process_faults: AtomicU64::new(0),
+            process_faulted: AtomicBool::new(false),
             live_bits: AtomicU32::new(0),
             bend_range: AtomicU8::new(2),
             mod_target: AtomicU8::new(0),
@@ -486,14 +520,50 @@ impl Default for Shared {
             focus_section: AtomicU8::new(0),
             keyboard_hint: AtomicU64::new(0),
             learn: crate::learn::Learn::default(),
-            controller: Mutex::new(None),
+            controller_in: Mutex::new(controller_in),
+            controller_out: Mutex::new(Some(controller_out)),
             capture_armed: AtomicBool::new(false),
-            captured: Mutex::new(CaptureRing::default()),
+            captured: CaptureRing::default(),
         }
     }
 }
 
 impl Shared {
+    /// The editor/main thread writes the compiled controller map
+    /// (or clears it): the process side picks it up at its next
+    /// block, lock-free (task-409).
+    pub fn set_controller_map(&self, compiled: Option<orb_controllers::compiled::CompiledMap>) {
+        if let Ok(mut input) = self.controller_in.lock() {
+            input.write(compiled);
+        }
+    }
+
+    /// The process side takes the controller map's output at
+    /// activation (`crate::core::Core::new`). A second activation
+    /// on the same shared state gets a fresh buffer seeded with
+    /// the last written map, so the choice survives it.
+    pub fn take_controller_out(
+        &self,
+    ) -> triple_buffer::Output<Option<orb_controllers::compiled::CompiledMap>> {
+        let mut out = self
+            .controller_out
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(out) = out.take() {
+            return out;
+        }
+        let seed = self
+            .controller_in
+            .lock()
+            .map(|input| input.input_buffer().clone())
+            .unwrap_or_default();
+        let (input, output) = triple_buffer::triple_buffer(&seed);
+        if let Ok(mut slot) = self.controller_in.lock() {
+            *slot = input;
+        }
+        output
+    }
+
     /// The mode.
     pub fn mode(&self) -> Mode {
         Mode::from_u8(self.mode.load(Ordering::Relaxed))
@@ -599,6 +669,28 @@ impl Shared {
     /// Counts one live MIDI output send the host refused (the process side).
     pub fn note_midi_out_dropped(&self) {
         self.midi_out_dropped.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Panics the process guard contained so far (the editor's status line).
+    pub fn process_faults(&self) -> u64 {
+        self.process_faults.load(Ordering::Relaxed)
+    }
+
+    /// Counts one panic the process guard contained (the process side, on the
+    /// fault path only: one atomic add, no allocation, no lock).
+    pub fn note_process_fault(&self) {
+        self.process_faults.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Whether the instance is silenced by a contained panic.
+    pub fn process_faulted(&self) -> bool {
+        self.process_faulted.load(Ordering::Relaxed)
+    }
+
+    /// Marks the instance silenced by a contained panic, or clears the mark
+    /// on a successful reactivation.
+    pub fn set_process_faulted(&self, faulted: bool) {
+        self.process_faulted.store(faulted, Ordering::Relaxed);
     }
 
     fn set_remote_enabled(&self, on: bool) {
@@ -732,12 +824,16 @@ struct Saved {
     /// sample or nothing); absent in a state of the released build.
     #[serde(default)]
     samples: Vec<Option<SavedSample>>,
+    /// The sampler's alternate samples; absent in a state from before
+    /// them, and not written while all empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    alt_samples: Vec<Option<SavedSample>>,
     /// Options > Output Routing (task-300), each box by its key
     /// ([`crate::routing::ROUTING_IDS`]); absent (a state of the released build), or a key
     /// absent: checked.
     #[serde(default)]
     routing: BTreeMap<String, bool>,
-    /// Options > Live MIDI; absent in a state of the released build,
+    /// Options > MIDI ao vivo; absent in a state of the released build,
     /// which loads with the defaults (and its remote switch as saved).
     #[serde(default)]
     live: LiveSettings,
@@ -801,6 +897,20 @@ impl Doc {
                     })
                 })
                 .collect(),
+            alt_samples: if self.alt_samples.iter().all(|s| s.is_none()) {
+                Vec::new()
+            } else {
+                self.alt_samples
+                    .iter()
+                    .map(|s| {
+                        s.as_ref().map(|s| SavedSample {
+                            name: s.name.clone(),
+                            format: s.format.clone(),
+                            data: B64.encode(s.bytes.as_slice()),
+                        })
+                    })
+                    .collect()
+            },
             routing: routing::to_saved(&self.routing),
             live: self.live.sanitized(),
             learn: self.learn.clone(),
@@ -861,6 +971,23 @@ impl Doc {
                 }),
             };
         }
+        if s.alt_samples.len() != 4 && !s.alt_samples.is_empty() {
+            return Err(format!(
+                "{} sampler alternate samples, not 4",
+                s.alt_samples.len()
+            ));
+        }
+        let mut alt_samples: [Option<orb_ui::model::SampleRef>; 4] = Default::default();
+        for (i, s) in s.alt_samples.iter().enumerate() {
+            alt_samples[i] = match s {
+                None => None,
+                Some(s) => Some(orb_ui::model::SampleRef {
+                    name: s.name.clone(),
+                    format: s.format.clone(),
+                    bytes: std::sync::Arc::new(bytes(&s.data)?),
+                }),
+            };
+        }
         Ok(Doc {
             song: s.song.as_deref().map(bytes).transpose()?,
             patterns,
@@ -872,6 +999,7 @@ impl Doc {
             mode: s.mode,
             preview: s.preview,
             samples,
+            alt_samples,
             routing: routing::from_saved(&s.routing),
             live: s.live.sanitized(),
             learn: s.learn,
@@ -987,7 +1115,7 @@ fn open_key(path: &Path) -> Result<KeySource, String> {
 /// so the user need not run `orb mod recrypt` first.
 pub fn load_kit(bytes: Vec<u8>) -> Result<(Kit, Arc<SampleSet>), String> {
     let sha256 = sha256_hex(&bytes);
-    let rbm = rbm::Rbm::parse(bytes.clone()).map_err(|e| format!("not a mod: {e}"))?;
+    let rbm = rbm::Rbm::parse(bytes.clone()).map_err(|e| format!("is not a mod: {e}"))?;
     if rbm.is_standard() {
         return Ok((Kit::Standard, rbm::standard::builtin_samples()));
     }
@@ -995,9 +1123,9 @@ pub fn load_kit(bytes: Vec<u8>) -> Result<(Kit, Arc<SampleSet>), String> {
         Some(t) => t,
         None => {
             let dat_path = find_dat().ok_or(
-                "the mod is not recrypted (run `orb mod recrypt` on it once), and no \
-                 RB20FUL.DAT or CD image was found (set ORB_RB20FUL or put it next to \
-                 the mods)",
+                "o mod não está recifrado (rode `orb mod recrypt` nele uma vez), e nenhum \
+                 RB20FUL.DAT ou imagem de CD foi encontrado (defina ORB_RB20FUL ou ponha-o \
+                 junto dos mods)",
             )?;
             let mut key = open_key(&dat_path)?;
             rbm::KeyTable::read(&rbm, &mut key).map_err(|e| match e {
@@ -1088,6 +1216,15 @@ fn studio_of_doc(
                         waves.push((lane as u8, wave));
                     }
                 }
+                // the alternate samples ride slots 11..=14
+                for (slot, sample) in smpl.alt.iter().enumerate() {
+                    let Some(sample) = sample else {
+                        continue;
+                    };
+                    if let Ok(wave) = Wave::decode(&sample.bytes) {
+                        waves.push((11 + slot as u8, wave));
+                    }
+                }
             }
             // the samples loaded in the editor after the song opened (a LOAD replaces a
             // lane): they ride after the file's waves, so the lane's wave is the loaded
@@ -1101,6 +1238,17 @@ fn studio_of_doc(
                 };
                 if let Ok(wave) = Wave::decode(&sample.bytes) {
                     waves.push((lane as u8, wave));
+                }
+            }
+            for (slot, sample) in doc.alt_samples.iter().enumerate() {
+                if !sampler {
+                    break;
+                }
+                let Some(sample) = sample else {
+                    continue;
+                };
+                if let Ok(wave) = Wave::decode(&sample.bytes) {
+                    waves.push((11 + slot as u8, wave));
                 }
             }
             settings.dedicated = dedicated_specs(&song);
@@ -1277,7 +1425,7 @@ fn set_value(e: &mut Engine, s: &Spec, v: i32) {
     }
 }
 
-/// What the editor shows of the live MIDI output ("Send notes to track"): enough to
+/// What the editor shows of the live MIDI output ("Send notes p/ faixa"): enough to
 /// tell sending from each silent reason it sends nothing (no song, the panel preview,
 /// the host stopped, the host refusing the events).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1516,6 +1664,7 @@ impl Main {
             live: self.doc.live,
             controller: self.doc.controller.clone(),
             samples: Default::default(),
+            alt_samples: Default::default(),
             learn: self.doc.learn.clone(),
             single_instance: self.instance,
         };
@@ -1831,7 +1980,7 @@ impl OrbParams {
         self.main().doc.patterns.clone()
     }
 
-    /// Whether the live MIDI output ("Send notes to track") is on (default off).
+    /// Whether the live MIDI output ("Send notes p/ faixa") is on (default off).
     pub fn midi_out(&self) -> bool {
         self.shared.midi_out()
     }
@@ -1847,8 +1996,8 @@ impl OrbParams {
     }
 
     /// The live MIDI output's tracks, from the file export's tracks
-    /// (`clip::full_tracks`): the same notes, channels and timing as the "Convert to
-    /// MIDI" file, only the instrument tracks (no conductor, no Master, no
+    /// (`clip::full_tracks`): the same notes, channels and timing as the "Converter
+    /// para MIDI" file, only the instrument tracks (no conductor, no Master, no
     /// sampler track). The song mode is the plugin's current mode (Song or not), so the
     /// tracks match what the engine plays. A new song with no .rbs, or a song that does
     /// not parse, is an error — the same limitation as the Converter.
@@ -1970,6 +2119,18 @@ impl OrbParams {
         })
     }
 
+    /// Panics the process guard contained so far: above 0 the instance is
+    /// silenced until the host reactivates it (the editor's status line).
+    pub fn process_faults(&self) -> u64 {
+        self.shared.process_faults()
+    }
+
+    /// Whether the instance is silenced by a contained panic until the host
+    /// reactivates it (the editor's status line).
+    pub fn process_faulted(&self) -> bool {
+        self.shared.process_faulted()
+    }
+
     /// Drops what the process side let go of (the editor calls it every frame).
     pub fn collect_garbage(&self) {
         if let Some(p) = &mut self.main().player {
@@ -2015,7 +2176,7 @@ impl OrbParams {
         Ok(())
     }
 
-    /// Options > Live MIDI, kept in the state.
+    /// Options > MIDI ao vivo, kept in the state.
     pub fn live_settings(&self) -> LiveSettings {
         self.main().doc.live
     }
@@ -2035,24 +2196,18 @@ impl OrbParams {
         });
         let mut m = self.main();
         m.doc.controller = choice;
-        if let Ok(mut slot) = self.shared.controller.lock() {
-            *slot = compiled;
-        }
+        self.shared.set_controller_map(compiled);
     }
 
     pub fn set_controller_capture(&self, on: bool) {
         self.shared.capture_armed.store(on, Ordering::Relaxed);
-        if !on && let Ok(mut q) = self.shared.captured.lock() {
-            q.clear();
+        if !on {
+            self.shared.captured.clear();
         }
     }
 
     pub fn take_controller_captured(&self) -> Vec<[u8; 3]> {
-        self.shared
-            .captured
-            .lock()
-            .map(|mut q| q.drain())
-            .unwrap_or_default()
+        self.shared.captured.drain()
     }
 
     /// Sets the live-playing settings; the process side takes them at once.
@@ -2457,6 +2612,32 @@ unsafe impl Params for OrbParams {
     }
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {
+        // a panic saving the state must not abort the DAW either: the host
+        // gets an empty document instead (the parameters still save)
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.serialize_document()))
+            .unwrap_or_default()
+    }
+
+    /// A state restore: nice-plug has set the parameters already; the document is replaced and,
+    /// when the instance runs, its engine rebuilt and sent. A panic restoring a
+    /// malformed state is contained here instead of unwinding through the
+    /// host's `extern "C"` setState and aborting the DAW: the fault is counted
+    /// and the editor shows the error.
+    fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
+        let restored = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.restore_fields(serialized)
+        }));
+        if restored.is_err() {
+            self.shared.note_process_fault();
+            self.main().last_error =
+                Some("the saved state could not be restored; the plugin was kept safe".into());
+        }
+    }
+}
+
+impl OrbParams {
+    /// [`Params::serialize_fields`]'s body, under its crash guard.
+    fn serialize_document(&self) -> BTreeMap<String, String> {
         // the saved document follows the process side: the mode
         // automation last set and the learn map as captured, so a
         // restore brings back what was playing
@@ -2469,9 +2650,8 @@ unsafe impl Params for OrbParams {
         m
     }
 
-    /// A state restore: nice-plug has set the parameters already; the document is replaced and,
-    /// when the instance runs, its engine rebuilt and sent.
-    fn deserialize_fields(&self, serialized: &BTreeMap<String, String>) {
+    /// [`Params::deserialize_fields`]'s body, under its crash guard.
+    fn restore_fields(&self, serialized: &BTreeMap<String, String>) {
         self.restored.store(true, Ordering::Release);
         let values = self.values();
         let mut m = self.main();
@@ -2526,9 +2706,7 @@ unsafe impl Params for OrbParams {
                     .ok()
                     .map(|map| orb_controllers::compiled::CompiledMap::compile(&map))
             });
-            if let Ok(mut slot) = self.shared.controller.lock() {
-                *slot = compiled;
-            }
+            self.shared.set_controller_map(compiled);
         }
         self.shared.clear_keyboard_hint();
         // the preview is not saved: a restore ends it, the restored state plays as saved
@@ -2607,6 +2785,8 @@ mod tests {
             lanes: [const { None }; 11],
             ext: std::array::from_fn(|_| rbs::SmplPatternExt::default()),
             song: Vec::new(),
+            kit: String::new(),
+            alt: Default::default(),
         });
         let doc = Doc {
             song: Some(song.write().expect("the song writes")),
@@ -2719,7 +2899,9 @@ mod tests {
         let o = v.as_object_mut().unwrap();
         o.remove("live");
         o.remove("remote_enabled");
+        o.remove("alt_samples");
         let back = Doc::from_json(&v.to_string()).unwrap();
+        assert!(back.alt_samples.iter().all(|s| s.is_none()));
         assert!(!back.remote_enabled, "absent remote stays off");
         assert_eq!(back.mode, Mode::Song);
         assert_eq!(back.live, LiveSettings::default());
@@ -2732,7 +2914,14 @@ mod tests {
             mod_target: LiveTarget::Resonance,
             aftertouch_target: LiveTarget::Accent,
         };
+        // the alternate samples round-trip in the state too
+        doc.alt_samples[0] = Some(orb_ui::model::SampleRef {
+            name: "BD2.aif".into(),
+            format: "aif".into(),
+            bytes: std::sync::Arc::new(vec![1, 2, 3]),
+        });
         let back = Doc::from_json(&doc.to_json()).unwrap();
         assert_eq!(back.live, doc.live);
+        assert_eq!(back.alt_samples, doc.alt_samples);
     }
 }

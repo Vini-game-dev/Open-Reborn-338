@@ -271,7 +271,8 @@ pub fn smpl_of(panel: &Panel) -> Option<rbs::Smpl> {
             .iter()
             .all(|e| *e == rbs::SmplPatternExt::default())
         && panel.sampler_song.is_empty()
-        && panel.sampler_samples.iter().all(|s| s.is_none());
+        && panel.sampler_samples.iter().all(|s| s.is_none())
+        && panel.sampler_alt_samples.iter().all(|s| s.is_none());
     if empty {
         return None;
     }
@@ -280,6 +281,16 @@ pub fn smpl_of(panel: &Panel) -> Option<rbs::Smpl> {
         params: panel.sampler_params(),
         ext: panel.sampler_ext,
         song: panel.sampler_song.clone(),
+        kit: panel.sampler_kit.clone(),
+        alt: std::array::from_fn(|i| {
+            panel.sampler_alt_samples[i]
+                .as_ref()
+                .map(|s| rbs::SmplLane {
+                    name: s.name.clone(),
+                    format: s.format.clone(),
+                    bytes: (*s.bytes).clone(),
+                })
+        }),
         lanes: std::array::from_fn(|i| {
             panel.sampler_samples[i].as_ref().map(|s| rbs::SmplLane {
                 name: s.name.clone(),
@@ -625,7 +636,17 @@ mod tests {
             format: "wav".into(),
             bytes: std::sync::Arc::new(vec![1, 2, 3, 4]),
         });
+        // the kit name and its alternate samples ride too (SMPL v5): a
+        // saved song reopens with the kit whole, no download needed
+        panel.sampler_kit = "Techno 1A 01".into();
+        panel.sampler_alt_samples[0] = Some(crate::model::SampleRef {
+            name: "BD2.aif".into(),
+            format: "aif".into(),
+            bytes: std::sync::Arc::new(vec![5, 6, 7]),
+        });
         let smpl = smpl_of(&panel).expect("a non-empty sampler");
+        assert_eq!(smpl.kit, "Techno 1A 01");
+        assert_eq!(smpl.alt[0].as_ref().unwrap().name, "BD2.aif");
         // pattern 0, step 0, BD (column 1): 2 + 12 * 0 + 1
         assert_eq!(smpl.patterns[3], 2);
         assert_eq!(smpl.params[orb_engine::tr909::BD_LEVEL], 100);
@@ -633,6 +654,11 @@ mod tests {
         // back onto a fresh panel: the same state, and clearing empties it again
         let mut fresh = Panel::new();
         assert!(fresh.apply_smpl(&smpl).is_empty());
+        assert_eq!(fresh.sampler_kit, "Techno 1A 01");
+        assert_eq!(
+            fresh.sampler_alt_samples[0].as_ref().unwrap().name,
+            "BD2.aif"
+        );
         assert_eq!(smpl_of(&fresh), Some(smpl));
         fresh.clear_sampler();
         assert_eq!(smpl_of(&fresh), None);
@@ -645,6 +671,8 @@ mod tests {
             params: orb_engine::tr909::DEFAULT_PARAMS,
             ext: std::array::from_fn(|_| rbs::SmplPatternExt::default()),
             song: Vec::new(),
+            kit: String::new(),
+            alt: Default::default(),
             lanes: std::array::from_fn(|_| None),
         };
         smpl.lanes[0] = Some(rbs::SmplLane {

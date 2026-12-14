@@ -113,7 +113,7 @@ impl Host {
             ToWorklet::Command(c) => self.backlog.push_back(c),
             ToWorklet::Load(l) => {
                 let Some((p, _)) = &self.player else {
-                    return self.fail("a load before the player's start".into());
+                    return self.fail("a load before the player started".into());
                 };
                 let kit = l.kit.and_then(|k| self.kits.get(&k).cloned());
                 let built = match &l.image {

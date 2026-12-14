@@ -749,17 +749,14 @@ fn write_command(w: &mut W, cmd: &Command) -> bool {
         Command::ModuleMidi { module, events } => {
             w.u8(c::MODULE_MIDI);
             w.u32(*module);
-            let notes: Vec<&crate::TimedMidi> = events
-                .iter()
-                .filter(|event| {
-                    matches!(
-                        event.message,
-                        crate::midi::Message::NoteOn { .. } | crate::midi::Message::NoteOff { .. }
-                    )
-                })
-                .collect();
-            w.u16(notes.len() as u16);
-            for event in notes {
+            let is_note = |event: &crate::TimedMidi| {
+                matches!(
+                    event.message,
+                    crate::midi::Message::NoteOn { .. } | crate::midi::Message::NoteOff { .. }
+                )
+            };
+            w.u16(events.iter().filter(|e| is_note(e)).count() as u16);
+            for event in events.iter().filter(|e| is_note(e)) {
                 let (on, channel, note, velocity) = match event.message {
                     crate::midi::Message::NoteOn {
                         channel,
@@ -782,7 +779,7 @@ fn write_command(w: &mut W, cmd: &Command) -> bool {
         }
         Command::Load(_) => panic!("a raw Load reached the wire as a command"),
         Command::Mod(_) => panic!("a raw Mod reached the wire as a command"),
-        Command::LiveTracks(_) => return false,
+        Command::LiveTracks(_) | Command::StudioSpare(_) => return false,
         Command::Preview(_) => return false,
     }
     true
@@ -904,7 +901,12 @@ fn read_command(r: &mut Rd) -> R<Command> {
         c::PREVIEW_STOP => Command::PreviewStop,
         c::STUDIO_SETTINGS => {
             let j = r.bytes()?;
-            Command::StudioSettings(Box::new(serde_json::from_slice(j).map_err(|_| Malformed)?))
+            let mut settings: studio::Settings =
+                serde_json::from_slice(j).map_err(|_| Malformed)?;
+            if settings.dedicated.capacity() < 12 {
+                settings.dedicated.reserve(12 - settings.dedicated.len());
+            }
+            Command::StudioSettings(Box::new(settings))
         }
         c::STUDIO_SAMPLE => Command::StudioSample {
             lane: r.u8()?,
@@ -953,7 +955,7 @@ fn read_command(r: &mut Rd) -> R<Command> {
         c::MODULE_MIDI => {
             let module = r.u32()?;
             let count = r.u16()?;
-            let mut events = Vec::with_capacity(usize::from(count));
+            let mut events = crate::ModuleEvents::default();
             for _ in 0..count {
                 let frame = r.u8()?;
                 let on = r.u8()?;
@@ -1671,7 +1673,8 @@ mod tests {
     /// channel, note and velocity; any other message is skipped on the write.
     #[test]
     fn module_midi_round_trip() {
-        let events = vec![
+        let mut events = crate::ModuleEvents::default();
+        for event in [
             crate::TimedMidi {
                 frame: 0,
                 message: crate::midi::Message::NoteOn {
@@ -1704,7 +1707,9 @@ mod tests {
                     velocity: 80,
                 },
             },
-        ];
+        ] {
+            events.push(event);
+        }
         match round_trip(Command::ModuleMidi { module: 7, events }) {
             Command::ModuleMidi { module, events } => {
                 assert_eq!(module, 7);

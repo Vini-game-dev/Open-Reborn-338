@@ -375,6 +375,16 @@ pub struct IndexEntry {
     /// How many controls the map has (shown in the device list).
     pub controls: usize,
     pub confidence: Confidence,
+    /// The map source's name, license and credit line, copied from
+    /// the map so the library list can show them without downloading
+    /// every map (item 6). Additive: an older index without them
+    /// still parses, with empty strings.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source_name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub license: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub credit: String,
 }
 
 /// The master file (`controllers/index.json`): every known device.

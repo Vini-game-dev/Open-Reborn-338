@@ -46,8 +46,9 @@ use crate::{Command, Snapshot};
 /// Standard Mapping's own CCs run to 108 (CC 83..92 are the 909's, CC 94..107
 /// the Master FX, CC 108 the shuffle), so the extension lives on the CCs the
 /// original leaves free: 109..119 and 2..6 (CC 0 is bank select, CC 1 the mod
-/// wheel, CC 7 the Master level; CC 8..10 stay reserved for the extension's
-/// next knobs, and 120..127 are the channel-mode messages).
+/// wheel, CC 7 the Master level; CC 8..10 are the extension's packed
+/// reverb sends ([`REVERB_CCS`]), and 120..127 are the channel-mode
+/// messages).
 pub const DEDICATED_CC: [[u8; 4]; 4] = [
     [109, 110, 111, 112], // 303-1
     [113, 114, 115, 116], // 303-2
@@ -328,7 +329,7 @@ impl LiveNote {
         };
         Some(Command::ModuleMidi {
             module,
-            events: vec![crate::TimedMidi { frame: 0, message }],
+            events: crate::ModuleEvents::one(crate::TimedMidi { frame: 0, message }),
         })
     }
 }
@@ -1300,9 +1301,19 @@ mod tests {
             })
             .collect();
         assert_eq!(all, want);
-        for cc in [8, 9, 10] {
-            assert!(one(&[0xB0, cc, 5]).is_empty());
-        }
+        // CC 8..10 are the packed reverb sends (the extension, section 11
+        // of docs/standard_midi_mapping.md): one CC alone already moves the
+        // sends its bits span, 4 bits each mapped to 0..127. CC 8 = 5 sets
+        // send 0's nibble to 5; CC 9 = 5 spans sends 1 and 2; CC 10 = 5
+        // spans send 3 and the sampler's.
+        let send = |channel: u8, value: u8| Action::MixerChannel {
+            channel,
+            field: 5,
+            value,
+        };
+        assert_eq!(one(&[0xB0, 8, 5]), [send(0, 42)]);
+        assert_eq!(one(&[0xB0, 9, 5]), [send(1, 68), send(2, 17)]);
+        assert_eq!(one(&[0xB0, 10, 5]), [send(3, 34), Action::SamplerReverb(8)]);
     }
 
     #[test]
@@ -1420,7 +1431,7 @@ mod tests {
     #[test]
     fn unmapped_controllers_and_messages_do_nothing() {
         let mut bytes = vec![];
-        for cc in (0..=1).chain(8..=10).chain(120..=127) {
+        for cc in (0..=1).chain(120..=127) {
             bytes.extend([0xB0, cc, 64]);
         }
         // pitch bend, aftertouch, program change, real-time, sysex, unmapped notes

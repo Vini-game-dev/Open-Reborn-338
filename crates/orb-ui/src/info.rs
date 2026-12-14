@@ -12,6 +12,7 @@ use orb_engine::seq::Event as TrackEvent;
 use crate::app::App;
 use crate::document::Document;
 use crate::palette::{INK, INK_DIM};
+use crate::value_format::bpm;
 
 /// The id of the info window of an open (`App::info_serial`).
 pub fn info_window_id(serial: u32) -> egui::Id {
@@ -473,7 +474,7 @@ impl App {
                     .on_hover_text(&info.mod_ftp);
                 ui.end_row();
                 row(ui, "Format", &info.format);
-                row(ui, "Tempo", &format!("{:.3} BPM", info.bpm));
+                row(ui, "Tempo", &bpm(info.bpm));
                 row(ui, "Mode", if info.song_mode { "song" } else { "pattern" });
                 row(ui, "Loop", if info.looping { "on" } else { "off" });
                 row(ui, "Shuffle", &info.shuffle.to_string());

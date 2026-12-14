@@ -74,8 +74,15 @@ pub const MAX_EVENTS: usize = 4096;
 pub struct OrbPlugin {
     params: Arc<OrbParams>,
     core: Option<Core>,
+    /// A panic was contained by the process guard: the engine's state is no
+    /// longer trusted, so every call is silence until the host reactivates
+    /// the instance ([`OrbPlugin::activate_guarded`] clears it).
+    faulted: bool,
     /// The host's MIDI messages of one call ([`MAX_EVENTS`] reserved).
     events: Vec<HostEvent>,
+    /// The live MIDI output's due events of one call, reused
+    /// (task-409: it was a fresh `Vec` per call).
+    out_events: Vec<live_out::OutEvent>,
 }
 
 impl Default for OrbPlugin {
@@ -85,7 +92,9 @@ impl Default for OrbPlugin {
         OrbPlugin {
             params: Arc::new(OrbParams::new()),
             core: None,
+            faulted: false,
             events: Vec::with_capacity(MAX_EVENTS),
+            out_events: Vec::with_capacity(1024),
         }
     }
 }
@@ -162,13 +171,24 @@ impl OrbPlugin {
         OrbPlugin {
             params: Arc::new(OrbParams::new_single(kind)),
             core: None,
+            faulted: false,
             events: Vec::with_capacity(MAX_EVENTS),
+            out_events: Vec::with_capacity(1024),
         }
     }
 
     /// The parameters and the main thread's calls (the editor's handle).
     pub fn orb_params(&self) -> &Arc<OrbParams> {
         &self.params
+    }
+
+    /// The editor, built under the crash guard: a panic building it is
+    /// contained (the host is told there is no editor) instead of unwinding
+    /// through nice-plug's `extern "C"` entry points and aborting the DAW.
+    /// Shared by the rack plugin and the single-machine plugins, whose
+    /// `Plugin::editor` both call this, so neither can drift unguarded.
+    pub fn editor_guarded(&self) -> Option<editor::OrbEditor> {
+        guarded(|| editor::OrbEditor::new(self.params.clone()))
     }
 
     /// The live MIDI output's sends the host refused (it gave no output event list).
@@ -180,6 +200,87 @@ impl OrbPlugin {
     /// process call reads it before the audio half for the live output's offsets.
     pub fn core_frames(&self) -> u64 {
         self.core.as_ref().map_or(0, |c| c.frames())
+    }
+
+    /// [`OrbPlugin::activate_core`] under the crash guard: a panic building the
+    /// process side is contained (the host is told the activation failed, the
+    /// instance stays silenced and the fault is counted for the editor's status
+    /// line) instead of unwinding through nice-plug's `extern "C"` entry points
+    /// and aborting the DAW. `None`: the activation failed.
+    pub fn activate_guarded(&mut self, rate: u32) -> Option<u32> {
+        match guarded(|| self.activate_core(rate)) {
+            Some(latency) => {
+                self.faulted = false;
+                self.params.shared().set_process_faulted(false);
+                // a contained panic may have left the taken event buffers
+                // behind empty: reserve them again here, on the main thread,
+                // so the process side never allocates growing them back
+                if self.events.capacity() < MAX_EVENTS {
+                    self.events = Vec::with_capacity(MAX_EVENTS);
+                }
+                if self.out_events.capacity() < 1024 {
+                    self.out_events = Vec::with_capacity(1024);
+                }
+                Some(latency)
+            }
+            None => {
+                self.core = None;
+                self.faulted = true;
+                self.params.shared().note_process_fault();
+                self.params.shared().set_process_faulted(true);
+                None
+            }
+        }
+    }
+
+    /// One host process call, whole, under the crash guard: collecting the
+    /// host's events, the audio half and the live MIDI output. A panic in any
+    /// of them cannot unwind through nice-plug's `extern "C"` entry points and
+    /// abort the DAW: the call's outputs are silenced, the fault is counted
+    /// for the editor's status line and the instance stays silenced (its
+    /// engine state is no longer trusted) until the host reactivates it.
+    /// The guard costs nothing on the happy path (no allocation, no lock:
+    /// `catch_unwind` only registers the landing pad), which the `no_alloc`
+    /// gate measures on this whole call. Shared by the rack plugin and the single-machine
+    /// plugins, whose contexts differ by plugin type.
+    pub fn process_host<P: Plugin<SysExMessage = ()>>(
+        &mut self,
+        buffer: &mut Buffer,
+        aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<P>,
+    ) -> ProcessStatus {
+        let status = guarded(|| {
+            if self.faulted {
+                // drain the host's events so its queue does not pile up, and
+                // stay silent: the contained panic left the state untrusted
+                let _ = collect_events(&mut self.events, context);
+                silence(buffer, aux);
+                return ProcessStatus::KeepAlive;
+            }
+            // the host's MIDI, into the buffer made at construction (no
+            // allocation: a message past its capacity is dropped). The buffer
+            // is taken out for the call and put back after it, so
+            // `process_events` can borrow `self` while it reads the events.
+            let transport = collect_events(&mut self.events, context);
+            let events = std::mem::take(&mut self.events);
+            // the call's host frames, for the live MIDI output's offsets
+            let call_start = self.core_frames();
+            let call_len = buffer.as_slice().first().map_or(0, |b| b.len()) as u64;
+            let status = self.process_events(buffer, aux, &transport, &events);
+            self.events = events;
+            self.send_midi_out(context, call_start, call_len);
+            status
+        });
+        match status {
+            Some(status) => status,
+            None => {
+                self.faulted = true;
+                self.params.shared().note_process_fault();
+                self.params.shared().set_process_faulted(true);
+                silence(buffer, aux);
+                ProcessStatus::KeepAlive
+            }
+        }
     }
 
     /// Activates the process side for the host's rate: the core, and the latency to report.
@@ -254,7 +355,9 @@ impl OrbPlugin {
             return;
         };
         let up_to = core.frames();
-        for e in core.take_midi_out(up_to) {
+        let mut due = std::mem::take(&mut self.out_events);
+        core.take_midi_out_into(up_to, &mut due);
+        for e in due.drain(..) {
             let offset = e.frame.saturating_sub(call_start).min(call_len - 1) as u32;
             let event = if e.on {
                 NoteEvent::NoteOn {
@@ -276,6 +379,29 @@ impl OrbPlugin {
             if context.try_send_event(event).is_err() {
                 self.params.shared().note_midi_out_dropped();
             }
+        }
+        self.out_events = due;
+    }
+}
+
+/// Runs `f`, a plugin entry point the host calls through nice-plug's
+/// `extern "C"` functions, containing a panic: `None` instead of the panic
+/// unwinding into the host and aborting the DAW (the editor's entries have
+/// the same guard, [`editor::guard`]). Zero cost and no allocation on the
+/// happy path; the panic payload is dropped on the fault path only.
+fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
+}
+
+/// Silences a process call's outputs, main and aux (the contained-fault and
+/// faulted paths of [`OrbPlugin::process_host`]).
+fn silence(buffer: &mut Buffer, aux: &mut AuxiliaryBuffers) {
+    for ch in buffer.as_slice().iter_mut() {
+        ch.fill(0.0);
+    }
+    for b in aux.outputs.iter_mut() {
+        for ch in b.as_slice().iter_mut() {
+            ch.fill(0.0);
         }
     }
 }
@@ -356,11 +482,12 @@ impl Plugin for OrbPlugin {
     /// A state of the released build restores its 0..127 values into the continuous
     /// parameters (task-275, [`instance::migrate_state`]).
     fn filter_state(state: &mut PluginState) {
-        instance::migrate_state(state);
+        // a malformed saved state must not take the DAW down with it
+        let _ = guarded(|| instance::migrate_state(state));
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Self::Editor> {
-        Some(editor::OrbEditor::new(self.params.clone()))
+        self.editor_guarded()
     }
 
     /// A fresh player and engine from the state and the parameters, for the host's rate: every
@@ -373,8 +500,13 @@ impl Plugin for OrbPlugin {
         context: &mut impl ActivateContext<Self>,
     ) -> bool {
         let rate = config.sample_rate.round() as u32;
-        context.set_latency_samples(self.activate_core(rate));
-        true
+        match self.activate_guarded(rate) {
+            Some(latency) => {
+                context.set_latency_samples(latency);
+                true
+            }
+            None => false,
+        }
     }
 
     fn process(
@@ -383,18 +515,7 @@ impl Plugin for OrbPlugin {
         aux: &mut AuxiliaryBuffers,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        // the host's MIDI, into the buffer made at construction (no allocation: a message past
-        // its capacity is dropped). The buffer is taken out for the call and put back after it,
-        // so `process_events` can borrow `self` while it reads the events.
-        let transport = collect_events(&mut self.events, context);
-        let events = std::mem::take(&mut self.events);
-        // the call's host frames, for the live MIDI output's offsets
-        let call_start = self.core_frames();
-        let call_len = buffer.as_slice().first().map_or(0, |b| b.len()) as u64;
-        let status = self.process_events(buffer, aux, &transport, &events);
-        self.events = events;
-        self.send_midi_out(context, call_start, call_len);
-        status
+        self.process_host(buffer, aux, context)
     }
 }
 
@@ -406,3 +527,19 @@ impl Vst3Plugin for OrbPlugin {
 
 #[cfg(feature = "export")]
 nice_export_vst3!(OrbPlugin);
+
+#[cfg(test)]
+mod tests {
+    use super::guarded;
+
+    /// The crash guard: a value passes through, a panic is contained as
+    /// `None` instead of unwinding into the host.
+    #[test]
+    fn a_panic_in_a_guarded_entry_point_is_contained() {
+        assert_eq!(guarded(|| 42), Some(42));
+        let contained: Option<i32> = guarded(|| panic!("a crafted song byte"));
+        assert_eq!(contained, None);
+        // and the guard still works after containing one
+        assert_eq!(guarded(|| 7), Some(7));
+    }
+}

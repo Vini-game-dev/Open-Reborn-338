@@ -336,7 +336,9 @@ impl Health {
     pub fn failure_at(&self, now: u64) -> Option<String> {
         let last = self.last_error();
         if self.0.fatal.load(Ordering::Relaxed) {
-            return Some(format!("the audio device is gone or unusable: {last}"));
+            return Some(format!(
+                "the audio device vanished or cannot be used: {last}"
+            ));
         }
         // the flag first (Acquire), then the time it was set against
         if self.0.pending.load(Ordering::Acquire) {
@@ -1136,7 +1138,7 @@ pub fn open(audio: Audio, request: &Request) -> Result<Stream, Box<Refused>> {
     };
     let Some(device) = found else {
         let e = match &request.device {
-            Some(d) => Error(format!("the audio device {} is not available", d.name)),
+            Some(d) => Error(format!("audio device {} is unavailable", d.name)),
             None => Error("no default output device".into()),
         };
         return Err(refuse(e, &mut audio));

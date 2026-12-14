@@ -226,9 +226,15 @@ The engine runs only at 44.1 kHz, in blocks of 64 frames; the host's buffers can
   a note fell before the play position, where the host drops it (task-226 round 3: a 909
   bass drum at frame 0 after 7777 stopped frames came 33 frames early). The output is a
   function of the events' frames alone: buffer sizes 1, 63, 64, 512 and 4096 give the same
-  samples (`tests/timing.rs`); not when a block starts exactly on a step's tick while the
-  plugin follows the host's position (section 7.1, task-263). A call of no frames takes no changes; they are seen at the next
-  call.
+  samples (`tests/timing.rs`), also while the plugin follows the host's position, where a
+  block can start exactly on a step's tick (125 BPM: bar 2 at block 1323): the position is
+  extrapolated from the first call of the host's run, not from the call in force (section 8.2,
+  adaptado de OpenRB-338 task-263; `buffer_sizes_give_the_same_output_on_an_exact_tick`, calls
+  of 64, 256, 512 and 1024 frames at 48 kHz). That holds for a host whose positions lie on a
+  constant-tempo line to within a thousandth of a host frame; a host with coarser or jittered
+  positions starts a new run at every call, and at an exact tick its output still depends on
+  where it splits its calls (section 8.2). A call of no frames takes no changes; they are seen
+  at the next call.
 - **The mode** (task-217, task-218; a setting of the state, not a parameter, section 5) is
   read before each block and at each section note. In **Song Mode** the whole song plays
   while the host plays, following its arrangement (pattern changes), automations (TRAK and
@@ -340,11 +346,11 @@ field, `orb`, a JSON object (version 1):
 | `patterns` | the four pattern arrays as edited (303-1 and #2: 32 x 98 bytes; 808 and 909: 32 x 194), base64 |
 | `vintage` | the Vintage sound model |
 | `mod` | null for the built-in kit (never embedded); else `{name, sha256, data}`: the mod's INFO name, the SHA-256 of its bytes and the recrypted `.rbm`, base64 (the mods are 2.6 to 9.4 MB, so about 3.5 to 12.5 MB of text) |
-| `editor_size` | the editor window's size in logical points (section 10); absent: 656 x 532 (624 x 532 before task-234's side margins). A single discards a saved height at or past the rack minimum and one shorter than its transport window (656 x 221, section 14), so an old 656 x 169 single size reopens at 656 x 221 |
+| `editor_size` | the editor window's size in logical points (section 10); absent: 656 x 532 (624 x 532 before task-234's side margins). A single discards a saved height at or past the rack minimum and one shorter than its transport window (636 x 201, section 14), so an old 656 x 169 single size reopens at 636 x 201; exactly the old default 656 x 221 from before the smaller header migrates to 636 x 201, any other saved single size being kept |
 | `remote_enabled` | whether the Standard Mapping (Remote MIDI) is on; true in a fresh instance, false when absent in a restored state (section 8) |
 | `remote_channel` | the Standard Mapping's MIDI channel, 0-based (15: channel 16, the default and when absent); a section's channel (0..3, MIDI 1..4) restores as 15 with `last_error` set, the rest of the state kept (section 8) |
 | `mode` | `"song"`, `"latch"`, `"gate"` or `"note"` (section 4; a new rack: song, a new single: note) |
-| `live` | Options > Live MIDI (section 8.1): continuous velocity, the omni keyboard, transpose latch, the pitch bend range (2 or 12) and the mod wheel / aftertouch targets; absent in an older state: the defaults (all off, bend 2, cutoff) |
+| `live` | Options > MIDI ao vivo (section 8.1): continuous velocity, the omni keyboard, transpose latch, the pitch bend range (2 or 12) and the mod wheel / aftertouch targets; absent in an older state: the defaults (all off, bend 2, cutoff) |
 | `learn` | the MIDI Learn map (section 8.1): a list of `{channel, cc, param}` (channel 0-based, the parameter's stable id); absent in an older state: no bindings. The saved `mode` follows the process side (automation included), as the map follows the captures |
 | `preview` | the preview set (section 4.2): an object of parameter id to value, or null before the first preview; an id it lacks takes the parameter's value |
 | `single_instance` | a single-machine plugin's picked instance (`"fixed:1"` is 303-2, `"module:7"` a rack module; section 14); absent in an older state: no pick, exactly as before |
@@ -430,7 +436,7 @@ For the editor (task-201), on `OrbParams` (`OrbPlugin::orb_params`):
   the process side sees. Otherwise the editor sets the parameter.
 - `mode()`, `set_mode(m)` (task-217): pattern or note mode, kept in the state (`mode`); the
   process side reads it before each block (and at each note).
-- `midi_out()`, `set_midi_out(on)` (File > Send notes to track): the live MIDI output on
+- `midi_out()`, `set_midi_out(on)` (File > Send notes p/ faixa): the live MIDI output on
   or off (section 14); on, the tracks are sent at once (`send_live_tracks()`), and the editor
   rebuilds them when the song, the patterns, the mode or the single's row changes. The flag is
   runtime-only, never saved. `midi_out_status()` is the editor status line's data while
@@ -460,8 +466,19 @@ continuous parameters, their rounding and the released build's mapping and state
 (`continuous.rs`, task-275; their VST3 step counts and normalized values through the export in
 `exports.rs`), the state
 (`state.rs`, with a test mod made from the standard mod: renamed, the 808's and 909's bass drum
-and first snare swapped), no allocation in `process` (`no_alloc.rs`, a counting allocator, and
-the process side's sources checked for lock types), and the exports (`exports.rs`): it builds
+and first snare swapped), no allocation in `process` (`no_alloc.rs`, a counting allocator armed
+around the whole process side — the simulated host's modes, preview, edits, song and mod
+loads and state restore at 44.1/48/44.101 kHz, plus the conditional paths: a chosen
+controller map with the capture ring armed, a Learn binding, the live MIDI output into a
+reused buffer, a module single's notes and StudioParam automation creating the dedicated
+racks; task-409 zeroed the 409 events the song-load segment used to count — the Studio
+with its synthetic-room convolver built on the audio thread when the first settings
+box arrived, now a spare built on the main thread and replenished through the
+command queue; the same task removed the dedicated-list clone per StudioParam
+change, the per-note `Vec` of a module single, the per-block MIDI-out `Vec` and
+the controller map's per-block `try_lock` (a triple buffer now, the capture ring
+lock-free)), and the process side's sources checked for
+lock types, and the exports (`exports.rs`): it builds
 the library, loads it with the dynamic loader, checks the VST3 factory's class info and
 plays a note at frame 0 of the first playing block (task-226) through the VST3 C API. A real host, REAPER, is the opt-in
 `reaper.rs` (task-244, section 7.1). `sync.rs` (task-198) runs a simulated host transport
@@ -687,17 +704,15 @@ drives it. Pinned to **REAPER 7.86** (7.86.0_f6d0464u, macOS arm64); the RPP for
     held key (the item's all-notes-off it ignored); the in-process host sends no such note-off.
     The in-process events carry the all-notes-off REAPER writes at each item's
     end (`E ... b0 7b 00`, on channel 1), a no-op in every case since nothing is held there.
-- **120 BPM, not 125** (found by this test): at 125 BPM a block starts exactly on bar 2's tick
-  768 (the host's tick at block `m` is `m * tempo * 512 / 110250`; block 1323), and the
-  plugin's position there, extrapolated from the start of the host's call, comes out as 768.0
-  or 767.9999999999999 by the call's start. The output then depends on the host's buffer size
-  from that bar line on: in-process, Latch Pattern Mode at 48 kHz differs between calls of 256
-  and 512 frames from output frame 92161 (up to 0.16), and the note-mode clock's PCF at
-  44.1 kHz (the 808 case) between calls of 64 and 1024 frames from frame 84608 (up to 0.12);
-  REAPER's VST3 and CLAP renders at 48 kHz matched different call sizes. Section 4's claim that
-  the output does not depend on the buffer sizes holds only away from such exact ticks
-  (task-263). At 120 BPM the first block that starts on a whole tick that is a multiple of 24
-  is 11025 (16 s), after every render's end.
+- **120 BPM** (chosen when this test found task-263's issue, kept since): at 125 BPM a block
+  starts exactly on bar 2's tick 768 (the host's tick at block `m` is
+  `m * tempo * 512 / 110250`; block 1323), and the plugin's position there, then extrapolated
+  from the start of the host's call in force, came out as 768.0 or 767.9999999999999 by the
+  call's start, so the output depended on the host's buffer size from that bar line on.
+  Since task-263 (adaptado de OpenRB-338) the position is extrapolated from the first call of
+  the host's run (section 8.2), and such a tick no longer depends on the calls (`timing.rs`
+  and `note_clock.rs` check 125 BPM in-process). At 120 BPM no block starts on a whole tick
+  that is a multiple of 24 before block 11025 (16 s), after every render's end.
 
 ### 7.2 CLAP was dropped: removing the old bundle (task-278)
 
@@ -763,6 +778,23 @@ quarter notes). Engine block `m` belongs to host timeline frame `h = 64m * rate 
 the last record that starts at or before `h`, extrapolated at its tempo while the host plays
 (`src/core.rs`, `Engine::sync`):
 
+- **The anchor** (adaptado de OpenRB-338 task-263, `HostClock`): the position is extrapolated
+  not from that record but from the first record of its run, `p + (h - start) * bpm / 60 / rate`
+  with the anchor's `start` and `p` (the same f64 expression, in the same operand order, from
+  another record). A record continues the run when its tempo is the anchor's and its position
+  lies within a thousandth of a host frame of the anchor's extrapolated to its start; any
+  other record (the start, a seek, a loop jump, a tempo change) is a new anchor, and a stop
+  or a missing position ends the run. Each record's position is the host's own rounded f64, so
+  from the record in force a block that starts exactly on a tick (125 BPM: tick 768 at block
+  1323) came out as 768.0 or 767.9999999999999 by where the host had split its calls, and the
+  step there sounded in one block or the next. From the anchor the block's position is the
+  host timeline's alone, for a host whose positions agree with its tempo to within a
+  thousandth of a frame. A host with coarser or jittered positions (for example, positions
+  kept in f32) starts a new run at every call, so the block's position is again extrapolated
+  from the call in force, and at an exact tick the output still depends on the host's call
+  sizes, as before task-263. Ours keeps its own playing measure (the flag or the position
+  rolling) and `ClockMode` Follow/FreeRun/Hold: the run ends when the host is not playing by
+  that measure, not by the raw flag.
 - **Tempo**: the host's, rounded to BPM*1000 (song msg 35 `{4, v}`, the TopHat path's store),
   even while the host is stopped (hosts report it then); the song's own tempo when the host
   reports none (the newest song's tempo when it was first seen: a loaded song brings its own).
@@ -795,8 +827,8 @@ the last record that starts at or before `h`, extrapolated at its tempo while th
   but its position does not move at all (the song advances by the internal clock at the
   host's tempo, so it does not freeze on the same pattern); Hold when the host is stopped.
 - An offline bounce reads nothing but the calls' frames and transports: two renders of the same
-  timeline are identical, and with a host whose positions do not depend on where its buffers
-  start, so are different buffer sizes (`sync.rs`).
+  timeline are identical, and so are different buffer sizes (`sync.rs`; at an exact tick
+  `timing.rs`, task-263).
 
 **Notes.** A note-on (velocity above 0) 0..31 on MIDI channel 1..4 (303-1 = 1, 303-2 = 2,
 808 = 3, 909 = 4; a keyboard or DAW track on its default channel 1 reaches 303-1) in Latch
@@ -817,7 +849,7 @@ bounce) start from.
 is **on in a fresh instance** (the original's Remote MIDI Control defaults to off [G], 0x41C293,
 `docs/midi.md`; a controller's knobs should work without hunting for a switch, and a restored
 state loads exactly as it was saved — absent `remote_enabled` reads as off; no host parameter).
-Options > Live MIDI in the editor turns it on and off and picks the channel. When on, it listens on the remote channel,
+Options > MIDI ao vivo in the editor turns it on and off and picks the channel. When on, it listens on the remote channel,
 MIDI channel 16 by default (`remote_channel`); any channel but 1..4 is allowed. A section's
 channel (1..4) is refused by `set_remote_channel`; in a restored state it becomes channel 16
 with `last_error` set, and the rest of the state (song, patterns, controls) is kept. Channels
@@ -846,7 +878,7 @@ host sent (also those nothing maps, and in the preview, which ignores them): the
 
 ### 8.1 Playing live: the keyboard, the wheels and the pedal
 
-Options > Live MIDI (the plugin editor only) holds the live-playing settings, kept in the
+Options > MIDI ao vivo (the plugin editor only) holds the live-playing settings, kept in the
 state's `live` key. A fresh **single** is an instrument: Note Mode with the omni keyboard on,
 so notes on any channel of its track play it. A fresh **rack** stays in Song Mode. A note that
 arrives in Song Mode says so on the status line instead of staying silent.
@@ -862,7 +894,7 @@ arrives in Song Mode says so on the status line instead of staying silent.
   against zipper noise. The host's automation lane is not written (as with the Standard
   Mapping knobs): the knob moves, the panel follows, the last writer wins — and automation
   moving the same knob makes the CC pick it up again. Right-click again to remove a binding;
-  Options > Live MIDI shows the map's size, cancels an armed learn and clears the map.
+  Options > MIDI ao vivo shows the map's size, cancels an armed learn and clears the map.
   The capture also works while the preview runs (the bound CC does not drive the knob then).
   Macro knobs (one CC driving several parameters, CC 41–48 style) are not implemented: each
   of those CCs can be learned to one knob like any other.
@@ -886,7 +918,7 @@ arrives in Song Mode says so on the status line instead of staying silent.
   303's pattern by the note's distance from note 36 (the written pitch), clamped to ±24
   semitones; the drums and the other 303 are untouched, releasing the note returns to the
   written pitch, and the last note held wins. In Latch/Gate Pattern Mode notes above 31
-  transpose (0..31 keep selecting/gating patterns). Options > Live MIDI can latch the
+  transpose (0..31 keep selecting/gating patterns). Options > MIDI ao vivo can latch the
   transposition until the next note instead. With no transposition active the render is
   byte-identical (the corpus golden is unchanged).
 - **The wheels and the pedal** act on the 303 of the channel (on the remote channel, on the
@@ -1553,7 +1585,7 @@ are pixel-identical):
   toward Song and down toward Note; a click on the knob does nothing; no keys; no tooltips (the
   user's decision of 2026-11-17). It calls `Embed::set_mode` (`Cmd::SetPluginMode`), which sets `OrbParams::mode`,
   and the state keeps it (section 5). Nothing is hit while
-  the file browser, a prompt or the error box is open. The standalone app has none of it.
+  the file browser, a prompt or the error banner is open. The standalone app has none of it.
 - The transport carries no format mark: the plain text "VST3" (task-232, the user's decision of
   2026-11-17) was removed by the user's order of 2026-12-09 ("fica feio"); the format's logo and
   the attribution stay in Help > Plugin Usage only (task-233).
@@ -2153,7 +2185,7 @@ to the song the engine loads, never to the file (`Song::parse` followed by `Song
 reproduces the input exactly), and the document keeps the file's bytes for the round-trip.
 Opening a song in a 303 plugin asks which 303 to load when the song has two (always ask
 with two or more instances of the kind, the first pre-selected; one instance loads
-straight in). The picker is an editor window ("Load which 303?"); the choice is saved
+straight in). The picker is an editor window ("Qual 303 carregar?"); the choice is saved
 in the state (`single_instance`), so a restore re-filters to the same machine (303-2
 stays 303-2). File > New keeps the picked instance (or defaults to the kind's first)
 and its template is filtered to that machine: the other rows' template patterns are
@@ -2174,7 +2206,7 @@ follow-up. A lane whose bytes do not decode stays empty, silently in the plugin 
 standalone warns in its status bar; surfacing the skipped lanes in the editor is a
 follow-up).
 
-**Convert to MIDI (Phase 4).** File > Convert to MIDI... writes the whole song as a
+**Converter para MIDI (Fase 4).** File > Converter para MIDI... writes the whole song as a
 type-1 MIDI file (`Reborn-338-full.mid`, through the native save dialog): the conductor
 track "Reborn 338" (the tempo as Set Tempo, the loop as two markers), one track per
 instrument plus Master, walking the arrangement bar by bar in song mode (the selected
@@ -2189,10 +2221,10 @@ repeats inside the bar (step k mod L). The range is the whole arrangement, not t
 toggle notes on the remote channel (section 11); the 909 flam is a grace note after the
 hit. What does not travel: the kits and mods, the dedicated racks' other knobs and enabled
 flags, the vintage. What D9 still covers is only the live performance *new, inside Reborn*:
-an automation recorder for that does not exist yet (Phase 4b).
+an automation recorder for that does not exist yet (Fase 4b).
 
-**Send notes to track (the live MIDI output).** File > Send notes to track (a checkable
-item, right after Convert to MIDI...) sends the song's notes to the DAW live, while the
+**Send notes p/ faixa (the live MIDI output).** File > Send notes p/ faixa (a checkable
+item, right after Converter para MIDI...) sends the song's notes to the DAW live, while the
 song plays, instead of writing a file: the same notes, channels and timing as the Converter
 (`crates/orb-plugin/src/live_out.rs`, `crates/orb-player/src/live_out.rs`; the tracks are
 built from the song and its patterns as edited, `OrbParams::build_live_tracks`, and sent as
@@ -2213,10 +2245,16 @@ song sends nothing (it has no `.rbs` to build the tracks from); pattern switches
 notes or panel buttons (Latch/Gate) are not followed — the tracks are the song as edited, as
 the export; across a song load while playing, the notes may briefly mismatch (the output is
 silenced while the new song is pending). While it is on, the editor's status line says
-what it is doing instead of staying silent: the prepared note count and "press Play in
+what it is doing instead of staying silent (in a single, the same line sits
+permanently in the header plate of its transport strip, under the machine's
+name — RBR 303-1/303-2, RBR 808, RBR 909 or RBR 707 — over two lines, a long
+line compacted to fit them with its instruction and reason kept, and reads
+"Send notes: off" while the output is off; the Bar display reads
+"--" with an empty third cell while the host gives no position, never a
+ghost "--8"): the prepared note count and "press Play in
 Ableton" while the host transport is stopped, a warning that the panel's own Play
-(preview) does not send, "no .rbs song is loaded" when there is no song to build
-from, "Sending notes to track" while the host plays, and the count of sends the host
+(preview) does not send, "no song .rbs carregada" when there is no song to build
+from, "Enviando notas p/ faixa" while the host plays, and the count of sends the host
 refused. Every wrapper declares the bus and sends through the shared
 `OrbPlugin::send_midi_out` — the singles included, so one single per track really has
 its own "Note Output". The Converter stays as the fallback: it writes the file.
@@ -2230,3 +2268,37 @@ the TRAK lanes with the tick-0 initial state, the `enabled` gate, the short-patt
 the tempo and loop markers on the conductor, the whole-arrangement range, the mixer
 routing as toggle notes, the 909 flam as a grace note after the hit, the pos ≥ 32000
 discard, the pre-4.2 808 tom tuning).
+
+## 15. The crash guard: a panic never reaches the DAW
+
+Every entry point the host calls through nice-plug's `extern "C"` functions runs under a
+`catch_unwind` guard, so a panic is contained instead of unwinding into the host and aborting
+it (panics stay unwinding in every profile, the workspace `Cargo.toml`). The editor's entries
+had the guard first (`editor::guard`, task-201); the process side has it now:
+
+- `OrbPlugin::process_host` is the whole process call — collecting the host's events, the
+  audio half and the live MIDI output — shared by the rack and the single-machine plugins, so
+  both are guarded the same way. The guard costs nothing on the happy path (no allocation, no
+  lock), which the `no_alloc` gate measures on that whole call
+  (`process_host_does_not_allocate`), not only on the core. Editor creation is shared the
+  same way (`OrbPlugin::editor_guarded`, called by both plugins' `editor`), so a panic
+  building the single's editor is contained exactly as the rack's.
+- A contained panic silences that call's outputs (main and aux), counts the fault
+  (`Shared::process_faults`, one atomic add on the fault path only) and latches the instance
+  faulted: later calls drain the host's events and stay silent, because the engine state the
+  panic interrupted is no longer trusted. The host reactivating the instance
+  (`OrbPlugin::activate_guarded`, itself guarded: a panic building the process side fails the
+  activation instead of aborting) clears the latch with a fresh engine.
+- The editor's single error banner shows the fault ("Erro interno contido … desative e
+  reative o plugin na DAW", once per fault count) with or without the live MIDI output on,
+  instead of unexplained silence; it is never the status line or the single's header.
+- The state's save and restore (`serialize_fields`/`deserialize_fields`) and `filter_state`
+  are guarded the same way: a malformed saved state keeps the plugin safe and the editor shows
+  the error, rather than aborting the DAW on project load.
+
+The guard is the net, not the fix for known inputs: a `.rbs` whose chunk bytes are above their
+range is clamped or modeled at the lookup (task-340's decision, OB-29 in
+`docs/original_bugs.md`), and `crates/orb-engine/tests/byte_overrun.rs` renders the known sites
+at 128 and 255 and every byte of a playing song's file set to 255 in turn without a panic. The
+standalone app has its crash log and error banner (`orb_ui::crash`, task-157) and the web worklet
+its own panic capture; the engine they share is the same clamped one.

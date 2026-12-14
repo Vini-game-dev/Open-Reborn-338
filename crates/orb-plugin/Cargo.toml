@@ -23,6 +23,9 @@ orb-controllers = { path = "../orb-controllers", features = ["fetch"] }
 orb-engine = { path = "../orb-engine" }
 # The lock-free Player/Audio split, run in 64-frame calls (task-197).
 orb-player = { path = "../orb-player" }
+# The compiled controller map reaches the audio thread through a
+# triple buffer: no lock in `process` (task-409).
+triple_buffer = "9.0.0"
 # Song files (RBS 4.x and ReBirth 1.x) and mods (the built-in kit, recrypted mods).
 rbs = { path = "../rbs" }
 rbm = { path = "../rbm" }

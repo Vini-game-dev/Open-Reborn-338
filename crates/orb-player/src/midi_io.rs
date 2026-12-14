@@ -14,7 +14,7 @@
 //! app sends 0xF8 pulses and Start/Stop/Continue to, so other Reborn 338 instances (or any MIDI
 //! Clock slave) follow this one's tempo and transport.
 //!
-//! Errors are strings an error box can show (no panic): a missing port, a failed open, a port
+//! Errors are strings an error banner can show (no panic): a missing port, a failed open, a port
 //! that disappears. Development without MIDI hardware: virtual ports and `sendmidi`/`receivemidi`.
 
 use crossbeam_channel::{Receiver, Sender, bounded};
@@ -121,8 +121,9 @@ fn open_virtual_input(
     _tx: Sender<MidiPacket>,
 ) -> Result<MidiInputConnection<()>, String> {
     Err(
-        "virtual MIDI input ports are not supported on this platform (on Windows install a \
-         loopback driver such as loopMIDI and set Options > MIDI > Input Port to its name)"
+        "virtual MIDI input ports are not supported on this platform (on Windows \
+         install a loopback driver such as loopMIDI and set Options > MIDI > Input Port \
+         to its name)"
             .to_string(),
     )
 }
@@ -188,8 +189,9 @@ fn open_virtual_output(
     _virtual_name: &str,
 ) -> Result<MidiOutputConnection, String> {
     Err(
-        "virtual MIDI output ports are not supported on this platform (on Windows install a \
-         loopback driver such as loopMIDI and set Options > MIDI > Output Port to its name)"
+        "virtual MIDI output ports are not supported on this platform (on Windows \
+         install a loopback driver such as loopMIDI and set Options > MIDI > Output Port \
+         to its name)"
             .to_string(),
     )
 }

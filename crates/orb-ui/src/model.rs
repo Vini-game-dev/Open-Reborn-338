@@ -68,7 +68,22 @@ pub enum StudioUiEvent {
     Load { lane: usize },
     /// A lane's pad or step key: audition its `step` (0 the whole sample).
     Audition { lane: usize, step: usize },
+    /// The kit bar chose a kit by name: the app applies its samples (the
+    /// embedded kit) or keeps the lanes as they are ("User").
+    Kit { name: String },
 }
+
+/// The 707 kit bar's embedded kits, in order (`default_kit::KITS`), then
+/// "User" (the lanes as they are). Append-only. The full catalog inserts
+/// the GitHub library's kits before "User" (`kit_library::catalog`).
+pub const SAMPLER_KITS: [&str; 6] = [
+    "Kit Padrão 01",
+    "Techno 01",
+    "Hard Techno 01",
+    "Schranz 01",
+    "Drum and Bass 01",
+    "User",
+];
 
 /// A loaded sample: the file name, the format (the extension, lower case) and the
 /// original bytes, as the SMPL chunk stores them.
@@ -461,6 +476,28 @@ pub struct Panel {
     pub sampler_song_bar: i32,
     /// The loaded sample of each instrument lane, by lane 0..=10 (BD..RC).
     pub sampler_samples: [Option<SampleRef>; 11],
+    /// The alternate samples (the kits' BD2/SD2/RS2/CP2), in
+    /// `rbs::SMPL_ALT_LANES` order: an ALT step on BD/SD/RS/CP plays
+    /// these. Empty on a kit with no alternates (a user lane, an old
+    /// song): the ALT step is then the strong hit it always was.
+    pub sampler_alt_samples: [Option<SampleRef>; 4],
+    /// The kit bar's kit name (SMPL v4); empty on a song saved before the
+    /// kit bar, shown as "User" when lanes carry samples.
+    pub sampler_kit: String,
+    /// The 707 row's page: 0 ORG (the level sliders), 1 PANEL 1 (tune/decay
+    /// knobs), 2 PANEL 2 (the sequencer knobs). UI only, never saved.
+    pub sampler_page: u8,
+    /// ALT edit mode: a step click writes the alternate value 2 (the
+    /// lane's alternate sample where one is loaded, else the strong
+    /// hit), the red diagonal of the approved row. UI only, never saved.
+    pub sampler_alt_mode: bool,
+    /// The kit list overlay is open (UI only).
+    pub sampler_kit_list: bool,
+    /// The kit list's first visible row (UI only; the overlay scrolls
+    /// when the GitHub library makes the catalog long).
+    pub sampler_kit_list_scroll: usize,
+    /// The kit list drag's sub-row remainder, in skin units (UI only).
+    pub sampler_kit_list_drag: f32,
     /// The row's own PCF's pattern step (1..=25), the S·PCF plate's display.
     pub s3m_pcf_pattern: u8,
     /// The row's own delay's length in sixteenth steps (1..=16), the S·DLY plate's display.
@@ -676,7 +713,7 @@ fn mixer_song_target(channel: usize, param: u8) -> Option<(String, bool)> {
 /// The canonical id of a MIX column control (`mix303_N.*`, `mix808.*`,
 /// `mix909.*`, `mixs3m.*`): the MIX column is the mixer's channel at the row's
 /// right end, so its PAN and level are the channel's, and its effect knobs are
-/// the channel's dedicated rack's (Module 5, Step 5) — the delay's feedback,
+/// the channel's dedicated rack's (Module 5, Passo 5) — the delay's feedback,
 /// the distortion's amount, the PCF's amount, the compressor's ratio. The
 /// sampler's are its own plates (`s3m_dist`, `s3m_comp` — no delay or PCF:
 /// the sampler has neither, Elton 05/12 13:39). The RVRB knob is the channel's
@@ -769,10 +806,17 @@ impl Panel {
     /// a module 808's too).
     fn control_default(c: &crate::skin::Ctl) -> Option<ControlDefault> {
         match c.kind.as_str() {
-            "knob" => Some(ControlDefault::Knob(match (c.section.as_str(), c.name()) {
+            // a slider is a knob in a track (the 707 ORG levels): same state
+            "knob" | "slider" => Some(ControlDefault::Knob(match (c.section.as_str(), c.name()) {
                 // the row's own delay plate's feedback knob at the art's demo value
                 ("s3m_delay", "feedback") => 420,
                 // the 3-M4T1C's LEVEL/TUNE/DECAY knobs: the 909's parameter defaults
+                // the PANEL 2 knobs' seeded positions are the extension's
+                // defaults (last step 15, scale inherits, shuffle global,
+                // common scale 2), so no reader sees a stale demo value
+                ("ondamoler", "last_step" | "shuffle_lane") => 1000,
+                ("ondamoler", "scale_lane") => 0,
+                ("ondamoler", "scale_common") => 666,
                 ("ondamoler", name) => sampler_knob_byte(name)
                     .map(sampler_knob_default)
                     .unwrap_or(500),
@@ -886,6 +930,13 @@ impl Panel {
             sampler_song: Vec::new(),
             sampler_song_bar: -1,
             sampler_samples: std::array::from_fn(|_| None),
+            sampler_alt_samples: std::array::from_fn(|_| None),
+            sampler_kit: String::new(),
+            sampler_page: 0,
+            sampler_alt_mode: false,
+            sampler_kit_list: false,
+            sampler_kit_list_scroll: 0,
+            sampler_kit_list_drag: 0.0,
             s3m_pcf_pattern: 25,
             s3m_delay_steps: 3,
             meters: HashMap::new(),
@@ -1067,6 +1118,14 @@ impl Panel {
         {
             return Some(self.solo[r] as u8);
         }
+        // the 707's PANEL 2 knobs live in the pattern extension, not the
+        // knobs map (which only holds their seeded demo positions)
+        if matches!(
+            id,
+            SAMPLER_LAST_STEP | SAMPLER_SCALE_LANE | SAMPLER_SHUFFLE_LANE | SAMPLER_SCALE_COMMON
+        ) {
+            return Some(behavior::knob_send(self.knob(id)) as u8);
+        }
         if let Some(&p) = self.knobs.get(id) {
             return Some(behavior::knob_send(p) as u8);
         }
@@ -1088,6 +1147,10 @@ impl Panel {
     // ---- knobs, faders, switches --------------------------------------------------------
 
     pub fn knob(&self, id: &str) -> i32 {
+        // the ORG row's OH slider shares the 909's single HH level byte
+        if id == "ondamoler.oh_level" {
+            return self.knob("ondamoler.hh_level");
+        }
         // a MIX column knob reads its canonical id
         if let Some(target) = mix_target(id) {
             let target = target.clone();
@@ -1121,6 +1184,10 @@ impl Panel {
     /// selector ([`SELECTOR_808`]) selects instrument `(11 * v + 63) / 127` of its value v and
     /// sends nothing (docs/ui_spec.md section 6).
     pub fn set_knob(&mut self, id: &str, p: i32) {
+        if id == "ondamoler.oh_level" {
+            self.set_knob("ondamoler.hh_level", p);
+            return;
+        }
         let p = p.clamp(0, KNOB_MAX);
         // a MIX column knob is the mixer's channel or the dedicated rack's
         if let Some(target) = mix_target(id) {
@@ -1142,6 +1209,33 @@ impl Panel {
             .is_some_and(|(sec, _)| is_mix_section(sec))
         {
             self.knobs.insert(id.into(), p);
+            return;
+        }
+        // the 707's PANEL 2 sequencer knobs (F2): the drag writes the
+        // selected lane's value back (the AC row maps to lane 0, like the
+        // sub-step). This must precede the generic `ondamoler.` arm below:
+        // that arm stores into the knobs map, which `knob()` ignores for
+        // these ids (it reads the pattern extension), so the knobs turned
+        // and nothing happened (Elton, 14/12/2026). Rounded, so the
+        // position `knob()` reports for a value writes that same value
+        // back instead of drifting one step down.
+        if id == SAMPLER_LAST_STEP {
+            let lane = self.sampler_inst.saturating_sub(1);
+            self.set_sampler_last_step(lane, ((p * 15 + 500) / 1000) as u8);
+            return;
+        }
+        if id == SAMPLER_SCALE_LANE {
+            let lane = self.sampler_inst.saturating_sub(1);
+            self.set_sampler_scale_lane(lane, ((p * 4 + 500) / 1000) as u8);
+            return;
+        }
+        if id == SAMPLER_SHUFFLE_LANE {
+            let lane = self.sampler_inst.saturating_sub(1);
+            self.set_sampler_shuffle_lane(lane, ((p * 255 + 500) / 1000) as u8);
+            return;
+        }
+        if id == SAMPLER_SCALE_COMMON {
+            self.set_sampler_scale_common(((p * 3 + 500) / 1000) as u8);
             return;
         }
         if id.starts_with("ondamoler.") {
@@ -1189,7 +1283,7 @@ impl Panel {
             return;
         }
         if id.starts_with("s3m_dist.") || id.starts_with("s3m_comp.") {
-            // the row's own DIST/COMP plates (its dedicated rack, Module 5, Step 5):
+            // the row's own DIST/COMP plates (its dedicated rack, Module 5, Passo 5):
             // the settings box carries them to the engine, never the protocol
             let old = self.knobs.insert(id.into(), p).unwrap_or(-1);
             if old < 0 || old != p {
@@ -1215,7 +1309,7 @@ impl Panel {
             return;
         }
         if id.starts_with("fx_") {
-            // a dedicated rack's knobs (Module 5, Step 5): the settings box
+            // a dedicated rack's knobs (Module 5, Passo 5): the settings box
             // carries them to the engine, never the original's protocol
             let old = self.knobs.insert(id.into(), p).unwrap_or(-1);
             if old < 0 || old != p {
@@ -1236,27 +1330,6 @@ impl Panel {
         if id == SELECTOR_808 {
             let v = behavior::knob_send(p);
             self.inst808 = ((11 * v + 63) / 127).clamp(0, 11) as usize;
-            return;
-        }
-        // the 707's sequencer knobs (F2): the drag writes the selected lane's
-        // value back (the AC row maps to lane 0, like the sub-step)
-        if id == SAMPLER_LAST_STEP {
-            let lane = self.sampler_inst.saturating_sub(1);
-            self.set_sampler_last_step(lane, (p * 15 / 1000) as u8);
-            return;
-        }
-        if id == SAMPLER_SCALE_LANE {
-            let lane = self.sampler_inst.saturating_sub(1);
-            self.set_sampler_scale_lane(lane, (p * 4 / 1000) as u8);
-            return;
-        }
-        if id == SAMPLER_SHUFFLE_LANE {
-            let lane = self.sampler_inst.saturating_sub(1);
-            self.set_sampler_shuffle_lane(lane, (p * 255 / 1000) as u8);
-            return;
-        }
-        if id == SAMPLER_SCALE_COMMON {
-            self.set_sampler_scale_common((p * 3 / 1000) as u8);
             return;
         }
         let old = self.knobs.insert(id.into(), p).unwrap_or(-1);
@@ -1335,6 +1408,17 @@ impl Panel {
     /// The new value a mouse down on a 3-M4T1C step gives, from the current step and
     /// modifiers (the 909's cycling, with the AC row's accent value 2).
     pub fn step_sampler_new_value(&self, step: usize, m: behavior::Mods) -> u8 {
+        if self.sampler_alt_mode && self.sampler_inst > 0 {
+            // ALT: the alternate hit, value 2 (4 with flam) — the lane's
+            // alternate sample where loaded, else the strong hit — the
+            // red diagonal; clicking again clears it back to a plain hit.
+            return match self.sampler_step(self.sampler_inst, step) {
+                2 => 0,
+                4 => 3,
+                3 => 4,
+                _ => 2,
+            };
+        }
         behavior::tr909_step_value(
             self.sampler_step(self.sampler_inst, step),
             self.sampler_inst == 0,
@@ -1625,8 +1709,17 @@ impl Panel {
     pub fn sampler_total_bytes(&self) -> usize {
         self.sampler_samples
             .iter()
+            .chain(self.sampler_alt_samples.iter())
             .filter_map(|s| s.as_ref().map(|s| s.bytes.len()))
             .sum()
+    }
+
+    /// Whether every alternate sample is loaded (a kit with alternates,
+    /// whole): a named kit without them is a song saved before the
+    /// alternates existed, and the app restores the kit (downloading
+    /// it if needed) so the ALT steps play the alternate samples.
+    pub fn sampler_alt_complete(&self) -> bool {
+        self.sampler_alt_samples.iter().all(|s| s.is_some())
     }
 
     /// Whether a sample of `bytes` more still fits under the cap.
@@ -1689,7 +1782,7 @@ impl Panel {
             return;
         }
         if id.starts_with("fx_") {
-            // a dedicated rack's faders (its PCF plate, Module 5, Step 5): the
+            // a dedicated rack's faders (its PCF plate, Module 5, Passo 5): the
             // settings box carries them to the engine, never the protocol
             let old = self.faders.insert(id.into(), p).unwrap_or(-1);
             if old < 0 || old != p {
@@ -1737,7 +1830,7 @@ impl Panel {
             self.emit(Event::Studio(StudioUiEvent::Edit));
             return;
         }
-        // a dedicated rack's switches (Module 5, Step 5): the same, never the protocol
+        // a dedicated rack's switches (Module 5, Passo 5): the same, never the protocol
         if id.starts_with("fx_") {
             if self.switches.insert(id.into(), v) == Some(v) {
                 return;
@@ -1813,15 +1906,33 @@ impl Panel {
         self.sampler_pattern = 0;
         self.sampler_bank = 0;
         self.sampler_inst = 1;
+        self.sampler_kit = smpl.kit.clone();
         for (name, byte) in SAMPLER_KNOB_BYTES {
             let v = (i32::from(smpl.params[byte]) * 1000) / 127;
             self.knobs.insert(format!("ondamoler.{name}"), v);
         }
+        // the song's samples replace the row's whole: a lane (or an
+        // alternate) the song does not carry must not keep the previous
+        // song's sample
+        self.sampler_samples = std::array::from_fn(|_| None);
+        self.sampler_alt_samples = std::array::from_fn(|_| None);
         let mut skipped = Vec::new();
         for (i, lane) in smpl.lanes.iter().enumerate() {
             let Some(lane) = lane else { continue };
             if self.sampler_can_add(lane.bytes.len()) {
                 self.sampler_samples[i] = Some(SampleRef {
+                    name: lane.name.clone(),
+                    format: lane.format.clone(),
+                    bytes: std::sync::Arc::new(lane.bytes.clone()),
+                });
+            } else {
+                skipped.push(lane.name.clone());
+            }
+        }
+        for (i, lane) in smpl.alt.iter().enumerate() {
+            let Some(lane) = lane else { continue };
+            if self.sampler_can_add(lane.bytes.len()) {
+                self.sampler_alt_samples[i] = Some(SampleRef {
                     name: lane.name.clone(),
                     format: lane.format.clone(),
                     bytes: std::sync::Arc::new(lane.bytes.clone()),
@@ -1843,6 +1954,8 @@ impl Panel {
         self.sampler_song_bar = -1;
         self.sampler_enabled = true;
         self.sampler_samples = std::array::from_fn(|_| None);
+        self.sampler_alt_samples = std::array::from_fn(|_| None);
+        self.sampler_kit = String::new();
         self.sampler_pattern = 0;
         self.sampler_bank = 0;
         self.sampler_inst = 1;
@@ -1982,6 +2095,10 @@ impl Panel {
             }
             // the sampler's pattern column: its own on switch and shuffle
             ("pattern_s3m", "on") => self.sampler_enabled,
+            ("ondamoler", "page_org") => self.sampler_page == 0,
+            ("ondamoler", "page_panel1") => self.sampler_page == 1,
+            ("ondamoler", "page_panel2") => self.sampler_page == 2,
+            ("ondamoler", "alt_mode") => self.sampler_alt_mode,
             ("pattern_s3m", "shuffle") => self.sampler_pattern_shuffle(),
             // The sampler bus's routing buttons are its own flags, not the machines'
             // shared PCF/COMP routing (which one channel owns).
@@ -2039,7 +2156,7 @@ impl Panel {
             return;
         };
         // A module band's controls are visual only until their sequencer lands (Module 5,
-        // Phase 1): a module's pattern buttons or keys must never rewrite a fixed row's
+        // Fase 1): a module's pattern buttons or keys must never rewrite a fixed row's
         // state through the clamped indices below (pattern5 would be row 3, tb303_3 the
         // second 303).
         if index_of(sec, "pattern").is_some_and(|n| n >= 4)
@@ -2132,6 +2249,29 @@ impl Panel {
                     };
                     self.emit(Event::Studio(StudioUiEvent::Load { lane }));
                 }
+                "kit_prev" => self.step_sampler_kit(-1),
+                "kit_next" => self.step_sampler_kit(1),
+                "kit_list" => {
+                    self.sampler_kit_list = !self.sampler_kit_list;
+                    if self.sampler_kit_list {
+                        // open with the current kit in view
+                        let catalog = crate::kit_library::catalog();
+                        let cur = catalog
+                            .iter()
+                            .position(|k| k.name == self.sampler_kit_name())
+                            .unwrap_or(0);
+                        self.sampler_kit_list_scroll = cur.saturating_sub(2);
+                        self.sampler_kit_list_drag = 0.0;
+                    }
+                }
+                "ptn_prev" => self.step_sampler_pattern(-1),
+                "ptn_next" => self.step_sampler_pattern(1),
+                "bank_prev" => self.step_sampler_bank(-1),
+                "bank_next" => self.step_sampler_bank(1),
+                "page_org" => self.sampler_page = 0,
+                "page_panel1" => self.sampler_page = 1,
+                "page_panel2" => self.sampler_page = 2,
+                "alt_mode" => self.sampler_alt_mode = !self.sampler_alt_mode,
                 _ => {}
             },
             // the sampler's dedicated rack is DIST and COMP only (no delay, no PCF:
@@ -2142,7 +2282,7 @@ impl Panel {
                 self.toggles.insert(id.into(), v);
                 self.emit(Event::Studio(StudioUiEvent::Edit));
             }
-            // A dedicated rack's plates (Module 5, Step 5): their toggles flip, the
+            // A dedicated rack's plates (Module 5, Passo 5): their toggles flip, the
             // displays' arrows step the pattern and the length, which live in the
             // numbers map (one per rack, not a struct field like the sampler's)
             s if s.starts_with("fx_") => match name {
@@ -2313,6 +2453,72 @@ impl Panel {
         }
     }
 
+    /// The kit bar's shown kit name: the saved name, or "User" once a lane
+    /// carries a sample, or the embedded kit on a fresh row.
+    pub fn sampler_kit_name(&self) -> &str {
+        if !self.sampler_kit.is_empty() {
+            &self.sampler_kit
+        } else if self.sampler_samples.iter().any(|s| s.is_some()) {
+            "User"
+        } else {
+            SAMPLER_KITS[0]
+        }
+    }
+
+    /// The selected lane's sample name for the kit bar ("" on the AC pad
+    /// or an empty lane: the LCD shows a dash).
+    pub fn sampler_sample_name(&self) -> &str {
+        self.sampler_inst
+            .checked_sub(1)
+            .and_then(|lane| self.sampler_samples.get(lane))
+            .and_then(|s| s.as_ref())
+            .map_or("", |s| s.name.as_str())
+    }
+
+    /// Choose a kit by name from the catalog (the list overlay): the app
+    /// applies it through the Kit event.
+    pub fn choose_sampler_kit(&mut self, name: &str) {
+        self.sampler_kit_list = false;
+        if self.sampler_kit_name() != name {
+            self.sampler_kit = name.to_string();
+            self.emit(Event::Studio(StudioUiEvent::Kit {
+                name: name.to_string(),
+            }));
+            self.emit(Event::Studio(StudioUiEvent::Edit));
+        }
+    }
+
+    /// Prev/next cycle the whole catalog: embedded, the GitHub library's
+    /// kits, "User".
+    fn step_sampler_kit(&mut self, d: i32) {
+        let catalog = crate::kit_library::catalog();
+        let cur = catalog
+            .iter()
+            .position(|k| k.name == self.sampler_kit_name())
+            .unwrap_or(catalog.len() - 1) as i32;
+        let n = catalog.len() as i32;
+        let next = catalog[(((cur + d) % n + n) % n) as usize].name.clone();
+        self.choose_sampler_kit(&next);
+    }
+
+    fn step_sampler_pattern(&mut self, d: i32) {
+        self.sampler_pattern = ((i32::from(self.sampler_pattern) + d).rem_euclid(32)) as u8;
+        self.sampler_bank = self.sampler_pattern / 8;
+        self.emit(Event::Studio(StudioUiEvent::Edit));
+        if self.transport.recording && self.transport.song_mode {
+            self.record_sampler_pattern();
+        }
+    }
+
+    fn step_sampler_bank(&mut self, d: i32) {
+        self.sampler_bank = ((i32::from(self.sampler_bank) + d).rem_euclid(4)) as u8;
+        self.sampler_pattern = self.sampler_bank * 8 + self.sampler_pattern % 8;
+        self.emit(Event::Studio(StudioUiEvent::Edit));
+        if self.transport.recording && self.transport.song_mode {
+            self.record_sampler_pattern();
+        }
+    }
+
     fn press_303(&mut self, k: usize, name: &str, now: f64) {
         let pattern = self.rows[k].pattern;
         let s = &mut self.synth[k];
@@ -2461,6 +2667,15 @@ impl Panel {
     /// it is off; while it is on, the knobs it covers (every knob of the drum
     /// machine but the 909's FLAM). A sound's SOLO and MUTE lamps show on both faces.
     pub fn hidden(&self, c: &crate::skin::Ctl) -> bool {
+        if c.section == "ondamoler" {
+            // The 707 row's pages: ORG shows the level sliders, PANEL 1 the
+            // tune/decay knobs, PANEL 2 the sequencer knobs. The kit bar,
+            // pads and steps always show.
+            let page = c.param("page").and_then(|p| p.parse::<u8>().ok());
+            if let Some(page) = page {
+                return page != self.sampler_page;
+            }
+        }
         match c.section.as_str() {
             "tr808f" => !self.flipped(0),
             "tr909f" => !self.flipped(1),
@@ -2736,7 +2951,7 @@ impl Panel {
             }
             ("s3m_pcf", "pattern") => Some(self.s3m_pcf_pattern as i32),
             ("s3m_delay", "steps") => Some(self.s3m_delay_steps as i32),
-            // A collapsed bar's level display (Module 5, Step 3): the row's mixer
+            // A collapsed bar's level display (Module 5, Passo 3): the row's mixer
             // fader value; the sampler's is the mixer's fifth channel.
             (s, "level") => match s {
                 "tb303_1" => Some(self.fader("mixer1.level")),
@@ -2746,7 +2961,7 @@ impl Panel {
                 "ondamoler" => Some(self.fader("mixer5.level")),
                 _ => None,
             },
-            // A collapsed bar's index display (Module 5, Step 3): the machine's
+            // A collapsed bar's index display (Module 5, Passo 3): the machine's
             // number — the trailing digits of its section (`tb303_3` is the third
             // 303, `tr808_2` the second 808).
             (s, "index")
@@ -2756,7 +2971,7 @@ impl Panel {
             {
                 s.rsplit('_').next().and_then(|n| n.parse().ok())
             }
-            // A dedicated rack's index display (Module 5, Step 5): the owner's
+            // A dedicated rack's index display (Module 5, Passo 5): the owner's
             // number, the same trailing digits (`fx_tb303_3` is the third 303's
             // rack; `fx_tr808` has none, like its bar).
             (s, "fxindex") if s.starts_with("fx_") => {
@@ -2862,7 +3077,7 @@ impl Panel {
             ),
             // the gain-reduction LEDs: a bar from the left. A dedicated rack's
             // comp has no meter source in the protocol, so its LEDs stay dark
-            // (Module 5, Step 5, D8).
+            // (Module 5, Passo 5, D8).
             "meter" if name.starts_with("gr") && !sec.starts_with("fx_") && sec != "s3m_comp" => {
                 let i: usize = name[2..].parse::<usize>().unwrap_or(1).clamp(1, 9);
                 Look::OnOff(i <= gr_lit(self.gr_byte))
@@ -2984,7 +3199,176 @@ mod tests {
         }
     }
 
-    /// A module band's controls never rewrite a fixed row's state (Module 5, Step 1):
+    /// The 707 kit bar: kit prev/next cycles the catalog and emits the
+    /// Kit event, PTN/BANCO step pattern/bank together, ALT toggles the
+    /// alternate step value, pages hide the other pages' controls.
+    #[test]
+    fn kit_bar_steps_kit_pattern_bank_alt_and_pages() {
+        let mut p = Panel::new();
+        assert_eq!(p.sampler_kit_name(), SAMPLER_KITS[0]);
+        // kit next cycles the four style kits, then "User", then wraps
+        for name in &SAMPLER_KITS[1..] {
+            p.press("ondamoler.kit_next", 0.0);
+            assert_eq!(p.sampler_kit_name(), *name);
+            assert!(p.events.iter().any(|e| matches!(
+                e,
+                Event::Studio(StudioUiEvent::Kit { name: n }) if n == name
+            )));
+        }
+        p.press("ondamoler.kit_next", 0.0);
+        assert_eq!(p.sampler_kit_name(), SAMPLER_KITS[0]);
+        p.press("ondamoler.kit_prev", 0.0);
+        assert_eq!(p.sampler_kit_name(), "User");
+        p.press("ondamoler.ptn_next", 0.0);
+        assert_eq!((p.sampler_pattern, p.sampler_bank), (1, 0));
+        p.press("ondamoler.bank_next", 0.0);
+        assert_eq!((p.sampler_pattern, p.sampler_bank), (9, 1));
+        p.press("ondamoler.bank_prev", 0.0);
+        assert_eq!((p.sampler_pattern, p.sampler_bank), (1, 0));
+        // ALT: plain -> alternate -> off, flam preserved
+        p.sampler_inst = 1;
+        p.set_step_sampler(0, 1);
+        p.press("ondamoler.alt_mode", 0.0);
+        assert!(p.sampler_alt_mode);
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 2);
+        p.set_step_sampler(0, 3);
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 4);
+        p.set_step_sampler(0, 4);
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 3);
+        // pages: ORG sliders show on page 0 only
+        let mut slider = ctl("ondamoler.bd_level", "ondamoler", "slider");
+        slider.params = crate::skin::Params::parse("page=0 span=36").unwrap();
+        assert!(!p.hidden(&slider));
+        p.press("ondamoler.page_panel1", 0.0);
+        assert_eq!(p.sampler_page, 1);
+        assert!(p.hidden(&slider));
+        // OH slider alias shares the HH level
+        p.set_knob("ondamoler.oh_level", 700);
+        assert_eq!(p.knob("ondamoler.hh_level"), 700);
+        assert_eq!(p.knob("ondamoler.oh_level"), 700);
+    }
+
+    /// PANEL 2 (Elton 14/12/2026: "turning does nothing"): each knob
+    /// writes the selected lane's / pattern's extension value, the knob
+    /// reads it back, an Edit reaches the engine settings, and other
+    /// lanes/patterns are untouched. Every value round-trips through the
+    /// 0..1000 position `knob()` reports (no one-step drift).
+    #[test]
+    fn panel2_knobs_write_the_selected_lane_and_pattern() {
+        let mut p = Panel::new();
+        p.press("ondamoler.page_panel2", 0.0);
+        p.sampler_inst = 2; // SD, lane 1
+        // LAST STEP 0..=15
+        for v in 0..=15u8 {
+            p.set_sampler_last_step(1, v);
+            let pos = p.knob(SAMPLER_LAST_STEP);
+            p.set_knob(SAMPLER_LAST_STEP, pos);
+            assert_eq!(p.sampler_last_step(1), v, "last_step {v} via {pos}");
+        }
+        p.events.clear();
+        p.set_knob(SAMPLER_LAST_STEP, 0);
+        assert_eq!(p.sampler_last_step(1), 0);
+        assert_eq!(p.knob(SAMPLER_LAST_STEP), 0);
+        assert!(
+            p.events
+                .iter()
+                .any(|e| matches!(e, Event::Studio(StudioUiEvent::Edit)))
+        );
+        assert_eq!(p.sampler_ext[0].last_step[0], 15, "other lane untouched");
+        assert_eq!(p.sampler_ext[1].last_step[1], 15, "other pattern untouched");
+        p.set_knob(SAMPLER_LAST_STEP, 1000);
+        assert_eq!(p.sampler_last_step(1), 15);
+        // SCALE (lane) 0..=4, 0 inherits the common
+        for v in 0..=4u8 {
+            p.set_sampler_scale_lane(1, v);
+            let pos = p.knob(SAMPLER_SCALE_LANE);
+            p.set_knob(SAMPLER_SCALE_LANE, pos);
+            assert_eq!(p.sampler_scale_lane(1), v, "scale_lane {v} via {pos}");
+        }
+        p.set_knob(SAMPLER_SCALE_LANE, 1000);
+        assert_eq!(p.sampler_scale_lane(1), 4);
+        assert_eq!(p.sampler_ext[0].scale_lane[0], 0, "other lane untouched");
+        // SHUFFLE (lane) 0..=255, 255 is the global shuffle
+        for v in [0u8, 1, 64, 127, 128, 200, 254, 255] {
+            p.set_sampler_shuffle_lane(1, v);
+            let pos = p.knob(SAMPLER_SHUFFLE_LANE);
+            p.set_knob(SAMPLER_SHUFFLE_LANE, pos);
+            assert_eq!(p.sampler_shuffle_lane(1), v, "shuffle {v} via {pos}");
+        }
+        p.set_knob(SAMPLER_SHUFFLE_LANE, 0);
+        assert_eq!(p.sampler_shuffle_lane(1), 0);
+        assert_eq!(p.sampler_ext[0].shuffle[0], 255, "other lane untouched");
+        // SCALE (common) 0..=3, the whole pattern
+        for v in 0..=3u8 {
+            p.set_sampler_scale_common(v);
+            let pos = p.knob(SAMPLER_SCALE_COMMON);
+            p.set_knob(SAMPLER_SCALE_COMMON, pos);
+            assert_eq!(p.sampler_scale_common(), v, "scale_common {v} via {pos}");
+        }
+        p.set_knob(SAMPLER_SCALE_COMMON, 0);
+        assert_eq!(p.sampler_scale_common(), 0);
+        assert_eq!(p.sampler_ext[1].scale_common, 2, "other pattern untouched");
+        // the AC pad maps to lane 0, like the sub-step
+        p.sampler_inst = 0;
+        p.set_knob(SAMPLER_LAST_STEP, 0);
+        assert_eq!(p.sampler_ext[0].last_step[0], 0);
+        // value() reports the extension, never a stale seeded position
+        p.sampler_inst = 2;
+        p.set_knob(SAMPLER_LAST_STEP, 1000);
+        assert_eq!(p.value(SAMPLER_LAST_STEP), Some(127));
+        p.set_knob(SAMPLER_LAST_STEP, 0);
+        assert_eq!(p.value(SAMPLER_LAST_STEP), Some(0));
+    }
+
+    /// Audit of the other 707 pages (declared = wired): every ORG slider
+    /// and PANEL 1 knob drives its 909 parameter byte in
+    /// `sampler_params` (what the settings box sends the engine), the OH
+    /// slider aliases the HH byte, and ALT flips the step value.
+    #[test]
+    fn org_panel1_and_alt_controls_are_wired() {
+        let mut p = Panel::new();
+        // ORG (page 0): accent + one level per lane column
+        for name in [
+            "accent", "bd_level", "sd_level", "lt_level", "mt_level", "ht_level", "rs_level",
+            "cp_level", "hh_level", "cc_level", "rc_level",
+        ] {
+            let byte = sampler_knob_byte(name).unwrap();
+            p.set_knob(&format!("ondamoler.{name}"), 0);
+            assert_eq!(p.sampler_params()[byte], 0, "ORG {name} at 0");
+            p.set_knob(&format!("ondamoler.{name}"), 1000);
+            assert_eq!(p.sampler_params()[byte], 127, "ORG {name} at max");
+        }
+        // OH shares the HH byte (the 909 has one HH level)
+        p.set_knob("ondamoler.oh_level", 0);
+        assert_eq!(
+            p.sampler_params()[sampler_knob_byte("hh_level").unwrap()],
+            0
+        );
+        // PANEL 1 (page 1): flam + tune/decay
+        p.press("ondamoler.page_panel1", 0.0);
+        for name in [
+            "flam", "bd_tune", "bd_decay", "sd_tune", "lt_tune", "lt_decay", "mt_tune", "mt_decay",
+            "ht_tune", "ht_decay", "ch_decay", "oh_decay", "cc_tune", "rc_tune",
+        ] {
+            let byte = sampler_knob_byte(name).unwrap();
+            p.set_knob(&format!("ondamoler.{name}"), 0);
+            assert_eq!(p.sampler_params()[byte], 0, "PANEL 1 {name} at 0");
+            p.set_knob(&format!("ondamoler.{name}"), 1000);
+            assert_eq!(p.sampler_params()[byte], 127, "PANEL 1 {name} at max");
+        }
+        // ALT: plain hit -> alternate (2) -> off, only while ALT is on
+        p.sampler_inst = 1;
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 1);
+        p.press("ondamoler.alt_mode", 0.0);
+        assert!(p.toggle_on("ondamoler.alt_mode"));
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 2);
+        p.set_step_sampler(0, 2);
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 0);
+        p.press("ondamoler.alt_mode", 0.0);
+        assert!(!p.toggle_on("ondamoler.alt_mode"));
+    }
+
+    /// A module band's controls never rewrite a fixed row's state (Module 5, Passo 1):
     /// the clamped indices would map pattern5 to the 909's row and tb303_3 to the
     /// second 303.
     #[test]
@@ -3957,7 +4341,7 @@ mod tests {
             for c in crate::layout::controls() {
                 if matches!(
                     c.kind.as_str(),
-                    "knob" | "lfoknob" | "fader" | "display" | "area" | "wave"
+                    "knob" | "lfoknob" | "fader" | "display" | "area" | "wave" | "lcd" | "slider"
                 ) {
                     // a knob's parts are composed (its body and its pointer), not named
                     continue;

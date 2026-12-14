@@ -68,13 +68,16 @@ impl File {
 
     /// Whether `bytes` are this file: its size and its SHA-256 as the index has them.
     pub fn check(&self, bytes: &[u8]) -> Result<(), String> {
-        let want = self
-            .sha256
-            .ok_or_else(|| format!("{}: the collection index has no hash of it", self.name()))?;
+        let want = self.sha256.ok_or_else(|| {
+            format!(
+                "{}: the collection index does not have its hash",
+                self.name()
+            )
+        })?;
         if self.size.is_some_and(|n| n != bytes.len() as u64) {
             return Err(format!(
-                "{}: the download has {} bytes, the collection index says {}; it was not used. \
-                 The collection may have changed since this page was built: reload the page.",
+                "{}: o download tem {} bytes, o índice da coleção diz {}; ele não foi usado. \
+                 A coleção pode ter mudado desde que esta página foi gerada: recarregue a página.",
                 self.name(),
                 bytes.len(),
                 self.size.unwrap_or(0)
@@ -82,8 +85,8 @@ impl File {
         }
         if Sha256::digest(bytes).as_slice() != want {
             return Err(format!(
-                "{}: the download is not the file of the collection index (its SHA-256 differs); \
-                 it was not used. Reload the page.",
+                "{}: o download não é o arquivo do índice da coleção (o SHA-256 difere); \
+                 ele não foi usado. Recarregue a página.",
                 self.name()
             ));
         }
@@ -173,9 +176,9 @@ pub struct Index {
 impl Index {
     /// Reads the text of `index.json`. A format or version it does not know is an error.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let v: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
+        let v: Value = serde_json::from_str(text).map_err(|e| format!("is not JSON: {e}"))?;
         if v["format"] != "orb-web-index" {
-            return Err("not an orb web index".into());
+            return Err("is not an orb web index".into());
         }
         if v["version"] != 2 {
             return Err(format!("index version {} is not 2", v["version"]));

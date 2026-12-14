@@ -77,6 +77,13 @@ wasm-bindgen --target web --no-typescript --out-dir "$out/pkg" "$wasm/orb_web.wa
 wasm_opt="$(scripts/binaryen.sh)"
 "$wasm_opt" -O3 -g --enable-simd "$out/pkg/orb_web_bg.wasm" -o "$out/pkg/orb_web_bg.wasm"
 cp crates/orb-web/index.html "$out/"
+# cache busting: stamp each asset URL with its content hash, so a phone that
+# opened the app before a deploy never runs the old module from cache
+# (scripts/stamp-web-assets.py; Pages serves max-age=600, names never change)
+python3 scripts/stamp-web-assets.py "$out/index.html" \
+    "pkg/orb_web.js=$out/pkg/orb_web.js" \
+    "pkg/orb_web_bg.wasm=$out/pkg/orb_web_bg.wasm" \
+    "orb_worklet.wasm=$out/orb_worklet.wasm"
 # the landing page's icon files and the logo plate, under the same tags (site/index.html), relative to the page
 mkdir -p "$out/img"
 cp site/img/favicon.svg site/img/favicon-32.png site/img/apple-touch-icon.png site/img/logo-reborn-338-phoenix.webp "$out/img/"

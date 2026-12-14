@@ -8,6 +8,9 @@ use egui::Color32;
 pub const INK: Color32 = Color32::from_rgb(0xe9, 0xed, 0xf2);
 /// The dimmed ink: the labels and the secondary texts.
 pub const INK_DIM: Color32 = Color32::from_rgb(0x9a, 0xa7, 0xb8);
+/// The faint ink: a step number past the pattern's length, still readable (about
+/// 4.8:1 on [`BG`], where the slate line it replaces read 2.7:1).
+pub const INK_FAINT: Color32 = Color32::from_rgb(0x80, 0x8e, 0xa2);
 /// The background of the windows' boxes (the file browser); the panel's letterbox color until
 /// task-179 put the desk of `backdrop` around the panel.
 pub const BG: Color32 = Color32::from_rgb(0x1d, 0x21, 0x27);
