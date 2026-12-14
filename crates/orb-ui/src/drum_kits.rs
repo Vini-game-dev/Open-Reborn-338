@@ -81,7 +81,10 @@ fn entry(name: &str, style: Option<String>) -> DrumKitEntry {
                 .chars()
                 .map(|c| if c.is_alphanumeric() { c } else { ' ' })
                 .collect();
-            format!(" {} ", flat.split_whitespace().collect::<Vec<_>>().join(" "))
+            format!(
+                " {} ",
+                flat.split_whitespace().collect::<Vec<_>>().join(" ")
+            )
         };
         if !extra.is_empty() && !words(&label).contains(&words(extra)) {
             label.push_str(" · ");
