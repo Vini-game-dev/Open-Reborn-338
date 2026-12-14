@@ -1728,7 +1728,6 @@ impl eframe::App for LiveApp {
         // reservar faixa — mostrar/fechar nunca move a interface
         if let Some(message) = self.errors.front().cloned() {
             let queued = self.errors.len() - 1;
-            let mut close = false;
             let content = ui.ctx().content_rect();
             let mut outcome = orb_ui::error_banner::BannerOutcome::default();
             egui::Area::new(egui::Id::unique("live_error_banner"))
@@ -1740,7 +1739,7 @@ impl eframe::App for LiveApp {
                     ui.set_width((content.width() - 24.0).max(120.0));
                     outcome = orb_ui::error_banner::draw_banner(ui, &message, queued);
                 });
-            close = orb_ui::error_banner::banner_click(ui.ctx(), &outcome, &message);
+            let close = orb_ui::error_banner::banner_click(ui.ctx(), &outcome, &message);
             if close {
                 self.errors.pop_front();
             }

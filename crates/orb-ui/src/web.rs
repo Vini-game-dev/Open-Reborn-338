@@ -2799,7 +2799,7 @@ impl crate::app::App {
         // FLUTUANTE (Elton 14/12 17:49): overlay sem backdrop e sem
         // reservar faixa — carregar sample/kit nunca empurra a skin
         let width = (ctx.content_rect().width() - 24.0).clamp(200.0, 360.0);
-        let mut button_rect = None;
+        let mut button_rect: Option<egui::Rect> = None;
         egui::Area::new(egui::Id::unique("orb_download"))
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 40.0))
@@ -2842,9 +2842,7 @@ impl crate::app::App {
                     ui.add_space(6.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let text = if d.error.is_some() { "Close" } else { "Cancel" };
-                        if ui.button(text).clicked() {
-                            close = true;
-                        }
+                        button_rect = Some(ui.button(text).rect);
                     });
                 });
             });
@@ -3070,7 +3068,7 @@ impl crate::app::App {
     /// fallback). A failed write is reported once per distinct song
     /// state, never at every tick.
     fn autosave_tick(&mut self, ctx: &egui::Context) {
-        for (h, r) in AUTOSAVE_DONE.with_borrow_mut(|d| std::mem::take(d)) {
+        for (h, r) in AUTOSAVE_DONE.with_borrow_mut(std::mem::take) {
             if self.autosave_clock.pending_hash == h {
                 self.autosave_clock.pending_hash = 0;
             }
