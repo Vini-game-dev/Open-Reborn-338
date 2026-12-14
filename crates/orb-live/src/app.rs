@@ -647,9 +647,6 @@ impl LiveApp {
                 }
             }
         });
-        if let Some(status) = &self.status {
-            ui.label(RichText::new(status.clone()).size(12.0));
-        }
         #[cfg(target_arch = "wasm32")]
         ui.label("Web: sem MIDI/Rec no navegador — app nativo tem.");
     }
@@ -813,9 +810,6 @@ impl LiveApp {
                 self.show_midi = !self.show_midi;
             }
         });
-        if let Some(status) = &self.status {
-            ui.label(status.clone());
-        }
         #[cfg(target_arch = "wasm32")]
         ui.label("Web: sem Web MIDI e sem Rec no navegador — MIDI/Learn/Rec são do app nativo.");
     }
@@ -1730,17 +1724,53 @@ impl eframe::App for LiveApp {
             self.zoom = clamp_zoom(self.zoom * zoom_delta);
         }
         self.phone = is_phone_width(rect.width());
+        // FLUTUANTE (Elton 14/12): overlay sobre as instâncias, sem
+        // reservar faixa — mostrar/fechar nunca move a interface
         if let Some(message) = self.errors.front().cloned() {
             let queued = self.errors.len() - 1;
-            let mut close = false;
-            egui::Panel::top("error_banner")
-                .frame(egui::Frame::default().inner_margin(6.0))
-                .show(ui, |ui| {
-                    close = orb_ui::error_banner::draw_banner(ui, &message, queued).close_clicked;
+            let content = ui.ctx().content_rect();
+            let mut outcome = orb_ui::error_banner::BannerOutcome::default();
+            egui::Area::new(egui::Id::unique("live_error_banner"))
+                .order(egui::Order::Middle)
+                .fixed_pos(egui::pos2(content.min.x + 12.0, content.min.y + 8.0))
+                .fade_in(false)
+                .interactable(false)
+                .show(ui.ctx(), |ui| {
+                    ui.set_width((content.width() - 24.0).max(120.0));
+                    outcome = orb_ui::error_banner::draw_banner(ui, &message, queued);
                 });
+            let close = orb_ui::error_banner::banner_click(ui.ctx(), &outcome, &message);
             if close {
                 self.errors.pop_front();
             }
+        }
+        // status: pílula flutuante no rodapé, fora das barras (a linha
+        // dentro da barra mudava a altura dela e movia as instâncias)
+        if let Some(status) = self.status.clone() {
+            egui::Area::new(egui::Id::unique("live_status_pill"))
+                .order(egui::Order::Foreground)
+                .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(12.0, -12.0))
+                .fade_in(false)
+                .interactable(false)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::new()
+                        .fill(egui::Color32::from_rgba_unmultiplied(
+                            0x1f, 0x2d, 0x24, 0xe6,
+                        ))
+                        .stroke(egui::Stroke::new(
+                            1.0,
+                            egui::Color32::from_rgb(0x3d, 0x5c, 0x46),
+                        ))
+                        .inner_margin(egui::Margin::symmetric(10, 5))
+                        .corner_radius(11.0)
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(status)
+                                    .size(12.0)
+                                    .color(egui::Color32::from_rgb(0xb8, 0xd8, 0xc0)),
+                            );
+                        });
+                });
         }
         egui::Panel::top("common")
             .frame(

@@ -211,6 +211,9 @@ pub struct WebNav {
     /// Restoring at startup applied the mod before it was downloaded
     /// ("not read from the computer yet", Elton 13/12).
     pub(crate) pending_autosave: Option<(PathBuf, String, bool, u64, bool)>,
+    /// The IndexedDB autosave read is still in flight: autosave writes
+    /// wait, so a first edit never overwrites the record being restored.
+    pub(crate) autosave_restore_pending: bool,
 }
 
 thread_local! {
@@ -1313,16 +1316,18 @@ pub async fn start(canvas: web_sys::HtmlCanvasElement, worklet_url: &str) -> Res
                 // autosave restore: a plain load reopens what the user
                 // was doing, once the collection index is read so its
                 // mod downloads first (`web_collection_read`)
-                if restore
-                    && let Some(text) = storage_get(crate::autosave::AUTOSAVE_KEY)
-                    && let Some((name, modified, bytes)) = crate::autosave::Autosave::decode(&text)
-                    && crate::session::open_bytes(&bytes, &name).is_ok()
-                {
-                    let path = Path::new(SONGS_DIR).join(safe_name(&name));
-                    if orb_cli::fs::write(&path, &bytes).is_ok() {
-                        app.web_nav.pending_autosave =
-                            Some((path, name, modified, app.doc_serial, false));
-                    }
+                if restore {
+                    // IndexedDB (async): the record arrives in
+                    // `autosave_restore_poll`; the legacy localStorage
+                    // record is the fallback there and is deleted after
+                    // migration, freeing the quota it ate (14/12)
+                    app.web_nav.autosave_restore_pending = true;
+                    let serial = app.doc_serial;
+                    wasm_bindgen_futures::spawn_local(async move {
+                        let text = idb_get(AUTOSAVE_IDB_KEY).await;
+                        AUTOSAVE_RESTORE.with_borrow_mut(|r| *r = Some((serial, text)));
+                        repaint();
+                    });
                 }
                 if let Some(text) = storage_get(crate::autosave::GITHUB_KEY)
                     && let Ok(form) = serde_json::from_str(&text)
@@ -1400,6 +1405,7 @@ impl crate::app::App {
         }
         self.web_nav_frame();
         self.web_radio_frame();
+        self.autosave_restore_poll();
         self.autosave_tick(ctx);
         set_unsaved(self.doc.modified && !self.autosave_clock.ok);
         self.web_audio_frame();
@@ -2242,23 +2248,8 @@ impl crate::app::App {
         // the autosave restore waits for the index: its mod downloads
         // first through the normal open path; without the collection
         // it still opens, on the built-in kit with the usual warning
-        if self.web_nav.initial.is_none()
-            && let Some((path, name, modified, serial, _)) = self.web_nav.pending_autosave.clone()
-        {
-            if self.doc_serial != serial || self.doc.modified {
-                // the user already touched the start document: never
-                // restore over their work (review 13/12)
-                self.web_nav.pending_autosave = None;
-            } else {
-                self.web_nav.pending_autosave =
-                    Some((path.clone(), name.clone(), modified, serial, true));
-                self.web_fetch_and_open(&path);
-                if self.doc.path.as_deref() == Some(path.as_path()) {
-                    self.web_nav.pending_autosave = None;
-                    self.doc.modified = modified;
-                    self.status = Some(format!("Restaurado do autosave: {name}"));
-                }
-            }
+        if self.web_nav.initial.is_none() {
+            self.autosave_open_pending();
         }
         // the page's link (`?song=`, `?mod=`) opens now that the index is here
         let radio = std::mem::take(&mut self.web_nav.initial_radio);
@@ -2805,50 +2796,70 @@ impl crate::app::App {
             .inner_margin(egui::Margin::same(12))
             .corner_radius(3.0);
         let mut close = esc;
-        egui::Modal::new(egui::Id::unique("orb_download"))
-            .frame(frame)
-            .backdrop_color(egui::Color32::from_black_alpha(120))
+        // FLUTUANTE (Elton 14/12 17:49): overlay sem backdrop e sem
+        // reservar faixa — carregar sample/kit nunca empurra a skin
+        let width = (ctx.content_rect().width() - 24.0).clamp(200.0, 360.0);
+        let mut button_rect: Option<egui::Rect> = None;
+        egui::Area::new(egui::Id::unique("orb_download"))
+            .order(egui::Order::Foreground)
+            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 40.0))
+            .fade_in(false)
+            .interactable(false)
             .show(ctx, |ui| {
-                ui.set_width(360.0);
-                ui.visuals_mut().override_text_color = Some(INK);
-                let title = if d.error.is_some() {
-                    "Download falhou"
-                } else {
-                    "Downloading"
-                };
-                ui.label(egui::RichText::new(title).strong().size(15.0));
-                ui.add_space(4.0);
-                ui.label(&d.name);
-                ui.add_space(4.0);
-                match &d.error {
-                    Some(e) => {
-                        ui.colored_label(egui::Color32::from_rgb(0xe2, 0x41, 0x3b), e);
+                frame.show(ui, |ui| {
+                    ui.set_width(width);
+                    ui.visuals_mut().override_text_color = Some(INK);
+                    let title = if d.error.is_some() {
+                        "Download falhou"
+                    } else {
+                        "Downloading"
+                    };
+                    ui.label(egui::RichText::new(title).strong().size(15.0));
+                    ui.add_space(4.0);
+                    ui.label(&d.name);
+                    ui.add_space(4.0);
+                    match &d.error {
+                        Some(e) => {
+                            ui.colored_label(egui::Color32::from_rgb(0xe2, 0x41, 0x3b), e);
+                        }
+                        None => {
+                            let f = if d.total > 0 {
+                                (d.done as f32 / d.total as f32).min(1.0)
+                            } else {
+                                0.0
+                            };
+                            ui.add(egui::ProgressBar::new(f).desired_width(width));
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{} of {}",
+                                    crate::browser::human_size(d.done),
+                                    crate::browser::human_size(d.total)
+                                ))
+                                .color(INK_DIM),
+                            );
+                        }
                     }
-                    None => {
-                        let f = if d.total > 0 {
-                            (d.done as f32 / d.total as f32).min(1.0)
-                        } else {
-                            0.0
-                        };
-                        ui.add(egui::ProgressBar::new(f).desired_width(360.0));
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{} of {}",
-                                crate::browser::human_size(d.done),
-                                crate::browser::human_size(d.total)
-                            ))
-                            .color(INK_DIM),
-                        );
-                    }
-                }
-                ui.add_space(6.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let text = if d.error.is_some() { "Close" } else { "Cancel" };
-                    if ui.button(text).clicked() {
-                        close = true;
-                    }
+                    ui.add_space(6.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let text = if d.error.is_some() { "Close" } else { "Cancel" };
+                        button_rect = Some(ui.button(text).rect);
+                    });
                 });
             });
+        // click-through: só o botão responde, o resto atravessa
+        if let Some(r) = button_rect {
+            let (clicked, pos) = ctx.input(|i| {
+                (
+                    i.pointer.any_click(),
+                    i.pointer.interact_pos().or_else(|| i.pointer.latest_pos()),
+                )
+            });
+            if let Some(p) = pos.filter(|p| r.contains(*p)) {
+                let _ = p;
+                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                close |= clicked;
+            }
+        }
         if close {
             cancel_download(true);
         }
@@ -2862,47 +2873,273 @@ fn file_name(p: &Path) -> String {
     )
 }
 
+// ---- IndexedDB (the autosave's home since 14/12) --------------------------------------------
+//
+// `localStorage` (~5 MB) could not hold a song whose SMPL chunk carries
+// a 707 kit's samples: every sample change failed the autosave
+// ("armazenamento cheio"). IndexedDB's quota is orders of magnitude
+// larger; a named kit is additionally stored by reference
+// (`autosave::strip_kit_samples`). Driven through Reflect so no extra
+// web-sys features are needed; every request becomes a Promise.
+
+const AUTOSAVE_IDB_KEY: &str = "autosave";
+
+thread_local! {
+    /// Finished autosave writes: (hash, result), drained by the tick.
+    static AUTOSAVE_DONE: RefCell<Vec<(u64, Result<(), String>)>> =
+        const { RefCell::new(Vec::new()) };
+    /// The startup restore read: (doc_serial at startup, record text).
+    static AUTOSAVE_RESTORE: RefCell<Option<(u64, Option<String>)>> = const { RefCell::new(None) };
+}
+
+/// One IndexedDB request as a future: resolves with `request.result`.
+async fn idb_request(req: JsValue) -> Result<JsValue, String> {
+    let promise = js_sys::Promise::new(&mut |resolve, reject| {
+        let req_ok = req.clone();
+        let on_ok = Closure::once_into_js(move || {
+            let r = js_sys::Reflect::get(&req_ok, &"result".into()).unwrap_or(JsValue::NULL);
+            let _ = resolve.call1(&JsValue::NULL, &r);
+        });
+        let req_err = req.clone();
+        let on_err = Closure::once_into_js(move || {
+            let e = js_sys::Reflect::get(&req_err, &"error".into()).unwrap_or(JsValue::NULL);
+            let _ = reject.call1(&JsValue::NULL, &e);
+        });
+        let _ = js_sys::Reflect::set(&req, &"onsuccess".into(), &on_ok);
+        let _ = js_sys::Reflect::set(&req, &"onerror".into(), &on_err);
+    });
+    wasm_bindgen_futures::JsFuture::from(promise)
+        .await
+        .map_err(js_text)
+}
+
+/// Opens (creating on first use) the `reborn-338` database's `kv` store.
+async fn idb_store(write: bool) -> Result<JsValue, String> {
+    let w = window().ok_or("no window")?;
+    let idb = js_sys::Reflect::get(&w, &"indexedDB".into()).map_err(js_text)?;
+    if idb.is_undefined() || idb.is_null() {
+        return Err("este navegador não oferece IndexedDB".into());
+    }
+    let open: js_sys::Function = js_sys::Reflect::get(&idb, &"open".into())
+        .map_err(js_text)?
+        .dyn_into()
+        .map_err(|_| "indexedDB.open")?;
+    let req = open
+        .call2(&idb, &"reborn-338".into(), &JsValue::from(1))
+        .map_err(js_text)?;
+    // first open: create the store inside the upgrade transaction
+    let req_up = req.clone();
+    let on_up = Closure::once_into_js(move || {
+        if let Ok(db) = js_sys::Reflect::get(&req_up, &"result".into())
+            && let Ok(f) = js_sys::Reflect::get(&db, &"createObjectStore".into())
+            && let Ok(f) = f.dyn_into::<js_sys::Function>()
+        {
+            let _ = f.call1(&db, &"kv".into());
+        }
+    });
+    let _ = js_sys::Reflect::set(&req, &"onupgradeneeded".into(), &on_up);
+    let db = idb_request(req).await?;
+    let tx_fn: js_sys::Function = js_sys::Reflect::get(&db, &"transaction".into())
+        .map_err(js_text)?
+        .dyn_into()
+        .map_err(|_| "db.transaction")?;
+    let mode = if write { "readwrite" } else { "readonly" };
+    let tx = tx_fn
+        .call2(&db, &"kv".into(), &mode.into())
+        .map_err(js_text)?;
+    let store_fn: js_sys::Function = js_sys::Reflect::get(&tx, &"objectStore".into())
+        .map_err(js_text)?
+        .dyn_into()
+        .map_err(|_| "tx.objectStore")?;
+    store_fn.call1(&tx, &"kv".into()).map_err(js_text)
+}
+
+async fn idb_call(store: &JsValue, method: &str, args: &[JsValue]) -> Result<JsValue, String> {
+    let f: js_sys::Function = js_sys::Reflect::get(store, &method.into())
+        .map_err(js_text)?
+        .dyn_into()
+        .map_err(|_| "store method")?;
+    let argv = js_sys::Array::new();
+    for a in args {
+        argv.push(a);
+    }
+    let req = f.apply(store, &argv).map_err(js_text)?;
+    idb_request(req).await
+}
+
+/// The autosave record from IndexedDB (none: absent or unavailable —
+/// the caller falls back to the legacy localStorage record).
+async fn idb_get(key: &str) -> Option<String> {
+    let store = idb_store(false).await.ok()?;
+    idb_call(&store, "get", &[key.into()])
+        .await
+        .ok()?
+        .as_string()
+}
+
+/// Writes the autosave record to IndexedDB (the full song, samples
+/// included — exact restore). Only if IndexedDB is unavailable does
+/// the by-reference record (`fallback`: named kit without sample
+/// bytes) go to the legacy localStorage, whose quota the full record
+/// overflowed.
+async fn idb_put(key: &str, text: String, fallback: Option<String>) -> Result<(), String> {
+    let r = async {
+        let store = idb_store(true).await?;
+        idb_call(&store, "put", &[text.clone().into(), key.into()]).await?;
+        Ok::<(), String>(())
+    }
+    .await;
+    match r {
+        Ok(()) => {
+            // migrated: free the localStorage quota the old record ate
+            if let Some(w) = window()
+                && let Ok(Some(st)) = w.local_storage()
+            {
+                let _ = st.remove_item(crate::autosave::AUTOSAVE_KEY);
+            }
+            Ok(())
+        }
+        Err(e) => {
+            let small = fallback.unwrap_or(text);
+            if small.len() < 2_000_000 {
+                storage_set(crate::autosave::AUTOSAVE_KEY, &small).map_err(|_| e)
+            } else {
+                Err(e)
+            }
+        }
+    }
+}
+
 // ---- autosave + GitHub (web persistence) ------------------------------------------------------
 
 impl crate::app::App {
-    /// Autosave: the composed song to localStorage, debounced. Before this,
-    /// only settings persisted and a reload lost every edit.
+    /// The startup restore read landed: queue it as pending (the
+    /// collection index may still be loading — `web_collection_read`
+    /// opens it then; if the index is already in, open now). A user
+    /// who already touched the start document is never restored over.
+    fn autosave_restore_poll(&mut self) {
+        let Some((serial, text)) = AUTOSAVE_RESTORE.with_borrow_mut(|r| r.take()) else {
+            return;
+        };
+        self.web_nav.autosave_restore_pending = false;
+        // IndexedDB first; the legacy localStorage record is the
+        // migration fallback (deleted once a write lands in IDB)
+        let text = text.or_else(|| storage_get(crate::autosave::AUTOSAVE_KEY));
+        let Some(text) = text else { return };
+        if self.doc_serial != serial || self.doc.modified || self.web_nav.initial.is_some() {
+            return;
+        }
+        if let Some((name, modified, bytes)) = crate::autosave::Autosave::decode(&text)
+            && crate::session::open_bytes(&bytes, &name).is_ok()
+        {
+            let path = Path::new(SONGS_DIR).join(safe_name(&name));
+            if orb_cli::fs::write(&path, &bytes).is_ok() {
+                self.web_nav.pending_autosave =
+                    Some((path, name, modified, self.doc_serial, false));
+                if !COLLECTION.with_borrow(|c| matches!(c, CollectionState::Loading)) {
+                    self.autosave_open_pending();
+                }
+            }
+        }
+    }
+
+    /// Opens the pending autosave restore (its mod downloads first
+    /// through the normal open path).
+    fn autosave_open_pending(&mut self) {
+        let Some((path, name, modified, serial, _)) = self.web_nav.pending_autosave.clone() else {
+            return;
+        };
+        if self.doc_serial != serial || self.doc.modified {
+            self.web_nav.pending_autosave = None;
+            return;
+        }
+        self.web_nav.pending_autosave = Some((path.clone(), name.clone(), modified, serial, true));
+        self.web_fetch_and_open(&path);
+        if self.doc.path.as_deref() == Some(path.as_path()) {
+            self.web_nav.pending_autosave = None;
+            self.doc.modified = modified;
+            self.status = Some(format!("Restaurado do autosave: {name}"));
+        }
+    }
+
+    /// Autosave: the composed song to IndexedDB, debounced (14/12 —
+    /// localStorage overflowed on the kit's samples at every sample
+    /// change; the by-reference record is only the no-IndexedDB
+    /// fallback). A failed write is reported once per distinct song
+    /// state, never at every tick.
     fn autosave_tick(&mut self, ctx: &egui::Context) {
-        if self.web_nav.pending_autosave.is_some() {
+        for (h, r) in AUTOSAVE_DONE.with_borrow_mut(std::mem::take) {
+            if self.autosave_clock.pending_hash == h {
+                self.autosave_clock.pending_hash = 0;
+            }
+            match r {
+                Ok(()) => {
+                    self.autosave_clock.last_hash = h;
+                    self.autosave_clock.failed_hash = 0;
+                    // covered only if nothing newer is in flight/edited
+                    self.autosave_clock.ok = self.autosave_clock.pending_hash == 0;
+                }
+                Err(e) => {
+                    self.autosave_clock.ok = false;
+                    self.autosave_clock.failed_hash = h;
+                    self.notify(
+                        "autosave",
+                        format!("Autosave falhou (armazenamento cheio?): {e}"),
+                    );
+                }
+            }
+        }
+        if self.web_nav.pending_autosave.is_some() || self.web_nav.autosave_restore_pending {
             // never overwrite the stored record before it restores
             return;
         }
         let now = ctx.input(|i| i.time);
         if self.doc.modified && self.autosave_clock.ok {
-            // an edit after a good write: not covered until the next write
-            // (hash check below re-proves it; beforeunload stays armed)
             self.autosave_clock.ok = false;
         }
         if !self.autosave_clock.due(self.doc.modified, now) {
             return;
         }
         self.autosave_clock.last_write = now;
-        match self.song_bytes() {
-            Ok(bytes) => {
+        let composed = self.song_for_save(false).and_then(|song| {
+            // the by-reference fallback, only when a named kit's bytes
+            // are what makes the record big
+            let mut stripped = song.clone();
+            let fallback = (crate::autosave::strip_kit_samples(&mut stripped) > 0)
+                .then(|| stripped.write().ok())
+                .flatten();
+            let bytes = song
+                .write()
+                .map_err(|e| format!("não consegui escrever a música: {e}"))?;
+            Ok((bytes, fallback))
+        });
+        match composed {
+            Ok((bytes, fallback)) => {
                 let h = crate::autosave::hash(&bytes);
-                if h == self.autosave_clock.last_hash && self.autosave_clock.last_hash != 0 {
-                    self.autosave_clock.ok = true;
-                    self.autosave_clock.was_modified = self.doc.modified;
-                    return;
-                }
-                let text =
-                    crate::autosave::Autosave::encode(&self.doc.name(), self.doc.modified, &bytes);
-                match storage_set(crate::autosave::AUTOSAVE_KEY, &text) {
-                    Ok(()) => {
-                        self.autosave_clock.last_hash = h;
+                if h != 0
+                    && (h == self.autosave_clock.last_hash || h == self.autosave_clock.pending_hash)
+                {
+                    if h == self.autosave_clock.last_hash {
                         self.autosave_clock.ok = true;
                         self.autosave_clock.was_modified = self.doc.modified;
                     }
-                    Err(e) => {
-                        self.autosave_clock.ok = false;
-                        self.fail(format!("Autosave falhou (armazenamento cheio?): {e}"));
-                    }
+                    return;
                 }
+                if h == self.autosave_clock.failed_hash {
+                    return; // already reported; retry when the song changes
+                }
+                let text =
+                    crate::autosave::Autosave::encode(&self.doc.name(), self.doc.modified, &bytes);
+                let fallback = fallback.map(|b| {
+                    crate::autosave::Autosave::encode(&self.doc.name(), self.doc.modified, &b)
+                });
+                self.autosave_clock.pending_hash = h;
+                self.autosave_clock.was_modified = self.doc.modified;
+                wasm_bindgen_futures::spawn_local(async move {
+                    let r = idb_put(AUTOSAVE_IDB_KEY, text, fallback).await;
+                    AUTOSAVE_DONE.with_borrow_mut(|d| d.push((h, r)));
+                    repaint();
+                });
             }
             Err(_) => self.autosave_clock.ok = false,
         }
