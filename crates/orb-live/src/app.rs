@@ -1730,13 +1730,17 @@ impl eframe::App for LiveApp {
             let queued = self.errors.len() - 1;
             let mut close = false;
             let content = ui.ctx().content_rect();
+            let mut outcome = orb_ui::error_banner::BannerOutcome::default();
             egui::Area::new(egui::Id::unique("live_error_banner"))
                 .order(egui::Order::Middle)
                 .fixed_pos(egui::pos2(content.min.x + 12.0, content.min.y + 8.0))
+                .fade_in(false)
+                .interactable(false)
                 .show(ui.ctx(), |ui| {
                     ui.set_width((content.width() - 24.0).max(120.0));
-                    close = orb_ui::error_banner::draw_banner(ui, &message, queued).close_clicked;
+                    outcome = orb_ui::error_banner::draw_banner(ui, &message, queued);
                 });
+            close = orb_ui::error_banner::banner_click(ui.ctx(), &outcome, &message);
             if close {
                 self.errors.pop_front();
             }
@@ -1747,6 +1751,7 @@ impl eframe::App for LiveApp {
             egui::Area::new(egui::Id::unique("live_status_pill"))
                 .order(egui::Order::Foreground)
                 .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(12.0, -12.0))
+                .fade_in(false)
                 .interactable(false)
                 .show(ui.ctx(), |ui| {
                     egui::Frame::new()

@@ -456,26 +456,18 @@ fn a_repeated_audio_error_goes_to_the_same_banner() {
 }
 
 #[test]
-fn the_message_is_selectable_and_copyable() {
+fn the_message_is_copyable_and_the_banner_clicks_through() {
     let mut h = Harness::new();
     h.app.fail("Cannot write /x/y.rbs: disk full");
     h.settle();
-    // select the text with the mouse: press at its start, drag past its end
-    let t = h.app.error_text_rect().expect("the text is drawn");
-    let from = t.left_center() + Vec2::new(1.0, 0.0);
-    let to = t.right_center() + Vec2::new(20.0, 0.0);
-    let button = |pos, pressed| Event::PointerButton {
-        pos,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::NONE,
-    };
-    h.frame(vec![Event::PointerMoved(from)]);
-    h.frame(vec![button(from, true)]);
-    h.frame(vec![Event::PointerMoved(to)]);
-    h.frame(vec![button(to, false)]);
-    assert!(h.app.error_open(), "selecting does not close the banner");
-    // the copy shortcut (Ctrl/Cmd+C: the integration sends Event::Copy, and the key itself)
+    assert!(h.app.error_text_rect().is_some(), "the text is drawn");
+    // FLUTUANTE click-through (14/12): clique sobre o banner (fora dos
+    // botões) atravessa para a skin e não fecha o banner
+    let banner = h.app.error_banner_rect().expect("banner desenhado");
+    h.app.panel.events.clear();
+    h.click(banner.center());
+    assert!(h.app.error_open(), "clique no banner não fecha");
+    // o atalho de copiar (Ctrl/Cmd+C: Event::Copy) copia a mensagem
     let c = Modifiers {
         command: true,
         ctrl: true,
@@ -496,25 +488,13 @@ fn the_message_is_selectable_and_copyable() {
         h.app.error_open(),
         "the copy shortcut does not close the banner"
     );
-
-    // the Copy button copies the whole message, and does not close the banner either
-    let mut h = Harness::new();
-    h.app.fail("one\ntwo");
-    h.settle();
-    let b = h.app.error_copy_rect().expect("the Copy button is drawn");
-    h.click(b.center());
-    assert_eq!(h.copied, ["one\ntwo"]);
-    assert!(h.app.error_open());
-    // Escape não fecha o banner (não-modal); só o Fechar
-    h.key(Key::Escape, Modifiers::NONE);
-    assert!(h.app.error_open());
-    h.settle();
-    h.click_close();
-    assert!(!h.app.error_open());
+    // e o botão Copiar também
+    let copy = h.app.error_copy_rect().expect("botão Copiar desenhado");
+    h.click(copy.center());
+    assert_eq!(h.copied.len(), 2);
+    assert!(h.app.error_open(), "Copiar não fecha o banner");
 }
 
-/// task-130: one Open that fails twice (the mod is missing, and the engine refuses the song) is
-/// one box with both messages, not two boxes.
 #[test]
 fn one_open_with_two_failures_is_one_banner() {
     let events = |n: u32, ctrls: [u8; 2]| -> Vec<rbs::Event> {

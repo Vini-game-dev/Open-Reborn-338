@@ -1319,30 +1319,51 @@ impl App {
         };
         let avail = ui.ctx().content_rect();
         let max_w = (avail.width() - 24.0).max(80.0);
-        let mut rect = None;
-        egui::Area::new(egui::Id::unique("orb_status_pill"))
-            .order(egui::Order::Foreground)
-            .anchor(egui::Align2::LEFT_BOTTOM, Vec2::new(12.0, -12.0))
-            .interactable(false)
-            .show(ui.ctx(), |ui| {
-                ui.set_max_width(max_w);
-                let r = egui::Frame::new()
-                    .fill(Color32::from_rgba_unmultiplied(0x1f, 0x2d, 0x24, 0xe6))
-                    .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x3d, 0x5c, 0x46)))
-                    .inner_margin(egui::Margin::symmetric(10, 5))
-                    .corner_radius(11.0)
-                    .show(ui, |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(&text)
-                                    .size(12.0)
-                                    .color(Color32::from_rgb(0xb8, 0xd8, 0xc0)),
-                            )
-                            .wrap(),
-                        );
-                    });
-                rect = Some(r.response.rect);
-            });
+        // quebra manual por palavras, medida na fonte da pílula
+        let font = egui::FontId::proportional(12.0);
+        let measure = |ui: &Ui, t: &str| {
+            ui.ctx()
+                .fonts_mut(|f| f.layout_no_wrap(t.to_owned(), font.clone(), Color32::WHITE))
+                .size()
+                .x
+        };
+        let mut lines: Vec<String> = Vec::new();
+        for word in text.split_whitespace() {
+            match lines.last_mut() {
+                Some(line) if measure(ui, &format!("{line} {word}")) <= max_w - 20.0 => {
+                    line.push(' ');
+                    line.push_str(word);
+                }
+                _ => lines.push(word.to_owned()),
+            }
+        }
+        if lines.is_empty() {
+            lines.push(String::new());
+        }
+        let text_w = lines.iter().map(|l| measure(ui, l)).fold(0.0f32, f32::max);
+        let size = Vec2::new(text_w + 20.0, lines.len() as f32 * 15.0 + 9.0);
+        let pos = Pos2::new(avail.min.x + 12.0, avail.max.y - 12.0 - size.y);
+        // desenhada por último sobre a skin (overlay flutuante, sem
+        // área/camada própria: clique atravessa, nada se move)
+        let r = Rect::from_min_size(pos, size);
+        let painter = ui.painter();
+        painter.rect(
+            r,
+            11.0,
+            Color32::from_rgba_unmultiplied(0x1f, 0x2d, 0x24, 0xe6),
+            egui::Stroke::new(1.0, Color32::from_rgb(0x3d, 0x5c, 0x46)),
+            egui::StrokeKind::Inside,
+        );
+        for (i, line) in lines.iter().enumerate() {
+            painter.text(
+                r.min + Vec2::new(10.0, 4.5 + i as f32 * 15.0),
+                egui::Align2::LEFT_TOP,
+                line,
+                font.clone(),
+                Color32::from_rgb(0xb8, 0xd8, 0xc0),
+            );
+        }
+        let rect = Some(r);
         self.status_rect = rect;
         // Clique no browser ou no prompt por cima não dispensa; clique no
         // banner também não (outra camada, checada abaixo).

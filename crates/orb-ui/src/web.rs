@@ -2799,9 +2799,12 @@ impl crate::app::App {
         // FLUTUANTE (Elton 14/12 17:49): overlay sem backdrop e sem
         // reservar faixa — carregar sample/kit nunca empurra a skin
         let width = (ctx.content_rect().width() - 24.0).clamp(200.0, 360.0);
+        let mut button_rect = None;
         egui::Area::new(egui::Id::unique("orb_download"))
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 40.0))
+            .fade_in(false)
+            .interactable(false)
             .show(ctx, |ui| {
                 frame.show(ui, |ui| {
                     ui.set_width(width);
@@ -2845,6 +2848,20 @@ impl crate::app::App {
                     });
                 });
             });
+        // click-through: só o botão responde, o resto atravessa
+        if let Some(r) = button_rect {
+            let (clicked, pos) = ctx.input(|i| {
+                (
+                    i.pointer.any_click(),
+                    i.pointer.interact_pos().or_else(|| i.pointer.latest_pos()),
+                )
+            });
+            if let Some(p) = pos.filter(|p| r.contains(*p)) {
+                let _ = p;
+                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                close |= clicked;
+            }
+        }
         if close {
             cancel_download(true);
         }
