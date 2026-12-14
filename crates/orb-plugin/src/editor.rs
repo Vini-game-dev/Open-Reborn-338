@@ -1773,8 +1773,8 @@ impl Embed for EditorEmbed {
         let faults = self.params.process_faults();
         let fault = self.params.process_faulted().then(|| {
             format!(
-                "Erro interno contido ({faults}x): o plugin foi silenciado por \
-                 segurança — desative e reative o plugin na DAW"
+                "Contained internal error ({faults}x): the plugin was silenced for \
+                 safety — disable and re-enable the plugin in the DAW"
             )
         });
         match (

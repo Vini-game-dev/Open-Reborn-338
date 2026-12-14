@@ -1352,7 +1352,7 @@ impl Audio {
                         Some(studio) => studio.replace_settings(settings),
                     };
                     engine.frame.sync_studio_drum_banks();
-                    // Fase 1 / T9.1 + Passo 4: the rack's modules ride the settings box;
+                    // Phase 1 / T9.1 + Step 4: the rack's modules ride the settings box;
                     // rebuild the frame's slots from them (a no-op when the list is
                     // unchanged, and empty for every old session, so nothing sounds).
                     // unchanged list: no clone on the audio thread
@@ -1371,7 +1371,7 @@ impl Audio {
                             .unwrap_or_default();
                         engine.frame.set_modules(&modules, None, &|_| None);
                     }
-                    // Module 5, Passo 5 + best-of-three P0-7: the
+                    // Module 5, Step 5 + best-of-three P0-7: the
                     // dedicated racks and the bitcrusher ride the
                     // same box, after the modules (a removed
                     // module's rack state is pruned with it); read

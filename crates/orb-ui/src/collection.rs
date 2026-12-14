@@ -76,8 +76,8 @@ impl File {
         })?;
         if self.size.is_some_and(|n| n != bytes.len() as u64) {
             return Err(format!(
-                "{}: o download tem {} bytes, o índice da coleção diz {}; ele não foi usado. \
-                 A coleção pode ter mudado desde que esta página foi gerada: recarregue a página.",
+                "{}: the download has {} bytes, the collection index says {}; it was not used. \
+                 The collection may have changed since this page was generated: reload the page.",
                 self.name(),
                 bytes.len(),
                 self.size.unwrap_or(0)
@@ -85,8 +85,8 @@ impl File {
         }
         if Sha256::digest(bytes).as_slice() != want {
             return Err(format!(
-                "{}: o download não é o arquivo do índice da coleção (o SHA-256 difere); \
-                 ele não foi usado. Recarregue a página.",
+                "{}: the download is not the collection index's file (the SHA-256 differs); \
+                 it was not used. Reload the page.",
                 self.name()
             ));
         }

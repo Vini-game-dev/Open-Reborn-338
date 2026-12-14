@@ -132,7 +132,7 @@ impl Instance {
         self.samples = samples;
         Ok((!studio_load.skipped.is_empty()).then(|| {
             format!(
-                "707: samples ignorados ({})",
+                "707: samples skipped ({})",
                 studio_load.skipped.join(", ")
             )
         }))
@@ -429,7 +429,7 @@ impl PerfMode {
             }
         }
         if audios.len() == 2 {
-            let [audio_a, audio_b] = audios.try_into().map_err(|_| "links incompletos")?;
+            let [audio_a, audio_b] = audios.try_into().map_err(|_| "incomplete links")?;
             match PerfAudio::new(audio_a, audio_b) {
                 Ok(audio) => self.audio = Some(audio),
                 // No audio device (the Linux VM): the instances still
@@ -636,7 +636,7 @@ impl PerfMode {
             && p.action == PendingAction::Enter
         {
             self.pending = None;
-            return Some(format!("Entrada da instance {} cancelada", id.name()));
+            return Some(format!("Instance {} entry cancelled", id.name()));
         }
         if self.state.instance(id).playing {
             self.stop(id)
@@ -911,7 +911,7 @@ impl PerfMode {
                 }
                 LiveEffect::Tempo(milli) => {
                     if self.rig.clock_following() {
-                        statuses.push("Tempo pelo clock externo".into());
+                        statuses.push("Tempo from the external clock".into());
                     } else {
                         self.set_master_tempo(milli);
                     }
@@ -932,7 +932,7 @@ impl PerfMode {
                 LiveEffect::Mode { instance, mode } => {
                     persist = true;
                     statuses.push(format!(
-                        "Instance {} · modo {}",
+                        "Instance {} · mode {}",
                         InstanceId::from_index(instance).name(),
                         mode.name()
                     ));
@@ -994,7 +994,7 @@ impl PerfMode {
                     self.instance(slave).send(Command::Play);
                     self.state.instance_mut(slave).playing = true;
                 }
-                Some("Clock externo: Play nas duas instances".into())
+                Some("External clock: Play on both instances".into())
             }
             Command::Stop => {
                 self.pending = None;
@@ -1002,7 +1002,7 @@ impl PerfMode {
                     self.instance(side).send(Command::Stop);
                     self.state.instance_mut(side).playing = false;
                 }
-                Some("Clock externo: Stop".into())
+                Some("External clock: Stop".into())
             }
             Command::Locate(tick) => {
                 self.instance(master).send(Command::Locate(tick));

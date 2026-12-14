@@ -180,9 +180,9 @@ pub fn contribution_plan(
     if user.is_empty() || branch.is_empty() {
         return Err("Empty user/branch.".into());
     }
-    let file = form.path.trim().rsplit('/').next().unwrap_or("musica.rbs");
+    let file = form.path.trim().rsplit('/').next().unwrap_or("song.rbs");
     if !valid_path(file) {
-        return Err("Nome do arquivo deve terminar em .rbs.".into());
+        return Err("The file name must end in .rbs.".into());
     }
     let author = if form.author.trim().is_empty() {
         user

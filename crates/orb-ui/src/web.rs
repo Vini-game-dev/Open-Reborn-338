@@ -1040,9 +1040,9 @@ pub fn write_target(what: SaveFor, target: &SaveTarget, bytes: Vec<u8>) {
 pub fn banner_text(message: &str, location: Option<&str>) -> String {
     let at = location.map(|l| format!(" ({l})")).unwrap_or_default();
     format!(
-        "O Reborn 338 parou por um erro interno. O console do navegador tem os \
-         detalhes.\n\n{message}{at}\n\nRecarregue a página para começar de novo; \
-         sem link na URL, o autosave tenta restaurar a música em edição."
+        "Reborn 338 stopped because of an internal error. The browser console has the \
+         details.\n\n{message}{at}\n\nReload the page to start again; \
+         with no link in the URL, the autosave tries to restore the song being edited."
     )
 }
 
@@ -1227,8 +1227,8 @@ pub async fn start(canvas: web_sys::HtmlCanvasElement, worklet_url: &str) -> Res
             // Modern: the page's error banner says so, and the app still loads
             // Modern below; the box dismisses itself, no click needed
             let skin_error = format!(
-                "?skin={v} não é uma skin. Use ?skin=modern, ?skin=classic ou \
-                 ?skin=classic-modern. Carregando a Modern."
+                "?skin={v} is not a skin. Use ?skin=modern, ?skin=classic or \
+                 ?skin=classic-modern. Loading Modern."
             );
             show_error_banner(&skin_error);
             if let Some(w) = window() {
@@ -1595,7 +1595,7 @@ impl crate::app::App {
                 return;
             }
             None => {
-                self.fail(format!("{}: o arquivo escolhido sumiu", file_name(&path)));
+                self.fail(format!("{}: the chosen file vanished", file_name(&path)));
                 return;
             }
         };
@@ -1636,8 +1636,8 @@ impl crate::app::App {
             Picked::Mod(path) => match crate::browser::ModStatus::of(&path) {
                 crate::browser::ModStatus::Ready => self.use_picked_mod(path),
                 crate::browser::ModStatus::NeedsRecrypt => self.fail(format!(
-                    "{}: mod não recifrado. Rode `orb mod recrypt --rb20ful RB20FUL.DAT FILE -o \
-                     OUT.rbm` uma vez e escolha OUT.rbm.",
+                    "{}: mod not recrypted. Run `orb mod recrypt --rb20ful RB20FUL.DAT FILE -o \
+                     OUT.rbm` once and choose OUT.rbm.",
                     file_name(&path)
                 )),
                 crate::browser::ModStatus::Invalid(e) => {
@@ -1702,7 +1702,7 @@ impl crate::app::App {
             Err(e) => {
                 let bytes = bytes.clone();
                 wasm_bindgen_futures::spawn_local(async move {
-                    let what = format!("{}: {e}; o decodificador do navegador", name);
+                    let what = format!("{}: {e}; the browser decoder", name);
                     match browser_decode(&bytes).await {
                         Ok(wave) => picked(Picked::DecodedWave(lane, name, wave)),
                         Err(e2) => picked(Picked::Error(format!("{what}: {e2}"))),
@@ -1729,7 +1729,7 @@ impl crate::app::App {
             }
             Some("wav" | "aiff" | "aif" | "aifc" | "mp3" | "flac" | "ogg" | "oga") => {
                 let Some(lane) = self.panel.sampler_inst.checked_sub(1) else {
-                    self.fail("Selecione uma lane de instrumento antes de soltar um sample");
+                    self.fail("Select an instrument lane before dropping a sample");
                     return;
                 };
                 self.sampler_import = Some((
@@ -1757,7 +1757,7 @@ impl crate::app::App {
             }
             Some("m4a" | "aac" | "opus" | "webm" | "mp4" | "wma") => {
                 let Some(lane) = self.panel.sampler_inst.checked_sub(1) else {
-                    self.fail("Selecione uma lane de instrumento antes de soltar um sample");
+                    self.fail("Select an instrument lane before dropping a sample");
                     return;
                 };
                 self.sampler_import = Some((
@@ -2051,11 +2051,11 @@ async fn fetch_file(file: &crate::collection::File, serial: u64) -> Result<Vec<u
     if !resp.ok() {
         return Err(match resp.status() {
             404 => format!(
-                "{name}: o servidor não tem esse arquivo (HTTP 404). A coleção pode ter \
-                 mudado desde que esta página foi gerada: recarregue a página."
+                "{name}: the server does not have that file (HTTP 404). The collection may have \
+                 changed since this page was generated: reload the page."
             ),
             s => format!(
-                "{name}: o servidor respondeu HTTP {s} {}",
+                "{name}: the server answered HTTP {s} {}",
                 resp.status_text()
             ),
         });
@@ -2229,8 +2229,8 @@ impl crate::app::App {
                     let name = self.web_radio.style.name();
                     self.web_radio.style = crate::collection::Style::All;
                     self.fail(format!(
-                        "Nenhuma música {name} na coleção: o estilo do Radio mode \
-                         voltou para todos os estilos"
+                        "No {name} song in the collection: the Radio mode style \
+                         went back to all styles"
                     ));
                 }
             }
@@ -2321,12 +2321,12 @@ impl crate::app::App {
                 Some(p) => match i.mod_at(p) {
                     None => {
                         return Err(format!(
-                            "O link nomeia um mod que is not in the collection: {p}"
+                            "The link names a mod that is not in the collection: {p}"
                         ));
                     }
                     Some(m) => match &m.error {
                         Some(e) => {
-                            return Err(format!("{}: o mod cannot be read: {e}", m.file.name()));
+                            return Err(format!("{}: the mod cannot be read: {e}", m.file.name()));
                         }
                         None => Some(m.file.mem_path()),
                     },
@@ -2622,8 +2622,8 @@ impl crate::app::App {
         }
         if self.asks_to_save() {
             self.fail(
-                "Radio mode manteve esta música: ela foi modificada. Salve, ou desligue e \
-                 ligue o Radio mode, para a próxima",
+                "Radio mode kept this song: it was modified. Save, or turn Radio mode \
+                 off and on, for the next one",
             );
         } else if let Some(p) = self.web_random_pick() {
             let r = &mut self.web_radio;
@@ -2898,7 +2898,7 @@ impl crate::app::App {
                     }
                     Err(e) => {
                         self.autosave_clock.ok = false;
-                        self.fail(format!("Autosave falhou (armazenamento cheio?): {e}"));
+                        self.fail(format!("Autosave failed (storage full?): {e}"));
                     }
                 }
             }
@@ -2919,13 +2919,13 @@ impl crate::app::App {
             .show(ctx, |ui| {
                 ui.label("Personal token: in your repo, fine-grained (Contents). To contribute via PR to a public repo, classic with public_repo (a GitHub limitation). It only goes to api.github.com.");
                 ui.horizontal(|ui| { ui.label("Token:"); ui.add(egui::TextEdit::singleline(&mut self.github_form.token).password(true)); });
-                ui.horizontal(|ui| { ui.label("Seu repo (dono/nome):"); ui.text_edit_singleline(&mut self.github_form.repo); });
+                ui.horizontal(|ui| { ui.label("Your repo (owner/name):"); ui.text_edit_singleline(&mut self.github_form.repo); });
                 ui.horizontal(|ui| { ui.label("File:"); ui.text_edit_singleline(&mut self.github_form.path); });
                 ui.horizontal(|ui| { ui.label("Author (credit):"); ui.text_edit_singleline(&mut self.github_form.author); });
-                ui.checkbox(&mut self.github_form.remember, "Lembrar token neste navegador");
+                ui.checkbox(&mut self.github_form.remember, "Remember token in this browser");
                 ui.horizontal(|ui| {
                     if ui.button("Save to my repo").clicked() { act = Some(true); }
-                    if ui.button("Contribuir via PR").clicked() { act = Some(false); }
+                    if ui.button("Contribute via PR").clicked() { act = Some(false); }
                 });
                 ui.label("Contribute: fork + branch + commit + pull request for review. No direct writes to the main repo.");
             });
@@ -2934,7 +2934,7 @@ impl crate::app::App {
             self.github_open = false;
             let form = self.github_form.clone();
             if form.token.trim().is_empty() {
-                self.fail("GitHub: informe seu token pessoal.");
+                self.fail("GitHub: enter your personal token.");
                 return;
             }
             if form.remember {
@@ -3043,7 +3043,7 @@ async fn github_save_inner(
         let (st, text) = gh(token, &call).await?;
         if (200..300).contains(&st) {
             Ok(format!(
-                "Salvo no GitHub: {}/{}",
+                "Saved to GitHub: {}/{}",
                 form.repo.trim(),
                 form.path.trim()
             ))
@@ -3056,7 +3056,7 @@ async fn github_save_inner(
     } else {
         let (st, text) = gh(token, &gh_get("https://api.github.com/user".into())).await?;
         if st != 200 {
-            return Err(format!("token recusado (HTTP {st})"));
+            return Err(format!("token refused (HTTP {st})"));
         }
         let user = serde_json::from_str::<serde_json::Value>(&text)
             .ok()
@@ -3107,9 +3107,9 @@ async fn github_save_inner(
             let _ = wasm_bindgen_futures::JsFuture::from(p).await;
         }
         if base_sha.is_empty() {
-            return Err("fork ainda criando; tente de novo".into());
+            return Err("fork still being created; try again".into());
         }
-        let file = form.path.trim().rsplit('/').next().unwrap_or("musica.rbs");
+        let file = form.path.trim().rsplit('/').next().unwrap_or("song.rbs");
         let (st, text) = gh(
             token,
             &gh_get(format!(

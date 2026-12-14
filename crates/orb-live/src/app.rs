@@ -1,18 +1,18 @@
-//! Live PA — performance ao vivo com duas instances completas do
-//! Reborn, uma de cada lado (A esquerda, B direita), em skin Clássica.
-//! Sem interface de DJ e sem modo preto (Elton, 11/12 23:29): abre com
-//! os dois Reborns lado a lado dentro da janela de fundo, cada lado uma
-//! instance completa em skin Clássica + faixa 707. Carregar música é
-//! igual ao standalone: menu Arquivo > Open from collection… (ou Abrir
-//! arquivo .rbs… no nativo), sem LOAD lateral nem lista de deck. No
-//! celular, pinçar aumenta (zoom) e arrastar move a vista para focar no
-//! instrumento; o toque manipula os controles.
-//! A área comum é mínima e neutra: tempo/clock, mestre/escrava,
-//! dispositivos MIDI, status e Rec (nativo).
+//! Live PA — live performance with two complete Reborn instances,
+//! one on each side (A left, B right), in the Classic skin.
+//! No DJ interface and no black mode (Elton, 11/12 23:29): it opens with
+//! the two Reborns side by side inside the background window, each side a
+//! complete instance in the Classic skin + 707 row. Loading a song is
+//! the same as the standalone: File menu > Open from collection… (or Open
+//! .rbs file… on native), with no side LOAD and no deck list. On a
+//! phone, pinching zooms in and dragging moves the view to focus on the
+//! instrument; touch works the controls.
+//! The common area is minimal and neutral: tempo/clock, master/slave,
+//! MIDI devices, status and Rec (native).
 //!
-//! MIDI/Learn/sync/tocar-junto são o núcleo compartilhado
-//! `orb_player::live`, o mesmo do standalone (paridade, Elton 11/12).
-//! Na web não há Web MIDI nem Rec — a tela diz isso, sem prometer.
+//! MIDI/Learn/sync/play-along are the shared core
+//! `orb_player::live`, the same as the standalone's (parity, Elton 11/12).
+//! On the web there is no Web MIDI and no Rec — the screen says so, without promising.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -179,9 +179,9 @@ pub struct LiveApp {
     phone: bool,
     tap: orb_player::live::TapTempo,
     status: Option<String>,
-    /// Erros no banner único (o mesmo desenho do standalone/web/plugin,
-    /// `orb_ui::error_banner`): o primeiro visível, o resto na fila.
-    /// Status é só informação; erro não se esconde na linha de status.
+    /// Errors in the single banner (the same design as standalone/web/plugin,
+    /// `orb_ui::error_banner`): the first visible, the rest in the queue.
+    /// Status is information only; an error does not hide in the status line.
     errors: std::collections::VecDeque<String>,
     frames: u64,
     #[cfg(not(target_arch = "wasm32"))]
@@ -313,7 +313,7 @@ impl LiveApp {
         Ok(())
     }
 
-    /// Erro no banner único, sem duplicar o que já está visível ou na fila.
+    /// An error in the single banner, without duplicating what is already visible or queued.
     fn fail(&mut self, message: String) {
         if !self.errors.contains(&message) {
             self.errors.push_back(message);
@@ -391,7 +391,7 @@ impl LiveApp {
             return;
         }
         self.loading[id.index()] = true;
-        self.status = Some(format!("Carregando {} …", song.path));
+        self.status = Some(format!("Loading {} …", song.path));
         let tx = self.load_tx.clone();
         let song = song.clone();
         let catalog = self.catalog.as_deref().cloned().unwrap_or_default();
@@ -482,7 +482,7 @@ impl LiveApp {
                 self.source_names.push(name.clone());
                 let cfg = self.perf.rig.source_config(&name);
                 self.status = Some(format!(
-                    "MIDI: {name} ({}, destino {})",
+                    "MIDI: {name} ({}, destination {})",
                     cfg.role.name(),
                     cfg.destination.name(2)
                 ));
@@ -500,7 +500,7 @@ impl LiveApp {
                 for timed in msgs {
                     if generator.capture(timed.event) {
                         self.status = Some(format!(
-                            "Mapa: {} de {} controles capturados",
+                            "Map: {} of {} controls captured",
                             generator.captured.len(),
                             generator.steps.len()
                         ));
@@ -514,7 +514,7 @@ impl LiveApp {
                     .feed(event.time_us, &event.bytes, &mut msgs);
                 for timed in msgs {
                     self.status = Some(format!(
-                        "Teste do mapa · {}: {:?}",
+                        "Map test · {}: {:?}",
                         event.source, timed.event
                     ));
                 }
@@ -571,7 +571,7 @@ impl LiveApp {
         };
         match Recorder::start(&self.recordings_dir, &slot) {
             Ok(rec) => {
-                self.status = Some(format!("Gravando {}", rec.path().display()));
+                self.status = Some(format!("Recording {}", rec.path().display()));
                 self.rec = Some(rec);
             }
             Err(e) => self.fail(format!("Rec: {e}")),
@@ -595,9 +595,9 @@ impl LiveApp {
             ui.label(format!("Master {}", self.perf.master().name()));
             let locked = self.perf.state.phase_locked();
             ui.label(if locked {
-                "Sync travada"
+                "Sync locked"
             } else if self.perf.state.a.playing && self.perf.state.b.playing {
-                "Sync corrigindo"
+                "Sync correcting"
             } else {
                 "Sync auto"
             });
@@ -640,7 +640,7 @@ impl LiveApp {
             if self.zoom > 1.0 {
                 ui.label(format!("{:.0}%", self.zoom * 100.0));
                 if ui
-                    .add_sized([96.0, PHONE_TARGET], egui::Button::new("Enquadrar"))
+                    .add_sized([96.0, PHONE_TARGET], egui::Button::new("Fit"))
                     .clicked()
                 {
                     self.zoom = 1.0;
@@ -657,7 +657,7 @@ impl LiveApp {
     /// Large A/B switch of the phone layout: each half is a 56 px target
     /// naming the instance, its master/slave role, song and play state;
     /// the instance on screen is filled (never color alone: the label
-    /// also says "na tela"). Switching moves the MIDI focus with it.
+    /// also says "on screen"). Switching moves the MIDI focus with it.
     fn ab_switch(&mut self, ui: &mut Ui) {
         let width = ui.available_width();
         let each = (width - 8.0) / 2.0;
@@ -678,7 +678,7 @@ impl LiveApp {
                 let text = format!(
                     "{} · {role}{}\n{title} {play}",
                     id.name(),
-                    if on_screen { " · na tela" } else { "" }
+                    if on_screen { " · on screen" } else { "" }
                 );
                 let (fill, ink) = if on_screen {
                     (
@@ -704,7 +704,7 @@ impl LiveApp {
                     self.perf.rig.set_focus(idx, instrument, &mut effects);
                     let _ = self.perf.apply_effects(effects);
                     self.status = Some(format!(
-                        "Na tela: instance {} · foco {}",
+                        "On screen: instance {} · focus {}",
                         id.name(),
                         instrument.name()
                     ));
@@ -754,7 +754,7 @@ impl LiveApp {
             if clock {
                 ui.label(
                     RichText::new(format!(
-                        "Clock externo {:.1} BPM",
+                        "External clock {:.1} BPM",
                         self.perf.rig.clock_tempo() as f32 / 1000.0
                     ))
                     .strong(),
@@ -762,9 +762,9 @@ impl LiveApp {
             }
             let locked = self.perf.state.phase_locked();
             ui.label(if locked {
-                "Sync: fase travada"
+                "Sync: phase locked"
             } else if self.perf.state.a.playing && self.perf.state.b.playing {
-                "Sync: corrigindo fase"
+                "Sync: correcting phase"
             } else {
                 "Sync: automatic on play"
             });
@@ -806,7 +806,7 @@ impl LiveApp {
             if ui.button("+").clicked() {
                 self.zoom = clamp_zoom(self.zoom * 1.25);
             }
-            if self.zoom > 1.0 && ui.button("Enquadrar").clicked() {
+            if self.zoom > 1.0 && ui.button("Fit").clicked() {
                 self.zoom = 1.0;
             }
             if selectable(ui, self.show_midi, "MIDI / Learn").clicked() {
@@ -861,7 +861,7 @@ impl LiveApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 self.persist();
             }
-            if !is_master && ui.button("Tornar mestre").clicked() {
+            if !is_master && ui.button("Make master").clicked() {
                 self.perf.set_master(id);
                 #[cfg(not(target_arch = "wasm32"))]
                 self.persist();
@@ -879,7 +879,7 @@ impl LiveApp {
             let playing = self.perf.state.instance(id).playing;
             let pending = self.perf.pending_entry(id);
             let label = if pending {
-                "Entra no compasso…"
+                "Enters at the bar…"
             } else if playing {
                 "⏸ Pause"
             } else {
@@ -971,7 +971,7 @@ impl LiveApp {
             });
             ui.horizontal(|ui| {
                 ui.label(format!(
-                    "Foco: {} · modo",
+                    "Focus: {} · mode",
                     self.perf.rig.instances[idx].focus.name()
                 ));
                 let mut mode = self.perf.rig.instances[idx].settings.mode;
@@ -990,7 +990,7 @@ impl LiveApp {
             });
         } else {
             ui.horizontal_wrapped(|ui| {
-                ui.label("Instrumento:");
+                ui.label("Instrument:");
                 for instrument in LiveInstrument::ALL {
                     let selected = self.perf.rig.instances[idx].focus == instrument;
                     if ui.selectable_label(selected, instrument.name()).clicked() {
@@ -1132,7 +1132,7 @@ impl LiveApp {
             let _ = self.perf.apply_effects(effects);
             self.zoom = clamp_zoom(self.zoom.max(2.0));
             self.status = Some(format!(
-                "Foco: instance {} · {}",
+                "Focus: instance {} · {}",
                 id.name(),
                 instrument.name()
             ));
@@ -1154,7 +1154,7 @@ impl LiveApp {
     fn load_lane_dialog(&mut self, id: InstanceId, lane: usize) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter(
-                "Áudio",
+                "Audio",
                 &["wav", "aiff", "aif", "aifc", "mp3", "flac", "ogg", "oga"],
             )
             .pick_file()
@@ -1210,7 +1210,7 @@ impl LiveApp {
                     return;
                 };
                 ui.horizontal(|ui| {
-                    ui.label("Buscar:");
+                    ui.label("Search:");
                     ui.text_edit_singleline(&mut self.search[idx]);
                 });
                 let styles = self.catalog_styles.clone();
@@ -1256,7 +1256,7 @@ impl LiveApp {
                             }
                             shown += 1;
                             if shown > 300 {
-                                ui.label("… refine a busca");
+                                ui.label("… refine the search");
                                 break;
                             }
                             let label = format!(
@@ -1324,7 +1324,7 @@ impl LiveApp {
         }
     }
 
-    /// Scanner de dispositivos (Elton, 11/12 23:37): every connected
+    /// Device scanner (Elton, 11/12 23:37): every connected
     /// device with its map status — known map to test, saved map, or
     /// the automatic generator when there is a problem/no map. The
     /// repository maps belong to the controller-library front; the
@@ -1335,7 +1335,7 @@ impl LiveApp {
             "Connected devices and each one's map. Found a problem              in the map, or the device is unknown: generate the automatic map              save it in the instance and export the file to              import into another Reborn.",
         );
         if self.source_names.is_empty() {
-            ui.label("Nenhum dispositivo MIDI conectado.");
+            ui.label("No MIDI device connected.");
         }
         for name in self.source_names.clone() {
             let cfg = self.perf.rig.source_config(&name);
@@ -1351,7 +1351,7 @@ impl LiveApp {
             ui.group(|ui| {
                 ui.label(RichText::new(&name).strong());
                 ui.label(format!(
-                    "{} · destino {} · {}",
+                    "{} · destination {} · {}",
                     cfg.role.name(),
                     cfg.destination.name(2),
                     status.label()
@@ -1361,9 +1361,9 @@ impl LiveApp {
                     if selectable(ui, testing, "Test map").clicked() {
                         self.test_source = if testing { None } else { Some(name.clone()) };
                         self.status = Some(if testing {
-                            "Teste do mapa encerrado".into()
+                            "Map test ended".into()
                         } else {
-                            format!("Testando {name}: mova um controle…")
+                            format!("Testing {name}: move a control…")
                         });
                     }
                     for id in [InstanceId::A, InstanceId::B] {
@@ -1402,7 +1402,7 @@ impl LiveApp {
             .cloned()
             .collect();
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("Mapa MIDI do Reborn", &["rebornmap"])
+            .add_filter("Reborn MIDI map", &["rebornmap"])
             .set_file_name(format!("{device}.rebornmap"))
             .save_file()
         else {
@@ -1411,7 +1411,7 @@ impl LiveApp {
         match std::fs::write(&path, orb_player::live::export_map(device, &bindings)) {
             Ok(()) => {
                 self.status = Some(format!(
-                    "Mapa exportado: {} ({} controles)",
+                    "Map exported: {} ({} controls)",
                     path.display(),
                     bindings.len()
                 ))
@@ -1423,7 +1423,7 @@ impl LiveApp {
     #[cfg(not(target_arch = "wasm32"))]
     fn import_map_file(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("Mapa MIDI do Reborn", &["rebornmap"])
+            .add_filter("Reborn MIDI map", &["rebornmap"])
             .pick_file()
         else {
             return;
@@ -1436,7 +1436,7 @@ impl LiveApp {
                     self.perf.rig.learn.bind(binding);
                 }
                 self.persist();
-                self.status = Some(format!("Mapa importado: {n} controles salvos na instance"));
+                self.status = Some(format!("Map imported: {n} controls saved in the instance"));
             }
             Err(e) => self.fail(format!("Import map: {e}")),
         }
@@ -1454,25 +1454,25 @@ impl LiveApp {
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.label(format!(
-                    "Passo {} de {} · {} controles capturados",
+                    "Step {} of {} · {} controls captured",
                     (generator.step + 1).min(generator.steps.len()),
                     generator.steps.len(),
                     generator.captured.len()
                 ));
                 if let Some(step) = generator.current() {
                     ui.heading(&step.label);
-                    ui.label("Mova/aperte o controle no dispositivo…");
+                    ui.label("Move/press the control on the device…");
                     ui.horizontal(|ui| {
-                        if ui.button("Pular").clicked() {
+                        if ui.button("Skip").clicked() {
                             action = "skip";
                         }
-                        if ui.button("Cancelar").clicked() {
+                        if ui.button("Cancel").clicked() {
                             action = "cancel";
                         }
                     });
                 } else {
-                    ui.heading("Mapa gerado!");
-                    ui.label(format!("{} controles mapeados.", generator.captured.len()));
+                    ui.heading("Map generated!");
+                    ui.label(format!("{} controls mapped.", generator.captured.len()));
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Save in instance").clicked() {
                             action = "save";
@@ -1480,7 +1480,7 @@ impl LiveApp {
                         if ui.button("Save and export file…").clicked() {
                             action = "export";
                         }
-                        if ui.button("Descartar").clicked() {
+                        if ui.button("Discard").clicked() {
                             action = "cancel";
                         }
                     });
@@ -1497,7 +1497,7 @@ impl LiveApp {
                     generator.apply(&mut self.perf.rig.learn);
                     self.persist();
                     self.status = Some(format!(
-                        "Mapa de {} salvo na instance ({} controles)",
+                        "Map of {} saved in the instance ({} controls)",
                         generator.source,
                         generator.captured.len()
                     ));
@@ -1519,31 +1519,31 @@ impl LiveApp {
         #[cfg(target_arch = "wasm32")]
         {
             ui.label(
-                "A versão web não tem Web MIDI: controladoras, teclados, \
-                 clock externo e Learn funcionam no app nativo. Aqui as \
-                 duas instances sincronizam entre si e tocam pelo mouse.",
+                "The web version has no Web MIDI: controllers, keyboards, \
+                 external clock and Learn work in the native app. Here the \
+                 two instances sync with each other and play with the mouse.",
             );
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
             ui.label(
-                "Canais 1–5 → A (303-1, 303-2, 808, 909, 707); 6–10 → B. \
-                 Program Change 0–9 troca o instrumento, 32–63 o pattern. \
-                 No modo Song, nota segurada transpõe a 303 e bateria/707 \
-                 disparam sobre o pattern.",
+                "Channels 1–5 → A (303-1, 303-2, 808, 909, 707); 6–10 → B. \
+                 Program Change 0–9 switches the instrument, 32–63 the pattern. \
+                 In Song mode, a held note transposes the 303 and drums/707 \
+                 trigger over the pattern.",
             );
             let mut clock = self.perf.rig.clock_enabled;
             if ui
-                .checkbox(&mut clock, "Seguir clock MIDI externo (mestre)")
+                .checkbox(&mut clock, "Follow external MIDI clock (master)")
                 .changed()
             {
                 self.perf.rig.set_clock_enabled(clock);
                 self.persist();
             }
             ui.separator();
-            ui.heading("Scanner de dispositivos");
+            ui.heading("Device scanner");
             if self.source_names.is_empty() {
-                ui.label("Nenhuma porta MIDI — conecte uma controladora ou teclado.");
+                ui.label("No MIDI port — connect a controller or keyboard.");
             }
             let mut changed = false;
             for name in self.source_names.clone() {
@@ -1606,7 +1606,7 @@ impl LiveApp {
         let idx = id.index();
         let mut settings = self.perf.rig.instances[idx].settings;
         let before = settings;
-        ui.heading(format!("Tocar ao vivo · instance {}", id.name()));
+        ui.heading(format!("Play live · instance {}", id.name()));
         ui.horizontal_wrapped(|ui| {
             for mode in LiveMode::ALL {
                 if selectable(ui, settings.mode == mode, mode.name()).clicked() {
@@ -1616,14 +1616,14 @@ impl LiveApp {
         });
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut settings.remote_enabled, "Remote (section CCs)");
-            ui.checkbox(&mut settings.omni_focus, "Teclado segue o foco");
-            ui.checkbox(&mut settings.transpose_latch, "Transpose fica (latch)");
+            ui.checkbox(&mut settings.omni_focus, "Keyboard follows the focus");
+            ui.checkbox(&mut settings.transpose_latch, "Transpose stays (latch)");
             ui.checkbox(&mut settings.continuous_velocity, "Continuous velocity");
         });
         ui.horizontal_wrapped(|ui| {
             let mut channel = settings.remote_channel + 1;
             if ui
-                .add(egui::Slider::new(&mut channel, 6..=16).text("Canal Remote"))
+                .add(egui::Slider::new(&mut channel, 6..=16).text("Remote channel"))
                 .changed()
             {
                 settings.remote_channel = channel - 1;
@@ -1944,9 +1944,9 @@ mod tests {
         assert_ne!(song_dedupe_key(&a), song_dedupe_key(&c));
     }
 
-    /// O caminho fatal do Live PA: página com banner Reload/Copy/
-    /// Close em PT, panic web mostrando esse banner, e o nativo com
-    /// crash hook + caixa (nunca só stderr/console).
+    /// The Live PA fatal path: a page with a Reload/Copy/
+    /// Close banner in English, the web panic showing that banner, and native with
+    /// a crash hook + box (never just stderr/console).
     #[test]
     fn live_fatal_path_has_banner_and_box() {
         let html = include_str!("../live.html");
@@ -1961,11 +1961,11 @@ mod tests {
             assert!(html.contains(needle), "live.html: {needle}");
         }
         let web = include_str!("web.rs");
-        assert!(web.contains("live-error-text"), "panic web mostra o banner");
-        assert!(web.contains("parou por um erro interno"), "panic em PT");
+        assert!(web.contains("live-error-text"), "web panic shows the banner");
+        assert!(web.contains("stopped because of an internal error"), "panic in English");
         let main = include_str!("main.rs");
-        assert!(main.contains("crash::install"), "crash hook nativo");
-        assert!(main.contains("crash::fatal_box"), "janela fatal com caixa");
-        assert!(main.contains("could not open the window"), "fatal em PT");
+        assert!(main.contains("crash::install"), "native crash hook");
+        assert!(main.contains("crash::fatal_box"), "fatal window with a box");
+        assert!(main.contains("could not open the window"), "fatal in English");
     }
 }

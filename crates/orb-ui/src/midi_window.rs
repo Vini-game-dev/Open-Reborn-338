@@ -1,6 +1,6 @@
-//! Options > MIDI: portas e fontes (papel/destino por porta), tocar ao
-//! vivo (foco, modo Song/Latch/Gate/Note, rodas/pedal), sync/remote e
-//! MIDI Learn — o mesmo desenho do Live PA, numa instance só.
+//! Options > MIDI: ports and sources (role/destination per port), playing
+//! live (focus, Song/Latch/Gate/Note mode, wheels/pedal), sync/remote and
+//! MIDI Learn — the same design as Live PA, in a single instance.
 
 use egui::{ComboBox, Context, DragValue, Id, Key, Modifiers};
 use orb_engine::frame::LiveModTarget;
@@ -162,10 +162,10 @@ fn ports_ui(
     mut midi: Option<&mut MidiRuntime>,
     changed: &mut bool,
 ) {
-    ui.heading("Scanner de dispositivos");
+    ui.heading("Device scanner");
     ui.label("All input ports open; each source has a role, destination and map state. Map problem or unknown device: generate the automatic map, save it in the instance and export the file.");
     if ui
-        .radio(settings.input_port.is_none(), "Todas as portas")
+        .radio(settings.input_port.is_none(), "All ports")
         .clicked()
     {
         settings.input_port = None;
@@ -246,7 +246,7 @@ fn ports_ui(
                             .cloned()
                             .collect();
                         if let Some(path) = rfd::FileDialog::new()
-                            .add_filter("Mapa MIDI do Reborn", &["rebornmap"])
+                            .add_filter("Reborn MIDI map", &["rebornmap"])
                             .set_file_name(format!("{name}.rebornmap"))
                             .save_file()
                         {
@@ -261,7 +261,7 @@ fn ports_ui(
         }
         if ui.button("Import map…").clicked()
             && let Some(path) = rfd::FileDialog::new()
-                .add_filter("Mapa MIDI do Reborn", &["rebornmap"])
+                .add_filter("Reborn MIDI map", &["rebornmap"])
                 .pick_file()
             && let Ok(text) = std::fs::read_to_string(path)
         {
@@ -285,7 +285,7 @@ fn ports_ui(
             });
             ui.horizontal_wrapped(|ui| {
                 if midi.generator.as_ref().is_some_and(|g| !g.done())
-                    && ui.button("Pular").clicked()
+                    && ui.button("Skip").clicked()
                     && let Some(generator) = &mut midi.generator
                 {
                     generator.skip();
@@ -297,7 +297,7 @@ fn ports_ui(
                     generator.apply(&mut midi.rig.learn);
                     *changed = true;
                 }
-                if ui.button("Cancelar gerador").clicked() {
+                if ui.button("Cancel generator").clicked() {
                     midi.generator = None;
                 }
             });
@@ -331,10 +331,10 @@ fn live_ui(
     midi: Option<&mut MidiRuntime>,
     changed: &mut bool,
 ) {
-    ui.heading("Tocar ao vivo");
+    ui.heading("Play live");
     let mut live = settings.live_settings();
     ui.horizontal(|ui| {
-        ui.label("Foco:");
+        ui.label("Focus:");
         if let Some(midi) = midi {
             for instrument in LiveInstrument::ALL {
                 if selectable(ui, midi.focus() == instrument, instrument.name()).clicked() {
@@ -344,7 +344,7 @@ fn live_ui(
         }
     });
     ui.horizontal(|ui| {
-        ui.label("Modo:");
+        ui.label("Mode:");
         for mode in LiveMode::ALL {
             if selectable(ui, live.mode == mode, mode.name()).clicked() {
                 live.mode = mode;
@@ -353,15 +353,15 @@ fn live_ui(
             }
         }
     });
-    ui.label("Song: nota segurada transpoe a 303; bateria/707 disparam sobre o pattern.");
+    ui.label("Song: a held note transposes the 303; drums/707 trigger over the pattern.");
     let mut flags_changed = false;
     flags_changed |= ui
-        .checkbox(&mut live.omni_focus, "Teclado segue o foco (omni)")
+        .checkbox(&mut live.omni_focus, "Keyboard follows the focus (omni)")
         .changed();
     flags_changed |= ui
         .checkbox(
             &mut live.transpose_latch,
-            "Transpose fica ao soltar (latch)",
+            "Transpose stays on release (latch)",
         )
         .changed();
     flags_changed |= ui
@@ -374,7 +374,7 @@ fn live_ui(
     ui.horizontal(|ui| {
         ui.label("Pitch bend:");
         for range in [2u8, 12] {
-            if selectable(ui, live.bend_range == range, format!("±{range} semitons")).clicked() {
+            if selectable(ui, live.bend_range == range, format!("±{range} semitones")).clicked() {
                 live.bend_range = range;
                 settings.set_live_settings(live);
                 *changed = true;
@@ -408,19 +408,19 @@ fn live_ui(
             }
         }
     });
-    ui.label("Program Change 0–4 troca o instrumento; 32–63 escolhe o pattern.");
+    ui.label("Program Change 0–4 switches the instrument; 32–63 chooses the pattern.");
 }
 
 fn sync_remote_ui(ui: &mut egui::Ui, settings: &mut MidiSettings, changed: &mut bool) {
-    ui.heading("Sync e Remote");
+    ui.heading("Sync and Remote");
     if ui
-        .checkbox(&mut settings.sync_to_clock, "Seguir MIDI Clock externo")
+        .checkbox(&mut settings.sync_to_clock, "Follow external MIDI Clock")
         .changed()
     {
         *changed = true;
     }
     if ui
-        .checkbox(&mut settings.send_clock, "Enviar MIDI Clock")
+        .checkbox(&mut settings.send_clock, "Send MIDI Clock")
         .changed()
     {
         *changed = true;
@@ -436,7 +436,7 @@ fn sync_remote_ui(ui: &mut egui::Ui, settings: &mut MidiSettings, changed: &mut 
     }
     ui.label("Channels 1–5 are the instruments; mapping listens on 6–16.");
     let mut channel = settings.channel;
-    ComboBox::from_label("Canal do mapping")
+    ComboBox::from_label("Mapping channel")
         .selected_text(format!("{channel}"))
         .show_ui(ui, |ui| {
             for ch in 6..=16 {
@@ -492,7 +492,7 @@ fn learn_ui(
         ui.radio_value(
             &mut ui_state.learn_pick,
             LearnPick::Anchor,
-            "Âncora de nota",
+            "Note anchor",
         );
     });
     if ui_state.learn_pick == LearnPick::Anchor {
@@ -509,26 +509,26 @@ fn learn_ui(
         let mut pick = ui_state.target_pick;
         ComboBox::from_id_salt("learn_target_pick")
             .selected_text(match pick {
-                TargetPick::Panel => "Controle do painel",
-                TargetPick::Studio707 => "Knob da 707",
+                TargetPick::Panel => "Panel control",
+                TargetPick::Studio707 => "707 knob",
                 TargetPick::Play => "Play/Pause",
                 TargetPick::Stop => "Stop",
-                TargetPick::Focus => "Foco de instrumento",
-                TargetPick::Mode => "Modo ao vivo",
-                TargetPick::MasterGain => "Volume master",
-                TargetPick::MasterTempo => "Tempo master",
+                TargetPick::Focus => "Instrument focus",
+                TargetPick::Mode => "Live mode",
+                TargetPick::MasterGain => "Master volume",
+                TargetPick::MasterTempo => "Master tempo",
                 TargetPick::Shuffle => "Shuffle",
             })
             .show_ui(ui, |ui| {
                 for (value, name) in [
-                    (TargetPick::Panel, "Controle do painel"),
-                    (TargetPick::Studio707, "Knob da 707"),
+                    (TargetPick::Panel, "Panel control"),
+                    (TargetPick::Studio707, "707 knob"),
                     (TargetPick::Play, "Play/Pause"),
                     (TargetPick::Stop, "Stop"),
-                    (TargetPick::Focus, "Foco de instrumento"),
-                    (TargetPick::Mode, "Modo ao vivo"),
-                    (TargetPick::MasterGain, "Volume master"),
-                    (TargetPick::MasterTempo, "Tempo master"),
+                    (TargetPick::Focus, "Instrument focus"),
+                    (TargetPick::Mode, "Live mode"),
+                    (TargetPick::MasterGain, "Master volume"),
+                    (TargetPick::MasterTempo, "Master tempo"),
                     (TargetPick::Shuffle, "Shuffle"),
                 ] {
                     selectable_value_row(ui, &mut pick, value, name);
@@ -614,7 +614,7 @@ fn learn_ui(
     let armed = midi.rig.armed().is_some() || midi.rig.armed_anchor.is_some();
     if ui
         .button(if armed {
-            "Aprendendo… (clique para cancelar)"
+            "Learning… (click to cancel)"
         } else {
             "Learn"
         })
@@ -633,7 +633,7 @@ fn learn_ui(
             midi.rig.arm_learn(learn_target(ui_state), kind);
         }
     }
-    ui.label("Knob aprende com soft takeover; button/pad age ao pressionar.");
+    ui.label("Knobs learn with soft takeover; button/pad acts on press.");
     let mut remove: Option<usize> = None;
     for (i, binding) in midi.rig.learn.bindings.iter().enumerate() {
         ui.horizontal(|ui| {
@@ -643,14 +643,14 @@ fn learn_ui(
                 binding.trigger.label(),
                 binding.target.label(1)
             ));
-            if ui.small_button("Remover").clicked() {
+            if ui.small_button("Remove").clicked() {
                 remove = Some(i);
             }
         });
     }
     for anchor in &midi.rig.learn.anchors {
         ui.label(format!(
-            "Âncora {}: nota {}",
+            "Anchor {}: note {}",
             anchor.instrument.name(),
             anchor.base_note
         ));
@@ -659,7 +659,7 @@ fn learn_ui(
         midi.rig.learn.remove(i);
         *changed = true;
     }
-    if ui.button("Limpar Learn").clicked() {
+    if ui.button("Clear Learn").clicked() {
         midi.rig.learn.clear();
         *changed = true;
     }

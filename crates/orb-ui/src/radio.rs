@@ -288,8 +288,8 @@ impl crate::app::App {
         }
         if self.asks_to_save() {
             self.fail(
-                "Radio mode não pôde começar: a música foi modificada. Salve ou descarte \
-                 as mudanças primeiro.",
+                "Radio mode could not start: the song was modified. Save or discard \
+                 the changes first.",
             );
             return;
         }
@@ -344,8 +344,8 @@ impl crate::app::App {
         }
         if self.asks_to_save() {
             self.fail(
-                "Radio mode manteve esta música: ela foi modificada. Salve, ou desligue e \
-                 ligue o Radio mode, para a próxima",
+                "Radio mode kept this song: it was modified. Save, or turn Radio mode \
+                 off and on, for the next one",
             );
             return;
         }
@@ -474,8 +474,8 @@ impl crate::app::App {
                                 let name = self.radio.style.name();
                                 self.radio.style = collection::Style::All;
                                 self.fail(format!(
-                                    "Nenhuma música {name} na coleção: o estilo do Radio mode \
-                                     voltou para todos os estilos"
+                                    "No {name} song in the collection: the Radio mode style \
+                                     went back to all styles"
                                 ));
                             }
                             self.radio.index = IndexState::Ready(index);
@@ -488,8 +488,8 @@ impl crate::app::App {
                             if self.radio.on {
                                 self.radio.on = false;
                                 self.fail(format!(
-                                    "Radio mode não pôde começar, a coleção não está \
-                                     disponível: {e}"
+                                    "Radio mode could not start, the collection is not \
+                                     available: {e}"
                                 ));
                             } else {
                                 self.fail(format!("The collection is unavailable: {e}"));
@@ -586,8 +586,8 @@ impl crate::app::App {
         }
         if self.asks_to_save() {
             self.fail(
-                "Radio mode manteve esta música: ela foi modificada. Salve, ou desligue e \
-                 ligue o Radio mode, para a próxima",
+                "Radio mode kept this song: it was modified. Save, or turn Radio mode \
+                 off and on, for the next one",
             );
         } else {
             self.radio_pick();

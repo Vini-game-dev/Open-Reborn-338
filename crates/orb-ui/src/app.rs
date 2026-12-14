@@ -220,7 +220,7 @@ pub struct App {
     browser: Option<Browser>,
     /// The open song: its file, its mod, whether it has unsaved changes (task-047).
     pub doc: Document,
-    /// The open song's modular rack (Fase 0 / T9.1): the module list from its `RACK`
+    /// The open song's modular rack (Phase 0 / T9.1): the module list from its `RACK`
     /// chunk, empty for the fixed rack. The settings box carries it to the engine; the
     /// save writes it back through [`crate::document::compose`].
     pub modules: Vec<orb_engine::rack::ModuleSpec>,
@@ -286,11 +286,11 @@ pub struct App {
     /// Whether a song has settled yet; until then the "previous kit" of the startup sound's
     /// rule is none and the first song's mod plays (task-099).
     pub(crate) settled: bool,
-    /// Os erros não fechados: o primeiro está no banner (`App::error_banner_ui`),
-    /// o resto espera na fila.
+    /// The unclosed errors: the first is in the banner (`App::error_banner_ui`),
+    /// the rest wait in the queue.
     pub errors: std::collections::VecDeque<String>,
-    /// Por tipo de erro repetido (`App::notify`): quantas vezes veio e o
-    /// texto que está no banner, para atualizar no lugar sem empilhar.
+    /// Per repeated-error kind (`App::notify`): how many times it came and the
+    /// text in the banner, to update in place without stacking.
     pub(crate) notified: std::collections::HashMap<String, (u32, String)>,
     /// The audio stream's health (None: no stream), checked every frame: a lost device or a
     /// stall is reported once (`App::check_audio`), as in `orb-play` (task-139).
@@ -305,15 +305,15 @@ pub struct App {
     #[cfg(not(target_arch = "wasm32"))]
     pub midi: Option<crate::midi::MidiRuntime>,
     audio_reported: bool,
-    /// Os erros da ação em curso, mostrados num banner só no fim (`App::action`).
+    /// The current action's errors, shown in a single banner at the end (`App::action`).
     pub(crate) batch: Option<Vec<String>>,
-    /// Onde o Close do banner foi desenhado por último.
+    /// Where the banner's Close was last drawn.
     pub(crate) error_close: Option<Rect>,
-    /// Onde o banner inteiro foi desenhado por último.
+    /// Where the whole banner was last drawn.
     pub(crate) error_banner: Option<Rect>,
-    /// Onde o Copy do banner foi desenhado por último.
+    /// Where the banner's Copy was last drawn.
     pub(crate) error_copy: Option<Rect>,
-    /// Onde o texto do banner foi desenhado por último.
+    /// Where the banner text was last drawn.
     pub(crate) error_text: Option<Rect>,
     /// What was done, shown at the bottom of the window ("Saved ...").
     pub status: Option<String>,
@@ -474,7 +474,7 @@ pub struct App {
     /// rack, the song and the row focus are untouched.
     pub focus: Option<usize>,
     /// Whether the focus mode is pinned on one row (a single-machine plugin's row,
-    /// Fase 1b): the back button is hidden and nothing leaves the focus.
+    /// Phase 1b): the back button is hidden and nothing leaves the focus.
     pub focus_pinned: bool,
     /// The focused skin of the last frame, by its base skin and row.
     focus_cached: Option<FocusCached>,
@@ -1314,8 +1314,8 @@ impl App {
         }
     }
 
-    /// A linha embaixo da janela: o que foi feito. Erro não fica aqui,
-    /// fica no banner (`App::error_banner_ui`).
+    /// The line at the bottom of the window: what was done. An error does not stay here,
+    /// it stays in the banner (`App::error_banner_ui`).
     fn status_bar(&mut self, ui: &Ui) {
         let Some(text) = &self.status else {
             return;
@@ -1331,8 +1331,8 @@ impl App {
             egui::FontId::proportional(12.0),
             Color32::from_rgb(0xb8, 0xd8, 0xc0),
         );
-        // Clique no browser ou no prompt por cima não dispensa; clique no
-        // banner também não (outra camada, checada abaixo).
+        // A click on the browser or the prompt above does not dismiss it; a click on the
+        // banner does not either (another layer, checked below).
         let blocked = self.browser.is_some() || self.asking();
         // nor does a click on a window or menu over the bar (task-235): the click's layer
         // must be the panel's
@@ -1425,13 +1425,13 @@ impl App {
             if let Some(def) = crate::default_kit::kit_by_name(&kit) {
                 self.kit_pending = None;
                 self.load_kit(def);
-                self.status = Some(format!("Kit {kit} carregado na 707"));
+                self.status = Some(format!("Kit {kit} loaded on the 707"));
             } else if kit == "User" {
                 self.kit_pending = None;
                 self.kit_applied = kit;
             } else if let Some(token) = crate::kit_library::request_kit(&kit) {
                 self.kit_pending = Some((token, kit.clone(), self.kit_applied.clone()));
-                self.status = Some(format!("Baixando kit {kit}…"));
+                self.status = Some(format!("Downloading kit {kit}…"));
             } else {
                 self.kit_pending = None;
                 self.panel.sampler_kit = self.kit_applied.clone();
@@ -1464,7 +1464,7 @@ impl App {
                 return;
             }
             self.load_kit(def);
-            self.status = Some(format!("Kit {name} restaurado na 707"));
+            self.status = Some(format!("Kit {name} restored on the 707"));
             return;
         }
         if lanes_whole && self.panel.sampler_alt_complete() {
@@ -1474,7 +1474,7 @@ impl App {
             Some(token) => {
                 self.kit_restore_tried = name.clone();
                 self.kit_pending = Some((token, name.clone(), name.clone()));
-                self.status = Some(format!("Baixando kit {name}…"));
+                self.status = Some(format!("Downloading kit {name}…"));
             }
             None => {
                 // the index may still be downloading: wait for it
@@ -1568,7 +1568,7 @@ impl App {
         std::thread::spawn(move || {
             let _ = tx.send(orb_engine::studio::audio_file::Wave::decode(&bytes));
         });
-        self.status = Some(format!("Importando {name} para a lane {}...", lane + 1));
+        self.status = Some(format!("Importing {name} to lane {}...", lane + 1));
     }
 
     /// Drag-drop onto the 707 row: an audio file dropped on a lane pad
@@ -1767,7 +1767,7 @@ impl App {
         match result {
             Ok(download) => {
                 self.load_downloaded_kit(download);
-                self.status = Some(format!("Kit {name} carregado na 707"));
+                self.status = Some(format!("Kit {name} loaded on the 707"));
             }
             Err(e) => {
                 self.panel.sampler_kit = previous;
@@ -2575,8 +2575,8 @@ impl App {
         crate::backdrop::paint(ui, avail, &view, layout.size);
         self.panel.held = None;
 
-        // Com o browser ou o prompt abertos o painel não recebe tecla nem
-        // clique; o banner de erro não bloqueia nada
+        // With the browser or the prompt open the panel receives no key or
+        // click; the error banner blocks nothing
         // and no clicks of its own.
         if self.is_plugin() {
             // a plugin's editor has no keyboard at all (task-201): the host keeps its keys
@@ -2641,7 +2641,7 @@ impl App {
         self.studio_frame();
         // a kit downloading in the background lands between frames:
         // keep drawing until it applies, or stopped the status stays
-        // "Baixando kit…" and the kit never switches (Elton 13/12)
+        // "Downloading kit…" and the kit never switches (Elton 13/12)
         if self.kit_pending.is_some() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
@@ -2830,7 +2830,7 @@ impl App {
         self.embed_focused_section();
         self.status_bar(ui);
         let ctx = ui.ctx().clone();
-        // o banner de erro: não-modal, não bloqueia nada fora dele
+        // the error banner: non-modal, it blocks nothing outside it
         self.error_banner_ui(&ctx);
         if self.menu {
             self.menu_bar(ui);

@@ -978,7 +978,7 @@ fn ondamoler(b: &mut Builder) {
     // row's place, PATTERN and MIX columns untouched. Useful width 448
     // (the MIX column covers the plate's last 70 px).
     b.section("ondamoler", "bg_ondamoler_707", 90.0, 625.0);
-    // the kit bar: KIT prev/name/next/list, PTN, BANCO, LOAD SAMPLE
+    // the kit bar: KIT prev/name/next/list, PTN, BANK, LOAD SAMPLE
     b.part("kit_prev", "trigger", "btn707_prev_rest", 24.0, 4.0);
     b.rect("kit_name", "lcd", 38.0, 4.0, 78.0, 16.0);
     b.part("kit_next", "trigger", "btn707_next_rest", 118.0, 4.0);

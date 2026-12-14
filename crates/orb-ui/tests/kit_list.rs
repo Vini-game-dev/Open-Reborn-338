@@ -60,7 +60,7 @@ impl Harness {
         // where it is drawn, as a finger does
         let c = layout::controls().into_iter().find(|c| c.id == id).unwrap();
         let win = Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W + 16.0, PANEL_H + 16.0));
-        let (_, area) = rack_areas(win, self.app.menu, false, self.app.status.is_some());
+        let (_, area) = rack_areas(win, self.app.menu, false, self.app.status.is_some(), false);
         View::fit_size_margined(area, 1.0, Vec2::new(PANEL_W, PANEL_H))
             .rect(c.x, c.y, c.w, c.h)
             .center()

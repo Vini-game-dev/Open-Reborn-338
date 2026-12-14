@@ -880,12 +880,12 @@ mod tests {
             &alt_json("techno-1a-01"),
             "",
         );
-        let without = kit_json("velho-01", "Velho 01", "", "");
+        let without = kit_json("old-01", "Old 01", "", "");
         // an alt present but incomplete drops the kit whole
-        let mut broken = kit_json("quebrado-01", "Quebrado 01", &alt_json("quebrado-01"), "");
+        let mut broken = kit_json("broken-01", "Broken 01", &alt_json("broken-01"), "");
         broken = broken.replace(
-            r#","CP":{"file":"kits/quebrado-01/CP2.aif""#,
-            r#","XX":{"file":"kits/quebrado-01/CP2.aif""#,
+            r#","CP":{"file":"kits/broken-01/CP2.aif""#,
+            r#","XX":{"file":"kits/broken-01/CP2.aif""#,
         );
         let remote = parse_index(&index_json(&format!("{with_alt},{without},{broken}"))).unwrap();
         assert_eq!(remote.len(), 2, "{remote:?}");
@@ -898,7 +898,7 @@ mod tests {
 
     #[test]
     fn parse_tolerates_missing_camelot_and_shows_it_when_present() {
-        let plain = kit_json("techno-8a-01", "Techno 01 remoto", "", "");
+        let plain = kit_json("techno-8a-01", "Techno 01 remote", "", "");
         let camelot = kit_json(
             "hard-techno-8a-01",
             "Hard Techno 8A 01",
@@ -908,7 +908,7 @@ mod tests {
         let remote = parse_index(&index_json(&format!("{plain},{camelot}"))).unwrap();
         assert_eq!(remote.len(), 2);
         assert_eq!(remote[0].camelot, None);
-        assert_eq!(remote[0].label(), "Techno 01 remoto");
+        assert_eq!(remote[0].label(), "Techno 01 remote");
         assert_eq!(remote[1].camelot.as_deref(), Some("8A"));
         assert_eq!(remote[1].lanes[0].camelot.as_deref(), Some("8A"));
         // the name already carries 8A and Hard Techno: only the root joins
@@ -925,7 +925,7 @@ mod tests {
         assert!(parse_index("not json").is_err());
         // an embedded name, a missing lane and a path escape never list
         let embedded = kit_json("x-01", "Techno 01", "", "");
-        let mut incomplete = kit_json("y-01", "Incompleto 01", "", "");
+        let mut incomplete = kit_json("y-01", "Incomplete 01", "", "");
         incomplete = incomplete.replace(r#","RC":{"#, r#","XX":{"#);
         let escape = kit_json("z-01", "Escape 01", "", "").replace("kits/z-01/BD.aif", "../BD.aif");
         let remote =
@@ -954,9 +954,9 @@ mod tests {
         use std::io::{Read, Write};
         use std::net::TcpListener;
 
-        let extra = format!(r#","camelot":"8A"{}"#, alt_json("teste-8a-01"));
+        let extra = format!(r#","camelot":"8A"{}"#, alt_json("test-8a-01"));
         let kit = parse_index(&index_json(&kit_json(
-            "teste-8a-01",
+            "test-8a-01",
             "Teste 8A 01",
             &extra,
             "",
@@ -995,15 +995,15 @@ mod tests {
         assert_eq!(got.alt_samples[0].0, 0);
         assert_eq!(got.alt_samples[0].1.name, "BD2.aif");
         assert_eq!(got.alt_samples[3].1.name, "CP2.aif");
-        assert!(cache.join("teste-8a-01/BD.aif").exists());
-        assert!(cache.join("teste-8a-01/BD2.aif").exists());
+        assert!(cache.join("test-8a-01/BD.aif").exists());
+        assert!(cache.join("test-8a-01/BD2.aif").exists());
         // offline: a dead base still serves the verified cache, alt too
         let got = native::fetch_kit(&cache, "http://127.0.0.1:1", &kit).unwrap();
         assert_eq!(got.samples.len(), 11);
         assert_eq!(got.alt_samples.len(), 4);
         // a corrupted cache file is not applied: it re-downloads, and
         // offline that fails instead of applying bad bytes
-        std::fs::write(cache.join("teste-8a-01/BD.aif"), b"lixo").unwrap();
+        std::fs::write(cache.join("test-8a-01/BD.aif"), b"garbage").unwrap();
         assert!(native::fetch_kit(&cache, "http://127.0.0.1:1", &kit).is_err());
         let _ = std::fs::remove_dir_all(&cache);
     }

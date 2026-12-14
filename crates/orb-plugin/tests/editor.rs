@@ -1710,8 +1710,8 @@ fn a_click_on_a_rows_line_selects_it() {
     assert_eq!(h.params.mode(), Mode::Note);
 }
 
-/// task-231: com o file browser aberto as linhas e o knob não recebem
-/// hit. O banner de erro não bloqueia: o seletor funciona com ele aberto.
+/// task-231: with the file browser open the rows and the knob take no
+/// hit. The error banner does not block: the picker works with it open.
 /// (A prompt, `App::prompt`, is crate-private: not reachable from here.)
 #[test]
 fn the_mode_selector_takes_hits_under_the_error_banner_but_not_the_browser() {
@@ -1733,8 +1733,8 @@ fn the_mode_selector_takes_hits_under_the_error_banner_but_not_the_browser() {
     assert_eq!(h.params.mode(), Mode::Note, "the browser is open");
 }
 
-/// Item 3: o fault contido do plugin vai para o banner único (uma vez
-/// por contagem), nunca para a linha de status.
+/// Item 3: the plugin's contained fault goes to the single banner (once
+/// per count), never to the status line.
 #[test]
 fn a_contained_fault_goes_to_the_error_banner_once() {
     let mut h = Harness::new(with("303_accent0"));
@@ -1743,13 +1743,13 @@ fn a_contained_fault_goes_to_the_error_banner_once() {
     h.frame(vec![]);
     assert_eq!(h.app.errors.len(), 1, "{:?}", h.app.errors);
     let m = h.app.error().unwrap();
-    assert!(m.contains("Erro interno contido"), "{m}");
+    assert!(m.contains("Contained internal error"), "{m}");
     assert!(
         !h.app
             .status
             .as_deref()
-            .is_some_and(|s| s.contains("Erro interno")),
-        "fora da linha de status: {:?}",
+            .is_some_and(|s| s.contains("Contained internal error")),
+        "off the status line: {:?}",
         h.app.status
     );
 }

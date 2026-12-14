@@ -21,7 +21,7 @@
 //! pair measures at least 4.5:1 (WCAG, tested below), the whole
 //! row is the click target, the selected row is marked by border,
 //! fill and a marker (never color alone), a map that matches a
-//! connected device wears the badge "casou com seu dispositivo",
+//! connected device wears the badge "matched your device",
 //! both lists show counters, and credit/license/confidence are
 //! visible per map — the actions live once, in the detail panel
 //! under the lists, not repeated on every row. Rows take keyboard
@@ -37,17 +37,17 @@ use orb_controllers::{Confidence, ControllerMap, Index, IndexEntry, MidiMessage}
 
 use crate::app::App;
 
-pub const TITLE: &str = "Controladora";
+pub const TITLE: &str = "Controller";
 
 /// The badge on a map that matches a connected device.
-pub const BADGE: &str = "casou com seu dispositivo";
+pub const BADGE: &str = "matched your device";
 
 /// The web note: no MIDI ports in the browser, and recognition
 /// is standalone/Live PA only — the plugin never identifies the
 /// device (no identity in VST3), there the map is chosen by hand.
-pub const WEB_NOTE: &str = "Na web não há acesso às portas MIDI: a biblioteca abaixo \
-     é para consulta; o reconhecimento do dispositivo é no \
-     standalone e no Live PA; in the plugin, map choice is manual.";
+pub const WEB_NOTE: &str = "On the web there is no access to MIDI ports: the library below \
+     is for reference; device recognition is in the \
+     standalone and in Live PA; in the plugin, map choice is manual.";
 
 // The dialog palette (item 6): the Live PA cream, in every app, so
 // the window reads the same in standalone, Live PA and plugin.
@@ -92,11 +92,11 @@ fn contrast_ratio(a: egui::Color32, b: egui::Color32) -> f32 {
     (hi + 0.05) / (lo + 0.05)
 }
 
-/// Confidence in Portuguese, as shown on every row and detail.
+/// Confidence in English, as shown on every row and detail.
 fn confidence_label(c: Confidence) -> &'static str {
     match c {
-        Confidence::Verified => "verificado",
-        Confidence::Community => "comunidade",
+        Confidence::Verified => "verified",
+        Confidence::Community => "community",
         Confidence::Unverified => "unverified",
     }
 }
@@ -109,7 +109,7 @@ fn confidence_label(c: Confidence) -> &'static str {
 /// fields) says so instead of inventing them.
 fn entry_subtitle(entry: &IndexEntry) -> String {
     let mut parts = vec![
-        format!("{} controles", entry.controls),
+        format!("{} controls", entry.controls),
         confidence_label(entry.confidence).to_string(),
     ];
     if !entry.license.is_empty() {
@@ -174,15 +174,15 @@ fn device_for(plugin: bool, scanned: &[Scanned], id: &str) -> Option<Scanned> {
         .cloned()
 }
 
-/// "X de Y mapas" — the library counter (with the shown cap named
+/// "X of Y maps" — the library counter (with the shown cap named
 /// when the list is truncated).
 fn library_counter(found: usize, total: usize, shown: usize) -> String {
     if shown < found {
-        format!("{found} de {total} mapas — mostrando {shown}, refine a busca")
+        format!("{found} of {total} maps — showing {shown}, refine the search")
     } else if found == total {
-        format!("{total} mapas")
+        format!("{total} maps")
     } else {
-        format!("{found} de {total} mapas")
+        format!("{found} of {total} maps")
     }
 }
 
@@ -416,7 +416,7 @@ pub fn no_function_in_plugin(map: &ControllerMap) -> Vec<String> {
         let why = match &c.target {
             None if c.sets_modifier.is_none() => Some("unbound (Learn)"),
             Some(t) if t.instance == orb_controllers::Instance::B => {
-                Some("lado B (no function in the plugin)")
+                Some("B side (no function in the plugin)")
             }
             Some(t)
                 if t.function.starts_with("transport.")
@@ -487,7 +487,7 @@ impl App {
                 m.set_profile_map(Some(map.clone()));
             }
         }
-        self.controller_ui.message = Some(format!("Mapa aplicado e salvo: {}", map.name));
+        self.controller_ui.message = Some(format!("Map applied and saved: {}", map.name));
     }
 
     fn controller_capture(&mut self, on: bool) {
@@ -644,39 +644,39 @@ impl App {
                 ));
                 if test.done() {
                     ui.label(format!(
-                        "Teste: {} passaram, {} falharam.",
+                        "Test: {} passed, {} failed.",
                         test.passed.len(),
                         test.failed.len()
                     ));
-                    if !test.failed.is_empty() && ui.button("Gerar mapa novo (corrigir)").clicked()
+                    if !test.failed.is_empty() && ui.button("Generate a new map (fix it)").clicked()
                     {
                         *action = Some(Action::Generate);
                     }
-                    if ui.button("Voltar").clicked() {
+                    if ui.button("Back").clicked() {
                         *action = Some(Action::Back);
                     }
                 } else if let Some(c) = test.current() {
-                    ui.label(format!("Mova/aperte: {}", c.label));
+                    ui.label(format!("Move/press: {}", c.label));
                     if ui.button("Does not respond / is wrong").clicked() {
                         test.fail_current();
                     }
-                    if ui.button("Cancelar teste").clicked() {
+                    if ui.button("Cancel test").clicked() {
                         *action = Some(Action::Back);
                     }
                 }
             }
             Mode::Generate(generator) => {
                 let (at, total) = generator.progress();
-                ui.heading("Gerando o mapa");
+                ui.heading("Generating the map");
                 ui.label(format!(
-                    "Passo {} de {total} — {} vinculados",
+                    "Step {} of {total} — {} bound",
                     at + 1,
                     generator.bound()
                 ));
                 match generator.current() {
                     Some(step) => {
-                        ui.label(format!("Mova/aperte: {}", step.label));
-                        if ui.button("Pular").clicked() {
+                        ui.label(format!("Move/press: {}", step.label));
+                        if ui.button("Skip").clicked() {
                             generator.skip();
                         }
                     }
@@ -689,7 +689,7 @@ impl App {
                 if ui.button("Save generated map").clicked() {
                     *action = Some(Action::FinishGenerate);
                 }
-                if ui.button("Cancelar").clicked() {
+                if ui.button("Cancel").clicked() {
                     *action = Some(Action::Back);
                 }
             }
@@ -704,10 +704,10 @@ impl App {
         if plugin {
             let name = self.plugin.as_ref().and_then(|p| p.embed.controller_name());
             ui.label(match name {
-                Some(n) => format!("Mapa escolhido: {n}"),
+                Some(n) => format!("Chosen map: {n}"),
                 None => "No map chosen (the host does not say which device it is).".into(),
             });
-            if ui.button("Remover mapa").clicked() {
+            if ui.button("Remove map").clicked() {
                 *action = Some(Action::Clear);
             }
             // The chosen map's actions with no plugin function,
@@ -744,7 +744,7 @@ impl App {
                     }
                     _ => (
                         Selection::UnknownPort(s.port.clone()),
-                        "desconhecido — toque para gerar o mapa".into(),
+                        "unknown — tap to generate the map".into(),
                         false,
                     ),
                 };
@@ -755,18 +755,18 @@ impl App {
                 }
                 ui.add_space(4.0);
             }
-            if ui.button("Escanear de novo").clicked() {
+            if ui.button("Scan again").clicked() {
                 *action = Some(Action::Scan);
             }
         }
         ui.separator();
-        ui.heading("Biblioteca de mapas");
+        ui.heading("Map library");
         ui.horizontal(|ui| {
-            ui.label("Buscar:");
+            ui.label("Search:");
             ui.text_edit_singleline(&mut self.controller_ui.search);
         });
         if self.controller_ui.loading.is_some() {
-            ui.label("Carregando a biblioteca…");
+            ui.label("Loading the library…");
         }
         if let Some(index) = &self.controller_ui.index {
             let search = self.controller_ui.search.to_lowercase();
@@ -838,10 +838,10 @@ impl App {
                 Selection::UnknownPort(port) => {
                     ui.heading(port);
                     ui.label(
-                        "Dispositivo desconhecido: ele toca no genérico + Learn, \
-                         ou você gera o mapa dele movendo cada controle.",
+                        "Unknown device: it plays on the generic map + Learn, \
+                         or you generate its map by moving each control.",
                     );
-                    if ui.button("Gerar mapa deste dispositivo").clicked() {
+                    if ui.button("Generate a map for this device").clicked() {
                         *action = Some(Action::GenerateFor(port.clone()));
                     }
                 }
@@ -852,7 +852,7 @@ impl App {
             if ui.button("Import map (.json)…").clicked() {
                 *action = Some(Action::Import);
             }
-            if ui.button("Gerar mapa novo").clicked() {
+            if ui.button("Generate a new map").clicked() {
                 *action = Some(Action::Generate);
             }
         });
@@ -902,7 +902,7 @@ impl App {
             entry.id.as_str(),
         );
         ui.horizontal(|ui| {
-            if ui.button("Usar este mapa").clicked() {
+            if ui.button("Use this map").clicked() {
                 *action = Some(Action::Download(entry.id.clone()));
             }
             if let Some(scanned) = device
@@ -912,7 +912,7 @@ impl App {
             }
         });
         if self.controller_ui.downloading.is_some() {
-            ui.label("Baixando o mapa…");
+            ui.label("Downloading the map…");
         }
     }
 
@@ -926,7 +926,7 @@ impl App {
                 if let Some(e) = self.embed() {
                     e.set_controller(None);
                 }
-                self.controller_ui.message = Some("Mapa removido.".into());
+                self.controller_ui.message = Some("Map removed.".into());
             }
             Action::Test(scanned) => {
                 if self.is_plugin() {
@@ -942,7 +942,7 @@ impl App {
             }
             Action::Generate => {
                 let name = if self.controller_ui.device_name.is_empty() {
-                    "Controladora".to_string()
+                    "Controller".to_string()
                 } else {
                     self.controller_ui.device_name.clone()
                 };
@@ -985,7 +985,7 @@ impl App {
             Action::Import => {
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some(path) = rfd::FileDialog::new()
-                    .add_filter("Mapa de controladora", &["json"])
+                    .add_filter("Controller map", &["json"])
                     .pick_file()
                 {
                     match std::fs::read_to_string(&path)
@@ -994,7 +994,7 @@ impl App {
                     {
                         Ok(map) => self.controller_apply(&map),
                         Err(e) => {
-                            self.controller_ui.message = Some(format!("Importar falhou: {e}"))
+                            self.controller_ui.message = Some(format!("Import failed: {e}"))
                         }
                     }
                 }
@@ -1068,8 +1068,8 @@ mod tests {
     #[test]
     fn row_subtitle_shows_credit_license_and_confidence() {
         let line = entry_subtitle(&entry());
-        assert!(line.contains("42 controles"), "{line}");
-        assert!(line.contains("verificado"), "{line}");
+        assert!(line.contains("42 controls"), "{line}");
+        assert!(line.contains("verified"), "{line}");
         assert!(line.contains("credit: Reborn 338"), "{line}");
         assert!(line.contains("GPL-3.0-only"), "{line}");
         // License before credit: with a long credit (203 of 205
@@ -1082,7 +1082,7 @@ mod tests {
         let credit_at = line.find("credit:").unwrap();
         assert!(license_at < credit_at, "{line}");
         assert!(license_at < 55, "license survives the ellipsis: {line}");
-        assert!(line.find("verificado").unwrap() < credit_at, "{line}");
+        assert!(line.find("verified").unwrap() < credit_at, "{line}");
         // An older index without the fields says where they live.
         let mut old = entry();
         old.credit.clear();
@@ -1107,10 +1107,10 @@ mod tests {
     fn library_counter_names_found_total_and_the_cap() {
         assert_eq!(
             library_counter(205, 205, 40),
-            "205 de 205 mapas — mostrando 40, refine a busca"
+            "205 of 205 maps — showing 40, refine the search"
         );
-        assert_eq!(library_counter(3, 205, 3), "3 de 205 mapas");
-        assert_eq!(library_counter(3, 3, 3), "3 mapas");
+        assert_eq!(library_counter(3, 205, 3), "3 of 205 maps");
+        assert_eq!(library_counter(3, 3, 3), "3 maps");
     }
 
     #[test]
@@ -1122,7 +1122,7 @@ mod tests {
                 map_name: Some("Behringer BCD3000 (Reborn)".into()),
             },
             Scanned {
-                port: "Teclado Misterioso".into(),
+                port: "Mystery Keyboard".into(),
                 map_id: None,
                 map_name: None,
             },
@@ -1162,7 +1162,7 @@ mod tests {
         let list = no_function_in_plugin(&map);
         assert!(!list.is_empty(), "the ideal map has no-function actions");
         assert!(
-            list.iter().any(|l| l.contains("lado B")),
+            list.iter().any(|l| l.contains("B side")),
             "B side named: {list:?}"
         );
         assert!(
@@ -1176,12 +1176,12 @@ mod tests {
     fn web_note_never_claims_plugin_recognition() {
         // Recognition is standalone/Live PA; the plugin has no
         // device identity, so there the choice is manual.
-        assert!(WEB_NOTE.contains("standalone e no Live PA"), "{WEB_NOTE}");
+        assert!(WEB_NOTE.contains("standalone and in Live PA"), "{WEB_NOTE}");
         assert!(
             WEB_NOTE.contains("in the plugin, map choice is manual"),
             "{WEB_NOTE}"
         );
-        assert!(!WEB_NOTE.contains("Live PA e no plugin"), "{WEB_NOTE}");
+        assert!(!WEB_NOTE.contains("Live PA and in the plugin"), "{WEB_NOTE}");
     }
 
     #[test]
@@ -1199,7 +1199,7 @@ mod tests {
         // Frame 1: the row exists; ask for keyboard focus (what
         // Tab does, `Sense::click` being focusable).
         let mut out = ctx.run_ui(input(vec![]), |ui| {
-            seen = Some(row(ui, false, "Mapa", "subtitle", false));
+            seen = Some(row(ui, false, "Map", "subtitle", false));
         });
         out.textures_delta.clear();
         let first = seen.take().unwrap();
@@ -1208,7 +1208,7 @@ mod tests {
         // Frame 2: focused, and the focus ring is painted: an
         // accent stroke on a rect larger than the row itself.
         let mut out = ctx.run_ui(input(vec![]), |ui| {
-            seen = Some(row(ui, false, "Mapa", "subtitle", false));
+            seen = Some(row(ui, false, "Map", "subtitle", false));
         });
         let focused = seen.take().unwrap();
         assert!(focused.has_focus(), "row must take keyboard focus");
@@ -1232,7 +1232,7 @@ mod tests {
             modifiers: Modifiers::NONE,
         };
         let mut out = ctx.run_ui(input(vec![enter]), |ui| {
-            seen = Some(row(ui, false, "Mapa", "subtitle", false));
+            seen = Some(row(ui, false, "Map", "subtitle", false));
         });
         out.textures_delta.clear();
         assert!(seen.take().unwrap().clicked(), "Enter activates the row");

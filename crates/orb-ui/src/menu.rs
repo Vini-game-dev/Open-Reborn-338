@@ -98,10 +98,10 @@ pub enum Cmd {
     /// File > Export Standard .rbs: the song as a plain ReBirth file, every fork
     /// chunk stripped (Step 5 of the 3-M4T1C's 909 rework).
     ExportStandardRbs,
-    /// File > Converter para MIDI... (a plugin's editor only, suite plan §6.1): the whole
+    /// File > Convert to MIDI... (a plugin's editor only, suite plan §6.1): the whole
     /// song as a type-1 MIDI file, through the plugin's converter and the native save dialog.
     ConvertFullMidi,
-    /// File > Send notes p/ faixa (a plugin's editor only): the live MIDI output on
+    /// File > Send notes to track (a plugin's editor only): the live MIDI output on
     /// or off.
     ToggleMidiOut,
     /// File > Info: the current song's information window.
@@ -128,13 +128,13 @@ pub enum Cmd {
     PluginUsage,
     /// Options > Output Routing... (a plugin's editor only, task-300).
     OutputRouting,
-    /// Options > MIDI ao vivo (a plugin's editor only): the live-playing
+    /// Options > Live MIDI (a plugin's editor only): the live-playing
     /// settings as the submenu left them.
     LiveMidi(LiveMidiSettings),
-    /// Options > MIDI ao vivo > Limpar MIDI Learn (a plugin's editor
+    /// Options > Live MIDI > Clear MIDI Learn (a plugin's editor
     /// only): every learned binding goes.
     LearnClearAll,
-    /// Options > MIDI ao vivo > Cancelar MIDI Learn: disarm the capture.
+    /// Options > Live MIDI > Cancel MIDI Learn: disarm the capture.
     LearnDisarm,
     /// Options > Controller: scanner, guided test, map generator.
     Controller,
@@ -217,15 +217,15 @@ pub enum Cmd {
     /// The modular rack (Module 5): removes the module `id` from the rack.
     #[cfg(feature = "rack-modular")]
     RemoveModule(u32),
-    /// The modular rack (Module 5, Passo 2): the module menu's Load mod/kit — opens
+    /// The modular rack (Module 5, Step 2): the module menu's Load mod/kit — opens
     /// the mod browser for the module `id`; the choice writes `spec.kit`.
     #[cfg(feature = "rack-modular")]
     LoadKitForModule(u32),
-    /// The modular rack (Module 5, Passo 3): collapses or expands the row or
+    /// The modular rack (Module 5, Step 3): collapses or expands the row or
     /// module `owner` — its 24 px bar, or its plate back.
     #[cfg(feature = "rack-modular")]
     ToggleCollapse(crate::rack_layout::Owner),
-    /// The modular rack (Module 5, Passo 5): adds or removes the row or module
+    /// The modular rack (Module 5, Step 5): adds or removes the row or module
     /// `owner`'s dedicated FX rack — its own PCF/Delay/Dist/Comp before the Master.
     #[cfg(feature = "rack-modular")]
     ToggleDedicatedFx(crate::rack_layout::Owner),
@@ -669,8 +669,8 @@ impl App {
                     return Kit::Standard;
                 }
                 self.fail(format!(
-                    "O mod \"{mod_name}\" não foi achado na pasta de mods; o kit embutido \
-                     toca. Escolha-o no menu Mods."
+                    "The mod \"{mod_name}\" was not found in the mods folder; the built-in kit \
+                     plays. Choose it in the Mods menu."
                 ));
                 Kit::Standard
             }
@@ -707,8 +707,8 @@ impl App {
             rbs::KitRef::Mod { name } => self.kit_for(name),
             rbs::KitRef::User { dir } => {
                 self.fail(format!(
-                    "The user kit folder \"{dir}\" ainda não é suportada; the embedded kit plays \
-                     nessa máquina."
+                    "The user kit folder \"{dir}\" is not supported yet; the embedded kit plays \
+                     on that machine."
                 ));
                 Kit::Standard
             }
@@ -1452,7 +1452,7 @@ impl App {
         crate::web::write_target(crate::web::SaveFor::StandardRbs, &target, bytes);
     }
 
-    /// File > Converter para MIDI... (a plugin's editor only, suite plan §6.1): the whole
+    /// File > Convert to MIDI... (a plugin's editor only, suite plan §6.1): the whole
     /// song as a type-1 MIDI file, through the plugin's converter and the native save dialog.
     /// The plugin never runs on the web, so there is no web branch.
     fn convert_full_midi(&mut self) {
@@ -1477,7 +1477,7 @@ impl App {
     }
 
     /// Writes the converted MIDI bytes (the browser's answer to Export MIDI) to
-    /// `path`: the plugin's "Converter para MIDI" (suite plan §6.1).
+    /// `path`: the plugin's "Convert to MIDI" (suite plan §6.1).
     pub fn export_midi_to(&mut self, path: &Path) {
         let Some(bytes) = self.midi_export.take() else {
             self.fail("No MIDI conversion is pending.");
@@ -1763,8 +1763,8 @@ impl App {
                     self.web_export();
                 } else {
                     self.fail(
-                        "Exportar precisa do song mode: a exportação do original é desativada no modo \
-                         pattern.",
+                        "Export needs song mode: the original's export is disabled in pattern \
+                         mode.",
                     );
                 }
             }
@@ -2359,7 +2359,7 @@ impl App {
         ));
     }
 
-    /// The module menu's Load mod/kit (Module 5, Passo 2): opens the mod browser
+    /// The module menu's Load mod/kit (Module 5, Step 2): opens the mod browser
     /// for the module `id`; the browser's choice writes `spec.kit` (see `chosen`).
     /// Drums only — the menu disables it for other kinds.
     #[cfg(feature = "rack-modular")]
@@ -2371,7 +2371,7 @@ impl App {
         self.command(Cmd::ChooseModFile);
     }
 
-    /// Writes the chosen mod into the module `id`'s kit (Module 5, Passo 2): the
+    /// Writes the chosen mod into the module `id`'s kit (Module 5, Step 2): the
     /// mod's INFO name, never the file name. The engine resolves the mod's
     /// samples from the Mods folder when it builds the module; a mod it cannot
     /// find there falls back to the song's kit.
@@ -2392,7 +2392,7 @@ impl App {
         self.studio_start();
     }
 
-    /// What a chosen mod is for: the module `kit_target` names (Module 5, Passo 2),
+    /// What a chosen mod is for: the module `kit_target` names (Module 5, Step 2),
     /// or the song's own kit.
     fn choose_mod(&mut self, path: PathBuf) {
         #[cfg(feature = "rack-modular")]
@@ -2406,7 +2406,7 @@ impl App {
         self.command(Cmd::UseKit(Kit::Mod(path)));
     }
 
-    /// What a picked mod is for on the web (Module 5, Passo 2): the module
+    /// What a picked mod is for on the web (Module 5, Step 2): the module
     /// `kit_target` names, or the song's own kit.
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn use_picked_mod(&mut self, path: PathBuf) {
@@ -2806,7 +2806,7 @@ impl App {
                 *cmd = Some(Cmd::Info);
             }
             // the whole song as a type-1 MIDI file (a plugin's editor only, suite plan §6.1)
-            if plugin && item(ui, "Converter para MIDI...", None) {
+            if plugin && item(ui, "Convert to MIDI...", None) {
                 *cmd = Some(Cmd::ConvertFullMidi);
                 ui.close();
             }
@@ -2814,7 +2814,7 @@ impl App {
             // a checkable item, on while the plugin sends the song's notes to the DAW
             if plugin {
                 let on = self.embed().is_some_and(|e| e.midi_out());
-                if selectable_row(ui, on, "Send notes p/ faixa").clicked() {
+                if selectable_row(ui, on, "Send notes to track").clicked() {
                     *cmd = Some(Cmd::ToggleMidiOut);
                     ui.close();
                 }
@@ -3071,7 +3071,7 @@ impl App {
                 if let Some(settings) = self.embed().and_then(|e| e.live_midi()) {
                     let learn = self.embed().and_then(|e| e.learn_status());
                     ui.separator();
-                    let b = egui::containers::menu::SubMenuButton::new("MIDI ao vivo");
+                    let b = egui::containers::menu::SubMenuButton::new("Live MIDI");
                     b.ui(ui, |ui| {
                         live_midi_menu(ui, settings, learn.as_ref(), cmd);
                     });
@@ -3084,7 +3084,7 @@ impl App {
                     }
                 }
                 ui.separator();
-                if item(ui, "Controladora...", None) {
+                if item(ui, "Controller...", None) {
                     *cmd = Some(Cmd::Controller);
                 }
                 return;
@@ -3122,7 +3122,7 @@ impl App {
                     *cmd = Some(Cmd::MidiSettings);
                     ui.close();
                 }
-                if item(ui, "Controladora...", None) {
+                if item(ui, "Controller...", None) {
                     *cmd = Some(Cmd::Controller);
                     ui.close();
                 }
@@ -3168,7 +3168,7 @@ impl App {
     }
 }
 
-/// Options > MIDI ao vivo: the remote control switch and channel, and how
+/// Options > Live MIDI: the remote control switch and channel, and how
 /// the keyboard plays (transpose, wheels, pedal, velocity, omni). Every
 /// choice is one [`Cmd::LiveMidi`] with the settings as left.
 fn live_midi_menu(
@@ -3182,15 +3182,15 @@ fn live_midi_menu(
     if ui
         .checkbox(&mut s.remote_enabled, "Remote MIDI Control")
         .on_hover_text(
-            "Knobs pelo canal remoto e pelos canais das seções (CC 74 cutoff, 71 \
-             ressonância, 75 decay, 7 volume, 10 pan).",
+            "Knobs on the remote channel and on the section channels (CC 74 cutoff, 71 \
+             resonance, 75 decay, 7 volume, 10 pan).",
         )
         .clicked()
     {
         changed = true;
     }
     let b = egui::containers::menu::SubMenuButton::new(format!(
-        "Canal remoto: {}",
+        "Remote channel: {}",
         s.remote_channel + 1
     ));
     b.ui(ui, |ui| {
@@ -3218,32 +3218,32 @@ fn live_midi_menu(
     if ui
         .checkbox(&mut s.continuous_velocity, "Continuous velocity")
         .on_hover_text(
-            "A força da nota vira accent e volume contínuos; desligado, accent só de \
-             velocity 100 para cima.",
+            "Note strength becomes continuous accent and volume; off, accent only from \
+             velocity 100 up.",
         )
         .clicked()
     {
         changed = true;
     }
     if ui
-        .checkbox(&mut s.transpose_latch, "Transpor pattern com trava (latch)")
+        .checkbox(&mut s.transpose_latch, "Transpose pattern with latch")
         .on_hover_text(
-            "Em Song Mode, uma nota no canal do 303 transpõe o pattern (nota 36 é o tom \
-             escrito). Com trava, fica até a próxima nota; sem trava, só enquanto a nota \
-             estiver segurada.",
+            "In Song Mode, a note on the 303 channel transposes the pattern (note 36 is the \
+             written pitch). With latch, it stays until the next note; without, only while the note \
+             is held.",
         )
         .clicked()
     {
         changed = true;
     }
     let b = egui::containers::menu::SubMenuButton::new(format!(
-        "Pitch bend: ±{} semitons",
+        "Pitch bend: ±{} semitones",
         s.bend_range
     ));
     b.ui(ui, |ui| {
         for range in [2u8, 12] {
             if ui
-                .radio(s.bend_range == range, format!("±{range} semitons"))
+                .radio(s.bend_range == range, format!("±{range} semitones"))
                 .clicked()
             {
                 s.bend_range = range;
@@ -3281,8 +3281,8 @@ fn live_midi_menu(
         ui.separator();
         match &learn.armed {
             Some(name) => {
-                ui.label(format!("MIDI Learn: {name} — mova um controle…"));
-                if item(ui, "Cancelar MIDI Learn", None) {
+                ui.label(format!("MIDI Learn: {name} — move a control…"));
+                if item(ui, "Cancel MIDI Learn", None) {
                     *cmd = Some(Cmd::LearnDisarm);
                 }
             }
@@ -3291,16 +3291,16 @@ fn live_midi_menu(
                     "MIDI Learn: {} {} (right-click a knob)",
                     learn.bindings,
                     if learn.bindings == 1 {
-                        "controle"
+                        "control"
                     } else {
-                        "controles"
+                        "controls"
                     }
                 ))
                 .on_hover_text(
-                    "Botão direito num knob, MIDI Learn, e mova o controle da \
-                     controladora. O mapa fica salvo no estado do plugin.",
+                    "Right-click a knob, MIDI Learn, and move the controller \
+                     control. The map is saved in the plugin state.",
                 );
-                if learn.bindings > 0 && item(ui, "Limpar MIDI Learn", None) {
+                if learn.bindings > 0 && item(ui, "Clear MIDI Learn", None) {
                     *cmd = Some(Cmd::LearnClearAll);
                 }
             }

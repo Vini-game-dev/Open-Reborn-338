@@ -1,17 +1,17 @@
-//! O banner de erro único (item 3 da fila, 13/12/2026): todo erro que o app
-//! reporta aparece num banner não-modal no topo, em português, com a causa
-//! visível e as ações Copy e Close. Substitui o modal de erro do
-//! standalone (task-130) e a inconsistência modal vs. linha de status:
-//! erro de ação única (`App::fail`) e erro que pode repetir
-//! (`App::notify`) vão para o mesmo banner, na mesma fila. O banner não
-//! bloqueia painel, menu, atalhos nem janelas, não rouba o foco e não
-//! some sozinho: fica até Close, e o próximo da fila aparece. O que foi
-//! feito (`App::status`) continua na linha de status.
+//! The single error banner (queue item 3, 13/12/2026): every error the app
+//! reports appears in a non-modal banner at the top, in English, with the cause
+//! visible and the Copy and Close actions. It replaces the standalone's error
+//! modal (task-130) and the modal vs. status-line inconsistency:
+//! a one-off action error (`App::fail`) and an error that can repeat
+//! (`App::notify`) go to the same banner, in the same queue. The banner does not
+//! block the panel, menu, shortcuts or windows, does not steal focus and does not
+//! vanish on its own: it stays until Close, and the next in the queue appears. What was
+//! done (`App::status`) stays on the status line.
 //!
-//! O mesmo desenho serve ao Live PA (`draw_banner`): standalone, web e
-//! plugin usam o `App` daqui; o Live PA desenha o banner dele com esta
-//! função. Erro fatal (panic, janela que não abre) não tem frame para
-//! banner e segue o caminho próprio (`crash`, página web), também em PT.
+//! The same design serves Live PA (`draw_banner`): standalone, web and
+//! plugin use the `App` from here; Live PA draws its banner with this
+//! function. A fatal error (panic, a window that does not open) has no frame for a
+//! banner and follows its own path (`crash`, web page), also in English.
 
 use egui::{self, Align, Context, Frame, Id, Label, Layout, Margin, Order, RichText, Stroke, Ui};
 
@@ -19,34 +19,34 @@ use crate::app::App;
 use crate::menu::MENU_H;
 use crate::palette::{AMBER, INK, INK_DIM, SLATE_DARK};
 
-/// O título do banner.
-pub const TITLE: &str = "Erro";
-/// O botão que fecha o banner (o próximo erro da fila aparece).
+/// The banner title.
+pub const TITLE: &str = "Error";
+/// The button that closes the banner (the next error in the queue appears).
 pub const CLOSE: &str = "Close";
-/// O botão que copia a mensagem inteira (o banner fica).
+/// The button that copies the whole message (the banner stays).
 pub const COPY: &str = "Copy";
-/// A faixa reservada no topo enquanto o banner está aberto (o painel
-/// encaixa abaixo dela, nunca embaixo do banner: `app::rack_areas`).
+/// The strip reserved at the top while the banner is open (the panel
+/// fits below it, never under the banner: `app::rack_areas`).
 pub const BANNER_H: f32 = 128.0;
 
-/// Onde o banner foi desenhado e o que foi clicado nele.
+/// Where the banner was drawn and what was clicked in it.
 #[derive(Default)]
 pub struct BannerOutcome {
-    /// O retângulo do banner inteiro.
+    /// The whole banner's rectangle.
     pub rect: Option<egui::Rect>,
-    /// Onde o botão Close foi desenhado.
+    /// Where the Close button was drawn.
     pub close: Option<egui::Rect>,
-    /// Onde o botão Copy foi desenhado.
+    /// Where the Copy button was drawn.
     pub copy: Option<egui::Rect>,
-    /// Onde o texto da mensagem foi desenhado.
+    /// Where the message text was drawn.
     pub text: Option<egui::Rect>,
-    /// Close foi clicado neste frame.
+    /// Close was clicked this frame.
     pub close_clicked: bool,
 }
 
-/// Desenha o banner dentro de `ui` (largura toda do espaço dado): título,
-/// causa selecionável (rola se longa), quantos esperam na fila e as ações
-/// Copy/Close. Não bloqueia nada fora do próprio retângulo.
+/// Draws the banner inside `ui` (the full width of the given space): title,
+/// selectable cause (scrolls if long), how many wait in the queue and the
+/// Copy/Close actions. It blocks nothing outside its own rectangle.
 pub fn draw_banner(ui: &mut Ui, message: &str, queued: usize) -> BannerOutcome {
     let mut out = BannerOutcome::default();
     let frame = Frame::new()
@@ -60,8 +60,8 @@ pub fn draw_banner(ui: &mut Ui, message: &str, queued: usize) -> BannerOutcome {
             if queued > 0 {
                 ui.label(
                     RichText::new(format!(
-                        "+{queued} {} na fila",
-                        if queued == 1 { "erro" } else { "erros" }
+                        "+{queued} {} in the queue",
+                        if queued == 1 { "error" } else { "errors" }
                     ))
                     .color(INK_DIM)
                     .small(),
@@ -79,8 +79,8 @@ pub fn draw_banner(ui: &mut Ui, message: &str, queued: usize) -> BannerOutcome {
             });
         });
         ui.add_space(4.0);
-        // selecionável: o texto pode ser copiado; lista longa rola em vez
-        // de crescer além da janela
+        // selectable: the text can be copied; a long list scrolls instead
+        // of growing past the window
         let max_h = 48.0;
         egui::ScrollArea::vertical()
             .max_height(max_h)
@@ -99,33 +99,33 @@ pub fn draw_banner(ui: &mut Ui, message: &str, queued: usize) -> BannerOutcome {
 }
 
 impl App {
-    /// Onde o botão Close foi desenhado por último (para testes).
+    /// Where the Close button was last drawn (for tests).
     pub fn error_close_rect(&self) -> Option<egui::Rect> {
         self.error_close
     }
 
-    /// Onde o texto da mensagem foi desenhado por último (para testes).
+    /// Where the message text was last drawn (for tests).
     pub fn error_text_rect(&self) -> Option<egui::Rect> {
         self.error_text
     }
 
-    /// Onde o botão Copy foi desenhado por último (para testes).
+    /// Where the Copy button was last drawn (for tests).
     pub fn error_copy_rect(&self) -> Option<egui::Rect> {
         self.error_copy
     }
 
-    /// Onde o banner inteiro foi desenhado por último (para testes).
+    /// Where the whole banner was last drawn (for tests).
     pub fn error_banner_rect(&self) -> Option<egui::Rect> {
         self.error_banner
     }
 
-    /// Reporta um erro: aparece no banner quando os anteriores forem
-    /// fechados. É o erro de uma ação única que o usuário pediu (Abrir,
-    /// Salvar, escolha de mod, Atualizar lista, música da inicialização).
-    /// Mensagem já no banner ou na fila não entra de novo.
+    /// Reports an error: it appears in the banner once the earlier ones are
+    /// closed. It is the error of a one-off action the user asked for (Open,
+    /// Save, mod choice, Refresh list, the startup song).
+    /// A message already in the banner or the queue does not enter again.
     pub fn fail(&mut self, message: impl Into<String>) {
         let message = message.into();
-        // dentro de uma ação (`App::action`) os erros juntam num banner só
+        // inside an action (`App::action`) the errors gather into a single banner
         if let Some(batch) = &mut self.batch {
             batch.push(message);
         } else if !self.errors.contains(&message) {
@@ -133,10 +133,10 @@ impl App {
         }
     }
 
-    /// Roda uma ação que o usuário pediu. Os erros dela, quantos forem,
-    /// viram um banner só quando ela termina ([`App::fail_many`]): um
-    /// Abrir com mod ausente e carga recusada é um banner, não dois.
-    /// Ação dentro de ação faz parte da de fora.
+    /// Runs an action the user asked for. Its errors, however many,
+    /// become a single banner when it ends ([`App::fail_many`]): an
+    /// Open with a missing mod and a refused load is one banner, not two.
+    /// An action inside an action is part of the outer one.
     pub fn action<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         if self.batch.is_some() {
             return f(self);
@@ -148,8 +148,8 @@ impl App {
         r
     }
 
-    /// Os erros de uma ação, num banner só: as mensagens distintas, uma
-    /// por linha, cada uma com quantas vezes veio quando foi mais de uma.
+    /// An action's errors, in a single banner: the distinct messages, one
+    /// per line, each with how many times it came when it was more than once.
     pub fn fail_many(&mut self, messages: impl IntoIterator<Item = String>) {
         let mut counted: Vec<(String, usize)> = Vec::new();
         for m in messages {
@@ -160,17 +160,17 @@ impl App {
         }
         let lines: Vec<String> = counted
             .into_iter()
-            .map(|(m, n)| if n > 1 { format!("{m} ({n} vezes)") } else { m })
+            .map(|(m, n)| if n > 1 { format!("{m} ({n} times)") } else { m })
             .collect();
         if !lines.is_empty() {
             self.fail(lines.join("\n"));
         }
     }
 
-    /// Erro que pode repetir ou vir em segundo plano (audio output
-    /// falhando): o mesmo banner, nunca a linha de status. Um aviso por
-    /// `kind`, atualizado no lugar com "(repetido N vezes)" para não
-    /// empilhar; se o usuário já fechou, ele volta com a contagem.
+    /// An error that can repeat or come in the background (audio output
+    /// failing): the same banner, never the status line. One notice per
+    /// `kind`, updated in place with "(repeated N times)" so it does not
+    /// stack; if the user already closed it, it comes back with the count.
     pub fn notify(&mut self, kind: &str, message: impl Into<String>) {
         let message = message.into();
         let (n, shown) = self
@@ -179,7 +179,7 @@ impl App {
             .or_insert((0, String::new()));
         *n += 1;
         let text = if *n > 1 {
-            format!("{message} (repetido {n} vezes)")
+            format!("{message} (repeated {n} times)")
         } else {
             message
         };
@@ -191,17 +191,17 @@ impl App {
         *shown = text;
     }
 
-    /// O erro que o banner mostra agora (o mais antigo não fechado).
+    /// The error the banner shows now (the oldest not closed).
     pub fn error(&self) -> Option<&str> {
         self.errors.front().map(String::as_str)
     }
 
-    /// Se o banner está visível. Não bloqueia entrada nenhuma.
+    /// Whether the banner is visible. It blocks no input at all.
     pub fn error_open(&self) -> bool {
         !self.errors.is_empty()
     }
 
-    /// Fecha o banner (Close): o próximo erro, se houver, aparece.
+    /// Closes the banner (Close): the next error, if any, appears.
     pub fn dismiss_error(&mut self) {
         self.errors.pop_front();
         self.clear_rects();
@@ -214,10 +214,10 @@ impl App {
         self.error_text = None;
     }
 
-    /// Desenha o banner no topo (abaixo da barra de menu, quando há),
-    /// acima do painel mas abaixo de dropdowns (Foreground) e sem cobrir
-    /// janelas (Middle: a janela sobe ao interagir); sem backdrop,
-    /// sem roubar foco, sem engolir tecla. Fecha só no Close.
+    /// Draws the banner at the top (below the menu bar, when there is one),
+    /// above the panel but below dropdowns (Foreground) and without covering
+    /// windows (Middle: a window rises when interacted with); no backdrop,
+    /// no stealing focus, no swallowing keys. It closes only on Close.
     pub fn error_banner_ui(&mut self, ctx: &Context) {
         let Some(message) = self.error().map(str::to_owned) else {
             self.clear_rects();

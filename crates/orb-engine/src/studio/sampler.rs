@@ -318,7 +318,7 @@ impl Default for Sampler {
 
 /// The ticks per step for a 707 scale: common 0..=3 (0 = 96, 1 = 64, 2 = 48,
 /// 3 = 24) and per-lane 0..=4 (0 = inherit the common, 1..=4 = 96/64/48/24).
-/// Provisional — the 707's scale divisions are confirmed only live (plano §7);
+/// Provisional — the 707's scale divisions are confirmed only live (plan §7);
 /// 2 = 48 is the current 16th-note grid, so a default pattern steps exactly
 /// as before.
 fn scale_ticks_per_step(scale_common: u8, scale_lane: u8) -> f64 {

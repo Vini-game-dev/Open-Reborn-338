@@ -194,17 +194,17 @@ const WAIT: Duration = Duration::from_secs(30);
 pub fn box_text(message: &str, location: Option<&str>, log: &Result<PathBuf, String>) -> String {
     let at = location.map(|l| format!(" ({l})")).unwrap_or_default();
     let saved = match log {
-        Ok(p) => format!("O log do erro foi salvo em {}.", p.display()),
+        Ok(p) => format!("The error log was saved to {}.", p.display()),
         Err(e) => format!("The error log could not be saved: {e}."),
     };
     format!(
-        "O Reborn 338 parou por um erro interno. {saved}\n\n{message}{at}\n\n\
-         Unsaved changes were lost. Abra o Reborn 338 de novo para continuar."
+        "Reborn 338 stopped because of an internal error. {saved}\n\n{message}{at}\n\n\
+         Unsaved changes were lost. Open Reborn 338 again to continue."
     )
 }
 
 /// A fatal error with no frame for the banner (a window that cannot open):
-/// stderr plus the native box, in Portuguese, with the action to take.
+/// stderr plus the native box, in English, with the action to take.
 /// `ORB_UI_NO_CRASH_DIALOG` turns the box off (tests, no desktop).
 pub fn fatal_box(title: &str, text: &str) {
     eprintln!("{title}: {text}");
@@ -484,8 +484,8 @@ mod tests {
     #[test]
     fn the_box_names_the_log_and_the_lost_work() {
         let t = box_text("boom", Some("a.rs:1:2"), &Ok("/l/crash.log".into()));
-        assert!(t.starts_with("O Reborn 338 parou por um erro interno."));
-        assert!(t.contains("O log do erro foi salvo em /l/crash.log."));
+        assert!(t.starts_with("Reborn 338 stopped because of an internal error."));
+        assert!(t.contains("The error log was saved to /l/crash.log."));
         assert!(t.contains("boom (a.rs:1:2)"));
         assert!(t.contains("Unsaved changes were lost."));
         let t = box_text("boom", None, &Err("denied".into()));

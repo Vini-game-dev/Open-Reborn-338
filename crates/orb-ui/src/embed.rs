@@ -410,8 +410,8 @@ pub fn single_name(row: usize) -> &'static str {
 }
 
 /// The single's permanent header status: the live hint while it lasts,
-/// else the live MIDI output's line, else whether "Send notes p/
-/// faixa" is on at all — the header never sits empty, and the single
+/// else the live MIDI output's line, else whether "Send notes to
+/// track" is on at all — the header never sits empty, and the single
 /// needs no status bar under its row for it. The plate holds two lines
 /// ([`SINGLE_HEADER_STATUS_PT`] in [`SINGLE_HEADER_TEXT_W`]), so a long
 /// line is compacted by [`single_header_compact`] instead of clipped:
@@ -438,39 +438,43 @@ pub fn single_header_status(
 fn single_header_compact(text: String) -> String {
     // a contained fault, alone or ahead of the MIDI line: the fault and
     // its remedy are the whole message (the output is silenced anyway)
-    if let Some(rest) = text.strip_prefix("Erro interno contido (")
+    if let Some(rest) = text.strip_prefix("Contained internal error (")
         && let Some((count, _)) = rest.split_once(')')
     {
-        return format!("Erro interno contido ({count}): desative e reative o plugin na DAW");
+        return format!("Contained internal error ({count}): disable and re-enable the plugin in the DAW");
     }
     if let Some(rest) =
-        text.strip_prefix("MIDI Learn: mova um controle da controladora para ligar em ")
-        && let Some(name) = rest.strip_suffix(" (Options > MIDI ao vivo cancela).")
+        text.strip_prefix("MIDI Learn: move a controller control to bind it to ")
+        && let Some(name) = rest.strip_suffix(" (Options > Live MIDI cancels).")
     {
-        return format!("MIDI Learn: mova um controle p/ ligar em {name} (Options cancela).");
+        return format!("MIDI Learn: move a control to bind it to {name} (Options cancels).");
     }
-    if text.starts_with("Nota recebida em Song Mode:") {
-        return "Song Mode: nota transpõe o pattern (36 = tom escrito). \
-                P/ tocar, Note Mode."
+    if text.starts_with("Note received in Song Mode:") {
+        return "Song Mode: a note transposes the pattern (36 = written pitch). \
+                To play, Note Mode."
             .to_string();
     }
-    if text.starts_with("Nota recebida, mas em Song Mode") {
-        return "Song Mode: o teclado não dispara a bateria. \
-                P/ tocar, mude p/ Note Mode."
+    if text.starts_with("Note received, but in Song Mode") {
+        return "Song Mode: the keyboard does not trigger the drums. \
+                To play, switch to Note Mode."
             .to_string();
     }
     if let Some(error) =
-        text.strip_prefix("Send notes is on, but the notes could not be prepared: ")
+        text.strip_prefix("Send notes to track is on, but the notes could not be prepared: ")
     {
-        return format!("Send notes: erro ao preparar — {error}");
+        return format!("Send notes: error preparing — {error}");
     }
     text.replace(
-        ", but panel Play does not send — press Play in Ableton",
+        ", but the panel's Play does not send — press Play in Ableton",
         ": panel Play does not send — Play in Ableton",
     )
-    .replace("Send notes on (", "Send notes (")
-    .replace("on, but no song", "on, no song")
-    .replace("; o host descartou ", "; descartou ")
+    .replace("Send notes to track is on (", "Send notes (")
+    .replace("Sending notes to track (", "Sending notes (")
+    .replace(
+        "Send notes to track is on, but no .rbs song is loaded — open a song",
+        "Send notes on, no song loaded — open a song",
+    )
+    .replace("; the host dropped ", "; dropped ")
 }
 
 /// The single's header plate on its transport strip (strip pixels, the
@@ -810,14 +814,14 @@ impl App {
     /// its strip reserved by that same frame's fit instead of the bar
     /// covering the panel's bottom row for one frame.
     pub(crate) fn midi_out_status_refresh(&mut self) {
-        // um fault contido do plugin é erro: banner único, uma vez por
-        // texto (a contagem muda a cada fault novo), nunca a linha de
-        // status nem o header do single
+        // a contained plugin fault is an error: the single banner, once per
+        // text (the count changes with each new fault), never the status
+        // line or the single's header
         let fault = self
             .plugin
             .as_ref()
             .and_then(|p| p.embed.midi_out_status())
-            .filter(|s| s.starts_with("Erro interno contido"));
+            .filter(|s| s.starts_with("Contained internal error"));
         if let Some(f) = fault
             && self.midi_out_status.as_deref() != Some(f.as_str())
         {
@@ -831,11 +835,11 @@ impl App {
             if self.status.is_some() && self.status == self.midi_out_status {
                 self.status = None;
             }
-            // o texto do fault fica guardado: é a trava do notify acima
+            // the fault text stays kept: it is the guard of the notify above
             if !self
                 .midi_out_status
                 .as_deref()
-                .is_some_and(|s| s.starts_with("Erro interno contido"))
+                .is_some_and(|s| s.starts_with("Contained internal error"))
             {
                 self.midi_out_status = None;
             }
@@ -844,7 +848,7 @@ impl App {
         let hint = self.plugin.as_ref().and_then(|p| p.embed.live_hint());
         let live = hint
             .or_else(|| self.plugin.as_ref().and_then(|p| p.embed.midi_out_status()))
-            .filter(|s| !s.starts_with("Erro interno contido"));
+            .filter(|s| !s.starts_with("Contained internal error"));
         if self.status.is_none() || self.status == self.midi_out_status {
             self.status = live.clone();
         }
@@ -940,7 +944,7 @@ impl App {
                 p.embed.live_hint(),
                 p.embed
                     .midi_out_status()
-                    .filter(|s| !s.starts_with("Erro interno contido")),
+                    .filter(|s| !s.starts_with("Contained internal error")),
                 p.embed.midi_out(),
             );
             single_header(ui, view, row, &status);
@@ -1282,12 +1286,12 @@ mod tests {
         assert_eq!(single_header_status(None, None, false), "Send notes: off");
         assert_eq!(single_header_status(None, None, true), "Send notes: on");
         assert_eq!(
-            single_header_status(None, Some("Enviando notas".into()), true),
-            "Enviando notas"
+            single_header_status(None, Some("Sending notes".into()), true),
+            "Sending notes"
         );
         assert_eq!(
-            single_header_status(Some("dica".into()), Some("Enviando notas".into()), true),
-            "dica"
+            single_header_status(Some("hint".into()), Some("Sending notes".into()), true),
+            "hint"
         );
     }
 
@@ -1303,33 +1307,33 @@ mod tests {
             (
                 None,
                 Some(
-                    "Erro interno contido (3x): o plugin foi silenciado por \
-                     segurança — desative e reative o plugin na DAW; Enviar \
-                     notas ligado (1234 notas preparadas) — press Play in Ableton"
+                    "Contained internal error (3x): the plugin was silenced for \
+                     safety — disable and re-enable the plugin in the DAW; Send \
+                     notes to track is on (1234 notes ready) — press Play in Ableton"
                         .into(),
                 ),
             ),
             (
                 Some(
-                    "MIDI Learn: mova um controle da controladora para ligar \
-                     em Channel 16 Distortion (Options > MIDI ao vivo cancela)."
-                        .into(),
-                ),
-                None,
-            ),
-            (
-                Some(
-                    "Nota recebida em Song Mode: ela transpõe o pattern do 303 \
-                     enquanto estiver segurada (nota 36 é o tom escrito). Para \
-                     tocar o instrumento, mude para Note Mode."
+                    "MIDI Learn: move a controller control to bind it to \
+                     Channel 16 Distortion (Options > Live MIDI cancels)."
                         .into(),
                 ),
                 None,
             ),
             (
                 Some(
-                    "Nota recebida, mas em Song Mode o teclado não dispara a \
-                     bateria. Para tocar, mude para Note Mode."
+                    "Note received in Song Mode: it transposes the 303's pattern while \
+                     held (note 36 is the written pitch). To play the instrument, \
+                     switch to Note Mode."
+                        .into(),
+                ),
+                None,
+            ),
+            (
+                Some(
+                    "Note received, but in Song Mode the keyboard does not trigger the \
+                     drums. To play, switch to Note Mode."
                         .into(),
                 ),
                 None,
@@ -1337,23 +1341,23 @@ mod tests {
             (
                 None,
                 Some(
-                    "Send notes on (1234 notas), mas o Play do painel \
-                     não envia — press Play in Ableton; o host descartou 12 eventos"
+                    "Send notes to track is on (1234 notes), but the panel's Play does \
+                     not send — press Play in Ableton; the host dropped 12 events"
                         .into(),
                 ),
             ),
             (
                 None,
                 Some(
-                    "Send notes on, but no song .rbs carregada — \
-                     abra uma música; o host descartou 12 eventos"
+                    "Send notes to track is on, but no .rbs song is loaded — \
+                     open a song; the host dropped 12 events"
                         .into(),
                 ),
             ),
             (
                 None,
                 Some(
-                    "Send notes is on, but the notes could not be prepared: \
+                    "Send notes to track is on, but the notes could not be prepared: \
                      not a valid .rbs song: unexpected end of file"
                         .into(),
                 ),

@@ -328,14 +328,14 @@ pub async fn download_bytes(url: &str) -> Result<Vec<u8>, String> {
         let res = agent
             .get(url)
             .call()
-            .map_err(|e| format!("{url}: o download falhou: {e}"))?;
+            .map_err(|e| format!("{url}: the download failed: {e}"))?;
         let status = res.status();
         if !(200..300).contains(&status.as_u16()) {
-            return Err(format!("{url}: o servidor respondeu HTTP {status}"));
+            return Err(format!("{url}: the server answered HTTP {status}"));
         }
         res.into_body()
             .read_to_vec()
-            .map_err(|e| format!("{url}: o download falhou: {e}"))
+            .map_err(|e| format!("{url}: the download failed: {e}"))
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -344,12 +344,12 @@ pub async fn download_bytes(url: &str) -> Result<Vec<u8>, String> {
         let window = web_sys::window().ok_or("no window")?;
         let resp: web_sys::Response = JsFuture::from(window.fetch_with_str(url))
             .await
-            .map_err(|e| format!("{url}: o download falhou: {e:?}"))?
+            .map_err(|e| format!("{url}: the download failed: {e:?}"))?
             .dyn_into()
             .map_err(|_| "is not a response".to_string())?;
         if !resp.ok() {
             return Err(format!(
-                "{url}: o servidor respondeu HTTP {}",
+                "{url}: the server answered HTTP {}",
                 resp.status()
             ));
         }

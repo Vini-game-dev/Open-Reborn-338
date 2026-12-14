@@ -79,7 +79,7 @@ pub enum Mode {
     SaveSong,
     /// The audio file to write: `.wav`, `.flac` or `.ogg`.
     Export,
-    /// The MIDI file to write: `.mid` or `.midi` (the plugin's "Converter para
+    /// The MIDI file to write: `.mid` or `.midi` (the plugin's "Convert to
     /// MIDI", through this browser, not a native dialog: a native dialog from
     /// the plugin window leaves the editor black on macOS).
     ExportMidi,

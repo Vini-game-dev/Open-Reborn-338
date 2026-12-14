@@ -118,9 +118,9 @@ impl LearnUi {
         let mut persist = false;
         ui.heading("MIDI Learn");
         ui.label(
-            "Arme um alvo e mova o knob ou aperte o button/pad. O binding \
-             guarda a porta, o canal e a instance, consome a mensagem e \
-             knob usa soft takeover.",
+            "Arm a target and move the knob or press the button/pad. The binding \
+             keeps the port, the channel and the instance, consumes the message and \
+             knobs use soft takeover.",
         );
         ui.horizontal(|ui| {
             ui.label("Instance:");
@@ -140,16 +140,16 @@ impl LearnUi {
         });
         ui.horizontal_wrapped(|ui| {
             for (cat, label) in [
-                (Category::Control, "Controle do painel"),
-                (Category::Studio707, "Knob da 707"),
+                (Category::Control, "Panel control"),
+                (Category::Studio707, "707 knob"),
                 (Category::Transport, "Play/Pause"),
-                (Category::Focus, "Foco instrumento"),
-                (Category::Mode, "Modo ao vivo"),
+                (Category::Focus, "Instrument focus"),
+                (Category::Mode, "Live mode"),
                 (Category::Pattern, "Pattern"),
-                (Category::Audition, "Disparo de voz"),
-                (Category::Gain, "Volume da instance"),
-                (Category::MasterGain, "Volume master"),
-                (Category::MasterTempo, "Tempo master"),
+                (Category::Audition, "Voice trigger"),
+                (Category::Gain, "Instance volume"),
+                (Category::MasterGain, "Master volume"),
+                (Category::MasterTempo, "Master tempo"),
                 (Category::Shuffle, "Shuffle"),
             ] {
                 if selectable(ui, self.category == cat, label).clicked() {
@@ -228,7 +228,7 @@ impl LearnUi {
                 if self.category == Category::Audition {
                     let max = self.instrument.voice_max();
                     self.voice = self.voice.min(max);
-                    ui.add(egui::Slider::new(&mut self.voice, 0..=max).text("Voz"));
+                    ui.add(egui::Slider::new(&mut self.voice, 0..=max).text("Voice"));
                 }
             }
             Category::Mode => {
@@ -247,7 +247,7 @@ impl LearnUi {
         ui.horizontal(|ui| {
             if ui
                 .button(if armed {
-                    "Aprendendo… mova o controle (clique cancela)"
+                    "Learning… move the control (click cancels)"
                 } else {
                     "Learn"
                 })
@@ -265,9 +265,9 @@ impl LearnUi {
             let anchor_armed = perf.rig.armed_anchor.is_some();
             if ui
                 .button(if anchor_armed {
-                    "Âncora: aperte a nota base (clique cancela)"
+                    "Anchor: press the base note (click cancels)"
                 } else {
-                    "Âncora de nota do foco"
+                    "Focus note anchor"
                 })
                 .clicked()
             {
@@ -278,13 +278,13 @@ impl LearnUi {
                     perf.rig.armed_anchor = Some(perf.rig.instances[focus].focus);
                 }
             }
-            ui.label("No modo Nota, a janela de notas do instrumento focado.");
+            ui.label("In Note mode, the focused instrument's note window.");
         });
         ui.separator();
-        ui.heading("Mapa aprendido");
+        ui.heading("Learned map");
         let bindings = perf.rig.learn.bindings.clone();
         if bindings.is_empty() {
-            ui.label("Nada aprendido ainda.");
+            ui.label("Nothing learned yet.");
         }
         let mut remove = None;
         for (i, b) in bindings.iter().enumerate() {
@@ -300,7 +300,7 @@ impl LearnUi {
                         "button"
                     }
                 ));
-                if ui.button("Remover").clicked() {
+                if ui.button("Remove").clicked() {
                     remove = Some(i);
                 }
             });
@@ -314,12 +314,12 @@ impl LearnUi {
         for (i, a) in anchors.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.label(format!(
-                    "Âncora {} · {} = nota {}",
+                    "Anchor {} · {} = note {}",
                     if a.instance == 0 { "A" } else { "B" },
                     a.instrument.name(),
                     a.base_note
                 ));
-                if ui.button("Remover").clicked() {
+                if ui.button("Remove").clicked() {
                     remove_anchor = Some(i);
                 }
             });
@@ -328,7 +328,7 @@ impl LearnUi {
             perf.rig.learn.anchors.remove(i);
             persist = true;
         }
-        if ui.button("Limpar tudo").clicked() {
+        if ui.button("Clear all").clicked() {
             perf.rig.learn.clear();
             persist = true;
         }

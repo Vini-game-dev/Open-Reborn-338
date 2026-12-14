@@ -188,7 +188,7 @@ fn default_bend_range() -> u8 {
     2
 }
 
-/// The live-playing settings (Options > MIDI ao vivo), kept in the state.
+/// The live-playing settings (Options > Live MIDI), kept in the state.
 /// Every default is the behavior a session saved before they existed had,
 /// except where a fresh instance chooses otherwise in its document (a
 /// single's omni): continuous velocity off (the binary accent), omni off
@@ -272,7 +272,7 @@ pub struct Doc {
     /// Options > Output Routing (task-300): what goes to Mix-L/R and to the drum machines'
     /// buses; everything by default.
     pub routing: OutputRouting,
-    /// Options > MIDI ao vivo: the live-playing settings.
+    /// Options > Live MIDI: the live-playing settings.
     pub live: LiveSettings,
     /// The MIDI Learn map (`crate::learn`): exact (channel, CC) to a
     /// parameter id; empty until the first learn.
@@ -391,7 +391,7 @@ pub struct Shared {
     /// (`u32::MAX`: not a module single). Read live by the process side, like
     /// `single_channel`: a module single has no section channel.
     single_module: AtomicU32,
-    /// The live MIDI output ("Send notes p/ faixa") is on. Read live by the process
+    /// The live MIDI output ("Send notes to track") is on. Read live by the process
     /// side, so the button takes effect at once.
     midi_out: AtomicBool,
     /// The host transport played in the last process call: the editor's live-output
@@ -833,7 +833,7 @@ struct Saved {
     /// absent: checked.
     #[serde(default)]
     routing: BTreeMap<String, bool>,
-    /// Options > MIDI ao vivo; absent in a state of the released build,
+    /// Options > Live MIDI; absent in a state of the released build,
     /// which loads with the defaults (and its remote switch as saved).
     #[serde(default)]
     live: LiveSettings,
@@ -1123,9 +1123,9 @@ pub fn load_kit(bytes: Vec<u8>) -> Result<(Kit, Arc<SampleSet>), String> {
         Some(t) => t,
         None => {
             let dat_path = find_dat().ok_or(
-                "o mod não está recifrado (rode `orb mod recrypt` nele uma vez), e nenhum \
-                 RB20FUL.DAT ou imagem de CD foi encontrado (defina ORB_RB20FUL ou ponha-o \
-                 junto dos mods)",
+                "the mod is not recrypted (run `orb mod recrypt` on it once), and no \
+                 RB20FUL.DAT or CD image was found (set ORB_RB20FUL or put it \
+                 next to the mods)",
             )?;
             let mut key = open_key(&dat_path)?;
             rbm::KeyTable::read(&rbm, &mut key).map_err(|e| match e {
@@ -1425,7 +1425,7 @@ fn set_value(e: &mut Engine, s: &Spec, v: i32) {
     }
 }
 
-/// What the editor shows of the live MIDI output ("Send notes p/ faixa"): enough to
+/// What the editor shows of the live MIDI output ("Send notes to track"): enough to
 /// tell sending from each silent reason it sends nothing (no song, the panel preview,
 /// the host stopped, the host refusing the events).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1980,7 +1980,7 @@ impl OrbParams {
         self.main().doc.patterns.clone()
     }
 
-    /// Whether the live MIDI output ("Send notes p/ faixa") is on (default off).
+    /// Whether the live MIDI output ("Send notes to track") is on (default off).
     pub fn midi_out(&self) -> bool {
         self.shared.midi_out()
     }
@@ -1996,8 +1996,8 @@ impl OrbParams {
     }
 
     /// The live MIDI output's tracks, from the file export's tracks
-    /// (`clip::full_tracks`): the same notes, channels and timing as the "Converter
-    /// para MIDI" file, only the instrument tracks (no conductor, no Master, no
+    /// (`clip::full_tracks`): the same notes, channels and timing as the "Convert
+    /// to MIDI" file, only the instrument tracks (no conductor, no Master, no
     /// sampler track). The song mode is the plugin's current mode (Song or not), so the
     /// tracks match what the engine plays. A new song with no .rbs, or a song that does
     /// not parse, is an error — the same limitation as the Converter.
@@ -2176,7 +2176,7 @@ impl OrbParams {
         Ok(())
     }
 
-    /// Options > MIDI ao vivo, kept in the state.
+    /// Options > Live MIDI, kept in the state.
     pub fn live_settings(&self) -> LiveSettings {
         self.main().doc.live
     }

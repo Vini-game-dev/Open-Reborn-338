@@ -1,7 +1,7 @@
-//! O banner de erro único, headless: um Abrir que falha mostra o banner em
-//! PT, ele não bloqueia painel/menu/atalhos/janelas, só o Close fecha,
-//! erros fazem fila, erro repetido vai para o mesmo banner e informação
-//! fica na linha de status.
+//! The single error banner, headless: a failed Open shows the banner in
+//! English, it does not block panel/menu/shortcuts/windows, only Close closes it,
+//! errors queue, a repeated error goes to the same banner and information
+//! stays on the status line.
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -156,7 +156,7 @@ fn panel_events(h: &Harness) -> usize {
     h.app.panel.events.len()
 }
 
-/// Abre o banner com um Abrir que falha.
+/// Opens the banner with a failed Open.
 fn open_banner(h: &mut Harness) {
     h.app.open_song(Path::new("/no/such/dir/song.rbs"));
     h.settle();
@@ -177,7 +177,7 @@ fn a_failed_open_shows_the_banner_with_the_message() {
     let shapes = h.frame(vec![]);
     let message = h.app.error().unwrap().to_owned();
     assert!(message.contains("missing.rbs"), "{message}");
-    assert!(shapes.contains("Erro"), "the title in English");
+    assert!(shapes.contains("Error"), "the title in English");
     assert!(
         shapes.contains("missing.rbs"),
         "the message is drawn: {shapes}"
@@ -213,17 +213,17 @@ fn the_banner_blocks_nothing_panel_menu_shortcuts_and_windows_work() {
     open_banner(&mut h);
     assert!(h.app.error_open());
     h.app.panel.events.clear();
-    // clique no painel chega ao painel e não fecha o banner
+    // a click on the panel reaches the panel and does not close the banner
     h.click(h.center("transport.play"));
     assert!(
         panel_events(&h) > 0,
-        "Play recebe o clique com o banner aberto"
+        "Play receives the click with the banner open"
     );
     assert!(h.app.error_open());
     let focus = h.app.panel.focus;
     h.key(Key::ArrowDown, Modifiers::NONE);
-    assert_ne!(h.app.panel.focus, focus, "Down move a linha de foco");
-    // menu abre com o banner aberto
+    assert_ne!(h.app.panel.focus, focus, "Down moves the focus row");
+    // the menu opens with the banner open
     h.click(Pos2::new(14.0, MENU_H / 2.0));
     assert!(egui::Popup::is_any_open(&h.ctx), "the File menu opens");
     h.key(Key::Escape, Modifiers::NONE);
@@ -237,18 +237,18 @@ fn the_banner_blocks_nothing_panel_menu_shortcuts_and_windows_work() {
     h.key(Key::O, ctrl);
     assert!(
         h.app.browsing(),
-        "Ctrl+O abre o browser com o banner aberto"
+        "Ctrl+O opens the browser with the banner open"
     );
     assert!(h.app.error_open());
 
-    // janela aberta recebe as teclas dela; o banner fica
+    // an open window receives its keys; the banner stays
     let mut h = Harness::new();
     h.app.command(Cmd::KeyHelp);
     h.settle();
     assert!(h.app.key_help_is_open());
     open_banner(&mut h);
     h.key(Key::Escape, Modifiers::NONE);
-    assert!(!h.app.key_help_is_open(), "Escape fecha a janela");
+    assert!(!h.app.key_help_is_open(), "Escape closes the window");
     assert!(h.app.error_open(), "and not the banner");
     h.settle();
     h.click_close();
@@ -262,17 +262,17 @@ fn the_unsaved_prompt_keeps_its_keys_while_the_banner_is_open() {
     assert!(!h.app.request_close());
     assert!(h.app.prompting());
     open_banner(&mut h);
-    // Escape cancela o prompt, não o banner
+    // Escape cancels the prompt, not the banner
     h.key(Key::Escape, Modifiers::NONE);
-    assert!(!h.app.prompting(), "o prompt recebeu o Escape");
-    assert!(h.app.error_open(), "o banner continua");
+    assert!(!h.app.prompting(), "the prompt received Escape");
+    assert!(h.app.error_open(), "the banner stays");
 }
 
 #[test]
-fn only_fechar_closes_the_banner_and_advances_the_queue() {
+fn only_close_closes_the_banner_and_advances_the_queue() {
     let mut h = Harness::new();
     open_banner(&mut h);
-    // clique fora, Escape, Enter e Space não fecham
+    // a click outside, Escape, Enter and Space do not close it
     for p in [
         Pos2::new(3.0, MENU_H + 3.0),
         Pos2::new(PANEL_W - 3.0, PANEL_H),
@@ -285,7 +285,7 @@ fn only_fechar_closes_the_banner_and_advances_the_queue() {
         h.key(key, Modifiers::NONE);
         assert!(h.app.error_open(), "{key:?} does not close the banner");
     }
-    // Close fecha só o primeiro da fila
+    // Close closes only the first in the queue
     let mut h = Harness::new();
     h.app.fail("one");
     h.app.fail("two");
@@ -323,7 +323,7 @@ fn errors_queue_one_banner_at_a_time_in_order() {
     assert!(shapes.contains("first error"));
     assert!(!shapes.contains("second error"), "one box at a time");
     assert!(
-        shapes.contains("+1 erro na fila"),
+        shapes.contains("+1 error in the queue"),
         "the queue is shown in English"
     );
     h.click_close();
@@ -331,7 +331,7 @@ fn errors_queue_one_banner_at_a_time_in_order() {
     let shapes = h.frame(vec![]);
     assert!(shapes.contains("second error"));
     assert!(!shapes.contains("first error"));
-    assert!(!shapes.contains("na fila"));
+    assert!(!shapes.contains("in the queue"));
     h.click_close();
     assert!(!h.app.error_open());
     let shapes = h.frame(vec![]);
@@ -362,15 +362,15 @@ fn information_stays_on_the_status_line() {
         shapes.contains("Mod list refreshed"),
         "the status line shows it"
     );
-    assert!(!h.app.error_open(), "sem banner");
+    assert!(!h.app.error_open(), "no banner");
     assert!(h.app.error_close_rect().is_none());
     // a click dismisses the information, as before
     h.settle();
     h.click(Pos2::new(PANEL_W / 2.0, MENU_H + 3.0));
     assert_eq!(h.app.status, None);
 
-    // com o banner aberto, clique no painel dispensa a informação e o
-    // banner continua (são caminhos separados)
+    // with the banner open, a click on the panel dismisses the information and the
+    // banner stays (they are separate paths)
     h.app.status = Some("kept".into());
     h.app.fail("an error");
     h.settle();
@@ -391,7 +391,7 @@ fn every_failure_of_the_menu_commands_goes_to_the_banner() {
         .chosen(Mode::SaveSong, dir.path().join("no/such/dir/x.rbs"));
     assert!(h.app.error().unwrap().contains("could not write"));
     h.app.dismiss_error();
-    // Export with a wrong extension: PT in the banner, nothing on the status line
+    // Export with a wrong extension: English in the banner, nothing on the status line
     h.app.chosen(Mode::Export, "/tmp/x.mp3".into());
     assert!(
         h.app
@@ -416,8 +416,8 @@ fn every_failure_of_the_menu_commands_goes_to_the_banner() {
     assert_eq!(h.app.status, None);
 }
 
-/// Erro que repete vai para o mesmo banner (não para a linha de status):
-/// um aviso por tipo, atualizado no lugar com a contagem em PT.
+/// An error that repeats goes to the same banner (not to the status line):
+/// one notice per kind, updated in place with the count in English.
 #[test]
 fn a_repeated_audio_error_goes_to_the_same_banner() {
     let mut h = Harness::new();
@@ -429,16 +429,16 @@ fn a_repeated_audio_error_goes_to_the_same_banner() {
     assert_eq!(h.app.errors.len(), 1, "does not stack: {:?}", h.app.errors);
     assert_eq!(
         h.app.error(),
-        Some("Audio output: device lost (repetido 50 vezes)")
+        Some("Audio output: device lost (repeated 50 times)")
     );
     assert_eq!(h.app.status, None, "does not go to the status line");
     let shapes = h.frame(vec![]);
-    assert!(shapes.contains("device lost"), "o banner mostra a causa");
-    assert!(shapes.contains("Erro"), "title in English");
-    // outro tipo entra na fila atrás
+    assert!(shapes.contains("device lost"), "the banner shows the cause");
+    assert!(shapes.contains("Error"), "title in English");
+    // another kind enters the queue behind
     h.app.notify("stream", "Stream error");
     assert_eq!(h.app.errors.len(), 2);
-    // fechou e repetiu: volta com a contagem
+    // closed and repeated: it comes back with the count
     h.settle();
     h.click_close();
     h.settle();
@@ -447,9 +447,9 @@ fn a_repeated_audio_error_goes_to_the_same_banner() {
     h.app.notify("audio", "Audio output: device lost");
     assert_eq!(
         h.app.error(),
-        Some("Audio output: device lost (repetido 51 vezes)")
+        Some("Audio output: device lost (repeated 51 times)")
     );
-    // a primeira vez é plaina
+    // the first time is plain
     let mut h = Harness::new();
     h.app.notify("audio", "Audio output: no device");
     assert_eq!(h.app.error(), Some("Audio output: no device"));
@@ -505,7 +505,7 @@ fn the_message_is_selectable_and_copyable() {
     h.click(b.center());
     assert_eq!(h.copied, ["one\ntwo"]);
     assert!(h.app.error_open());
-    // Escape does not close the banner (não-modal); só o Close
+    // Escape does not close the banner (non-modal); only Close does
     h.key(Key::Escape, Modifiers::NONE);
     assert!(h.app.error_open());
     h.settle();
@@ -550,7 +550,7 @@ fn one_open_with_two_failures_is_one_banner() {
     assert!(!h.app.error_open());
 }
 
-/// Falha ao gravar settings pelo browser vai para o banner.
+/// A failure to write settings from the browser goes to the banner.
 #[test]
 fn a_browser_settings_failure_gives_a_banner() {
     let dir = tempfile::tempdir().unwrap();
@@ -575,8 +575,8 @@ fn a_browser_settings_failure_gives_a_banner() {
     assert_eq!(h.app.errors.len(), 1);
 }
 
-/// A falha de áudio da inicialização vai para o banner; as seguintes,
-/// que repetem, atualizam o mesmo banner.
+/// The startup audio failure goes to the banner; the following ones,
+/// which repeat, update the same banner.
 #[test]
 fn a_start_up_audio_failure_gives_a_banner() {
     let mut h = Harness::new();
@@ -588,18 +588,18 @@ fn a_start_up_audio_failure_gives_a_banner() {
     assert!(h.app.error().unwrap().contains("Audio output"));
     h.settle();
     h.click_close();
-    // os seguintes repetem: mesmo banner, atualizado no lugar
+    // the following ones repeat: same banner, updated in place
     h.app.notify("audio", "Audio output: stream error");
     h.app.notify("audio", "Audio output: stream error");
     assert!(h.app.error_open());
     assert_eq!(h.app.errors.len(), 1);
     assert_eq!(
         h.app.error(),
-        Some("Audio output: stream error (repetido 2 vezes)")
+        Some("Audio output: stream error (repeated 2 times)")
     );
 }
 
-/// O banner não fecha menu aberto nem engole paste/cut do frame.
+/// The banner does not close an open menu or swallow the frame's paste/cut.
 #[test]
 fn an_open_menu_stays_open_with_the_banner() {
     let mut h = Harness::new();
@@ -630,8 +630,8 @@ fn a_burst_from_one_action_gives_one_banner() {
     h.app.fail_many(burst);
     assert_eq!(h.app.errors.len(), 1, "{:?}", h.app.errors);
     let m = h.app.error().unwrap();
-    assert!(m.contains("a.rbm: not recrypted (20 vezes)"), "{m}");
-    assert!(m.contains("c.rbm: not a mod (5 vezes)"), "{m}");
+    assert!(m.contains("a.rbm: not recrypted (20 times)"), "{m}");
+    assert!(m.contains("c.rbm: not a mod (5 times)"), "{m}");
     assert_eq!(m.lines().count(), 22, "{m}");
     // the same message, again and again, queues once
     for _ in 0..10 {
@@ -645,8 +645,8 @@ fn a_burst_from_one_action_gives_one_banner() {
     assert!(!h.app.error_open());
 }
 
-/// Com o banner aberto os comandos de pattern chegam ao painel (o banner
-/// não bloqueia); a causa continua visível até o Close.
+/// With the banner open the pattern commands reach the panel (the banner
+/// does not block); the cause stays visible until Close.
 #[test]
 fn pattern_commands_reach_the_panel_with_the_banner_open() {
     let mut h = Harness::with_player();
@@ -658,22 +658,22 @@ fn pattern_commands_reach_the_panel_with_the_banner_open() {
     open_banner(&mut h);
     assert!(h.app.error_open());
     h.frame(vec![Event::Cut]);
-    assert!(h.app.clipboard.read().is_some(), "o Cut cortou o pattern");
+    assert!(h.app.clipboard.read().is_some(), "Cut cut the pattern");
     assert_eq!(h.app.undo_name(), Some("Cut Pattern"));
     assert!(h.app.error_open(), "the banner stays visible");
 }
 
-/// O dropdown do menu fica ACIMA do banner onde os dois se sobrepõem
-/// (banner em Order::Middle, popup em Foreground): o banner não cobre
-/// dropdown nem janela levantada pelo usuário.
+/// The menu dropdown stays ABOVE the banner where the two overlap
+/// (banner in Order::Middle, popup in Foreground): the banner covers neither
+/// the dropdown nor a window raised by the user.
 #[test]
 fn the_menu_dropdown_is_above_the_banner() {
     let mut h = Harness::new();
     open_banner(&mut h);
     h.settle();
-    let banner = h.app.error_banner_rect().expect("banner desenhado");
+    let banner = h.app.error_banner_rect().expect("banner drawn");
     h.click(Pos2::new(14.0, MENU_H / 2.0));
-    assert!(egui::Popup::is_any_open(&h.ctx), "menu aberto");
+    assert!(egui::Popup::is_any_open(&h.ctx), "menu open");
     h.frame(vec![]);
     let overlap = Pos2::new(30.0, banner.min.y + 10.0);
     let top = h.ctx.layer_id_at(overlap).expect("camada no ponto");
@@ -685,8 +685,8 @@ fn the_menu_dropdown_is_above_the_banner() {
     assert!(h.app.error_open(), "the banner stays open behind");
 }
 
-/// A página web: banner fatal com Reload/Copy/Close em PT, e o
-/// timer da skin só esconde o próprio texto (nunca um crash posterior).
+/// The web page: a fatal banner with Reload/Copy/Close in English, and the
+/// skin timer hides only its own text (never a later crash).
 #[test]
 fn the_web_page_fatal_banner_and_skin_timer() {
     let html = include_str!("../../orb-web/index.html");
@@ -703,7 +703,7 @@ fn the_web_page_fatal_banner_and_skin_timer() {
     let web = include_str!("../src/web.rs");
     assert!(
         web.contains("hide_error_banner_if(&skin_error)"),
-        "timer com trava"
+        "timer with a guard"
     );
     assert!(
         !web.contains("Closure::once_into_js(hide_error_banner)"),

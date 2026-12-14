@@ -515,7 +515,7 @@ mod tests {
                 confidence: Confidence::Verified,
                 source_name: "manual".into(),
                 license: "GPL-3.0-only".into(),
-                credit: "teste".into(),
+                credit: "test".into(),
             }],
         };
         let out = scan(

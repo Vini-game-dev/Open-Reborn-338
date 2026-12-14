@@ -255,13 +255,13 @@ impl crate::app::App {
                             self.mod_downloads.index = IndexState::Failed;
                             if std::mem::take(&mut self.mod_downloads.style_dialog_pending) {
                                 self.fail(format!(
-                                    "Os mods por estilo não puderam ser listados: {e}. Tente de \
-                                     novo em Mods > Download Mods by Style…."
+                                    "The mods by style could not be listed: {e}. Try again \
+                                     in Mods > Download Mods by Style…."
                                 ));
                             } else {
                                 self.fail(format!(
-                                    "Os mods padrão não puderam ser baixados: {e}. O kit embutido \
-                                     toca; será tentado de novo na próxima abertura do app."
+                                    "The default mods could not be downloaded: {e}. The built-in kit \
+                                     plays; it will be tried again the next time the app opens."
                                 ));
                             }
                         }
@@ -386,7 +386,7 @@ impl crate::app::App {
                     if !ok {
                         self.mod_downloads.song_mods.retain(|n| n != name);
                         self.fail(format!(
-                            "O mod \"{name}\" could not be downloaded: não consegui iniciar o \
+                            "The mod \"{name}\" could not be downloaded: could not start the \
                              download."
                         ));
                         return false;
@@ -593,8 +593,8 @@ impl crate::app::App {
             // none of the standard mods is in the collection: no marker, so the
             // next opening tries again
             self.fail(
-                "Os mods padrão não estão na coleção; serão tentados de novo na próxima \
-                 abertura do app.",
+                "The default mods are not in the collection; they will be tried again the next \
+                 time the app opens.",
             );
         }
         for (name, file) in queued {
@@ -677,7 +677,7 @@ impl crate::app::App {
         }
         if let Err(e) = result {
             self.mod_downloads.style_failed = true;
-            self.fail(format!("O mod \"{name}\" could not be downloaded: {e}"));
+            self.fail(format!("The mod \"{name}\" could not be downloaded: {e}"));
         }
         if !self.mod_downloads.style_pending.is_empty() {
             let done = self.mod_downloads.style_total - self.mod_downloads.style_pending.len();
@@ -688,8 +688,8 @@ impl crate::app::App {
         self.refresh_mods();
         if self.mod_downloads.style_failed {
             self.fail(
-                "Alguns mods não puderam ser baixados; the embedded kit plays. Tente de novo \
-                 em Mods > Download Mods by Style….",
+                "Some mods could not be downloaded; the embedded kit plays. Try again \
+                 in Mods > Download Mods by Style….",
             );
             return;
         }
@@ -724,8 +724,8 @@ impl crate::app::App {
         self.refresh_mods();
         if self.mod_downloads.standard_failed {
             self.fail(
-                "Alguns mods padrão não puderam ser baixados; the embedded kit plays. Serão \
-                 tentados de novo na próxima abertura do app.",
+                "Some default mods could not be downloaded; the embedded kit plays. They will be \
+                 tried again the next time the app opens.",
             );
             return;
         }

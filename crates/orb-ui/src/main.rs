@@ -552,7 +552,7 @@ fn start_error_text(failed: &[(Renderer, eframe::Error)]) -> String {
         _ => {
             text.push('.');
             for (r, e) in failed {
-                text.push_str(&format!("\n\nCom {}: {e}", renderer_name(*r)));
+                text.push_str(&format!("\n\nWith {}: {e}", renderer_name(*r)));
             }
         }
     }
@@ -562,8 +562,8 @@ fn start_error_text(failed: &[(Renderer, eframe::Error)]) -> String {
     }
     if failed.len() > 1 {
         text.push_str(concat!(
-            "\n\nThe ORB_RENDERER variable (wgpu or glow) tries a renderer ",
-            "só."
+            "\n\nThe ORB_RENDERER variable (wgpu or glow) tries one renderer ",
+            "only."
         ));
     }
     text
