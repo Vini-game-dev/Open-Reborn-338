@@ -25,7 +25,6 @@ use egui::{
 use crate::art;
 use crate::browser::{Browser, Mode, Poll};
 use crate::document::Document;
-use crate::error_banner::BANNER_H;
 use crate::keys::KeyMode;
 use crate::layout::{PANEL_H, PANEL_W};
 use crate::link::Link;
@@ -67,47 +66,39 @@ pub const SINGLE_MARGIN: f32 = 6.0;
 /// its ORG sliders included) used to sit flush with the bottom, and the
 /// origin's snap to whole pixels could push it up to half a point past
 /// the edge, cutting the sliders. The plugin keeps its own margins
-/// (`embed::panel_area`, the host window's exact fit, shrunk by
-/// [`STATUS_H`] while the status line shows) and the focus mode
-/// its larger [`FOCUS_MARGIN`]; both share the no-cut clamp of
+/// (`embed::panel_area`, the host window's exact fit; messages float
+/// over it) and the focus mode its larger [`FOCUS_MARGIN`]; both share
+/// the no-cut clamp of
 /// [`View::fit_size`].
 pub const PANEL_MARGIN: f32 = 8.0;
 
-/// The status line's height (points): while it shows, the rack fits
-/// above it, so it never covers the panel's bottom row.
+/// The floating status pill's height (points): it overlays the skin's
+/// bottom edge and reserves nothing (`rack_areas`).
 pub const STATUS_H: f32 = 22.0;
 
 /// The areas `App::show` fits and paints in, for a window `win`: the
 /// desk area (`avail`, below the menu bar when `menu`) and the panel's
-/// fit area. While the status line shows (`status`), both end
-/// [`STATUS_H`] above the window's bottom, in every product: the
-/// standalone/web/Live PA fit above the bar, and the plugin's exact-fit
-/// area (`embed::panel_area`, flush at the bottom — `MARGIN_Y` is 0, so
-/// there is no desk margin for the bar to overlay) shrinks by the same
-/// strip, so the bar never covers the bottom row (the 707's steps and
-/// buttons). Without a status line the plugin keeps its exact fit.
-pub fn rack_areas(win: Rect, menu: bool, plugin: bool, status: bool, banner: bool) -> (Rect, Rect) {
+/// fit area. Messages are FLOATING overlays (Elton 14/12): the status
+/// pill and the error banner draw over the skin and reserve no strip,
+/// so showing or closing one never moves or resizes the interface —
+/// `status`/`banner` are accepted only so callers/tests state what is
+/// showing; they change nothing.
+pub fn rack_areas(
+    win: Rect,
+    menu: bool,
+    plugin: bool,
+    _status: bool,
+    _banner: bool,
+) -> (Rect, Rect) {
     let mut avail = win;
     if menu {
         avail.min.y += MENU_H;
     }
-    if status {
-        avail.max.y -= STATUS_H;
-    }
-    if banner {
-        avail.min.y += BANNER_H;
-    }
-    let mut area = if plugin {
+    let area = if plugin {
         crate::embed::panel_area(win)
     } else {
         avail
     };
-    if plugin && status {
-        area.max.y -= STATUS_H;
-    }
-    if plugin && banner {
-        area.min.y += BANNER_H;
-    }
     (avail, area)
 }
 
@@ -317,6 +308,8 @@ pub struct App {
     pub(crate) error_text: Option<Rect>,
     /// What was done, shown at the bottom of the window ("Saved ...").
     pub status: Option<String>,
+    /// Where the floating status pill was drawn last (tests).
+    pub(crate) status_rect: Option<Rect>,
     /// The live MIDI output's status line as last put on `status` (a plugin's
     /// editor): it returns under the panel's own messages while the output is on,
     /// and leaves with it when it turns off.
@@ -611,6 +604,7 @@ impl App {
             error_copy: None,
             error_text: None,
             status: None,
+            status_rect: None,
             midi_out_status: None,
             clipboard: crate::clipboard::Clipboard::memory(),
             clip_text: None,
@@ -1314,28 +1308,66 @@ impl App {
         }
     }
 
-    /// The line at the bottom of the window: what was done. An error does not stay here,
-    /// it stays in the banner (`App::error_banner_ui`).
+    /// The status message: a FLOATING pill over the skin (Elton
+    /// 14/12), reserving no strip — showing/closing never moves the
+    /// interface. An error does not stay here, it stays in the floating
+    /// banner (`App::error_banner_ui`).
     fn status_bar(&mut self, ui: &Ui) {
-        let Some(text) = &self.status else {
+        let Some(text) = self.status.clone() else {
+            self.status_rect = None;
             return;
         };
         let avail = ui.ctx().content_rect();
-        let bar = Rect::from_min_max(Pos2::new(avail.min.x, avail.max.y - STATUS_H), avail.max);
-        ui.painter()
-            .rect_filled(bar, 0.0, Color32::from_rgb(0x1f, 0x2d, 0x24));
-        ui.painter().text(
-            bar.left_center() + Vec2::new(8.0, 0.0),
-            egui::Align2::LEFT_CENTER,
-            text,
-            egui::FontId::proportional(12.0),
-            Color32::from_rgb(0xb8, 0xd8, 0xc0),
+        let max_w = (avail.width() - 24.0).max(80.0);
+        // manual word wrap, measured in the pill's font
+        let font = egui::FontId::proportional(12.0);
+        let measure = |ui: &Ui, t: &str| {
+            ui.ctx()
+                .fonts_mut(|f| f.layout_no_wrap(t.to_owned(), font.clone(), Color32::WHITE))
+                .size()
+                .x
+        };
+        let mut lines: Vec<String> = Vec::new();
+        for word in text.split_whitespace() {
+            match lines.last_mut() {
+                Some(line) if measure(ui, &format!("{line} {word}")) <= max_w - 20.0 => {
+                    line.push(' ');
+                    line.push_str(word);
+                }
+                _ => lines.push(word.to_owned()),
+            }
+        }
+        if lines.is_empty() {
+            lines.push(String::new());
+        }
+        let text_w = lines.iter().map(|l| measure(ui, l)).fold(0.0f32, f32::max);
+        let size = Vec2::new(text_w + 20.0, lines.len() as f32 * 15.0 + 9.0);
+        let pos = Pos2::new(avail.min.x + 12.0, avail.max.y - 12.0 - size.y);
+        // drawn last over the skin (floating overlay, with no area/layer
+        // of its own: clicks pass through, nothing moves)
+        let r = Rect::from_min_size(pos, size);
+        let painter = ui.painter();
+        painter.rect(
+            r,
+            11.0,
+            Color32::from_rgba_unmultiplied(0x1f, 0x2d, 0x24, 0xe6),
+            egui::Stroke::new(1.0, Color32::from_rgb(0x3d, 0x5c, 0x46)),
+            egui::StrokeKind::Inside,
         );
+        for (i, line) in lines.iter().enumerate() {
+            painter.text(
+                r.min + Vec2::new(10.0, 4.5 + i as f32 * 15.0),
+                egui::Align2::LEFT_TOP,
+                line,
+                font.clone(),
+                Color32::from_rgb(0xb8, 0xd8, 0xc0),
+            );
+        }
+        let rect = Some(r);
+        self.status_rect = rect;
         // A click on the browser or the prompt above does not dismiss it; a click on the
         // banner does not either (another layer, checked below).
         let blocked = self.browser.is_some() || self.asking();
-        // nor does a click on a window or menu over the bar (task-235): the click's layer
-        // must be the panel's
         let clicked = ui.input(|i| i.pointer.any_click().then(|| i.pointer.interact_pos()));
         if !blocked
             && self.export.is_none()
@@ -1343,7 +1375,13 @@ impl App {
             && p.is_none_or(|p| ui.ctx().layer_id_at(p).is_none_or(|l| l == ui.layer_id()))
         {
             self.status = None;
+            self.status_rect = None;
         }
+    }
+
+    /// Where the status pill was last drawn (tests).
+    pub fn status_rect(&self) -> Option<Rect> {
+        self.status_rect
     }
 
     /// Turns the logo's startup animation on (task-114), except with `--screenshot`, which
@@ -2490,10 +2528,8 @@ impl App {
         // appears this frame (the first frame included) reserves its strip
         // in this frame's fit, never covering the bottom row for a frame
         self.midi_out_status_refresh();
-        // the panel takes the window below the menu bar, and above the
-        // status line while it shows — the plugin's exact-fit area
-        // shrinks by the same strip (it is flush at the bottom, so the
-        // bar would otherwise cover the 707's bottom row; `rack_areas`)
+        // the panel takes the window below the menu bar; status and
+        // banner float over it and reserve nothing (`rack_areas`)
         let (avail, area) = rack_areas(
             ui.ctx().content_rect(),
             self.menu,

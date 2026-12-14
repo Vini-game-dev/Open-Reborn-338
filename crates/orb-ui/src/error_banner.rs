@@ -25,8 +25,8 @@ pub const TITLE: &str = "Error";
 pub const CLOSE: &str = "Close";
 /// The button that copies the whole message (the banner stays).
 pub const COPY: &str = "Copy";
-/// The strip reserved at the top while the banner is open (the panel
-/// fits below it, never under the banner: `app::rack_areas`).
+/// Approximate height of the FLOATING banner (overlay over the skin,
+/// reserving no strip and never moving the fit: `app::rack_areas`, Elton 14/12).
 pub const BANNER_H: f32 = 128.0;
 
 /// Where the banner was drawn and what was clicked in it.
@@ -40,13 +40,13 @@ pub struct BannerOutcome {
     pub copy: Option<egui::Rect>,
     /// Where the message text was drawn.
     pub text: Option<egui::Rect>,
-    /// Close was clicked this frame.
-    pub close_clicked: bool,
 }
 
 /// Draws the banner inside `ui` (the full width of the given space): title,
-/// selectable cause (scrolls if long), how many wait in the queue and the
-/// Copy/Close actions. It blocks nothing outside its own rectangle.
+/// cause (scrolls if long), how many wait in the queue and the
+/// Copy/Close actions. FLOATING and click-through (14/12): the area is
+/// non-interactive, so clicks pass through to the skin below — only
+/// Copy/Close respond, checked by hand in [`banner_click`].
 pub fn draw_banner(ui: &mut Ui, message: &str, queued: usize) -> BannerOutcome {
     let mut out = BannerOutcome::default();
     let frame = Frame::new()
@@ -70,12 +70,8 @@ pub fn draw_banner(ui: &mut Ui, message: &str, queued: usize) -> BannerOutcome {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let r = ui.add(egui::Button::new(CLOSE).min_size(egui::vec2(72.0, 0.0)));
                 out.close = Some(r.rect);
-                out.close_clicked = r.clicked();
                 let c = ui.add(egui::Button::new(COPY).min_size(egui::vec2(72.0, 0.0)));
                 out.copy = Some(c.rect);
-                if c.clicked() {
-                    ui.ctx().copy_text(message.to_owned());
-                }
             });
         });
         ui.add_space(4.0);
@@ -86,16 +82,38 @@ pub fn draw_banner(ui: &mut Ui, message: &str, queued: usize) -> BannerOutcome {
             .max_height(max_h)
             .auto_shrink([false, true])
             .show(ui, |ui| {
-                let r = ui.add(
-                    Label::new(RichText::new(message).color(INK))
-                        .wrap()
-                        .selectable(true),
-                );
+                let r = ui.add(Label::new(RichText::new(message).color(INK)).wrap());
                 out.text = Some(r.rect);
             });
     });
     out.rect = Some(shown.response.rect);
     out
+}
+
+/// Clicks on the click-through banner's buttons: Copy copies the
+/// whole message (the banner stays), Close returns `true`. Any
+/// other click passes through to the skin under the overlay.
+pub fn banner_click(ctx: &Context, outcome: &BannerOutcome, message: &str) -> bool {
+    let (clicked, pos) = ctx.input(|i| {
+        (
+            i.pointer.any_click(),
+            i.pointer.interact_pos().or_else(|| i.pointer.latest_pos()),
+        )
+    });
+    if let Some(p) = pos {
+        if outcome.close.is_some_and(|r| r.contains(p))
+            || outcome.copy.is_some_and(|r| r.contains(p))
+        {
+            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if clicked {
+            if outcome.copy.is_some_and(|r| r.contains(p)) {
+                ctx.copy_text(message.to_owned());
+            }
+            return outcome.close.is_some_and(|r| r.contains(p));
+        }
+    }
+    false
 }
 
 impl App {
@@ -230,7 +248,7 @@ impl App {
         let area = egui::Area::new(Id::unique("orb_error_banner"))
             .order(Order::Middle)
             .fixed_pos(egui::pos2(content.min.x + 12.0, top))
-            .interactable(true);
+            .interactable(false);
         let mut outcome = BannerOutcome::default();
         area.show(ctx, |ui| {
             ui.set_width(width);
@@ -240,7 +258,12 @@ impl App {
         self.error_close = outcome.close;
         self.error_copy = outcome.copy;
         self.error_text = outcome.text;
-        if outcome.close_clicked {
+        // Ctrl/Cmd+C with the banner open copies the whole message
+        // (the click-through overlay has no drag selection)
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) {
+            ctx.copy_text(message.clone());
+        }
+        if banner_click(ctx, &outcome, &message) {
             self.dismiss_error();
         }
     }

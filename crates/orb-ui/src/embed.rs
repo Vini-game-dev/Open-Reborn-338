@@ -587,7 +587,7 @@ pub fn window_height(width: f32) -> f32 {
 
 /// The area a plugin's panel is fitted in (`View::fit`): the window `win` below the menu bar,
 /// less [`MARGIN_X`] left and right and [`MARGIN_Y`] above and below. Flush at the bottom
-/// (`MARGIN_Y` is 0), so while the status line shows the caller shrinks it by `STATUS_H`
+/// (`MARGIN_Y` is 0); messages float over it and reserve nothing (14/12)
 /// (`app::rack_areas`) — the bar must not cover the panel's bottom row.
 pub fn panel_area(win: Rect) -> Rect {
     Rect::from_min_max(
