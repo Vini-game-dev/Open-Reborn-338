@@ -476,14 +476,20 @@ pub struct Panel {
     pub sampler_song_bar: i32,
     /// The loaded sample of each instrument lane, by lane 0..=10 (BD..RC).
     pub sampler_samples: [Option<SampleRef>; 11],
+    /// The alternate samples (the kits' BD2/SD2/RS2/CP2), in
+    /// `rbs::SMPL_ALT_LANES` order: an ALT step on BD/SD/RS/CP plays
+    /// these. Empty on a kit with no alternates (a user lane, an old
+    /// song): the ALT step is then the strong hit it always was.
+    pub sampler_alt_samples: [Option<SampleRef>; 4],
     /// The kit bar's kit name (SMPL v4); empty on a song saved before the
     /// kit bar, shown as "User" when lanes carry samples.
     pub sampler_kit: String,
     /// The 707 row's page: 0 ORG (the level sliders), 1 PANEL 1 (tune/decay
     /// knobs), 2 PANEL 2 (the sequencer knobs). UI only, never saved.
     pub sampler_page: u8,
-    /// ALT edit mode: a step click writes the alternate (strong) value 2,
-    /// the red diagonal of the approved row. UI only, never saved.
+    /// ALT edit mode: a step click writes the alternate value 2 (the
+    /// lane's alternate sample where one is loaded, else the strong
+    /// hit), the red diagonal of the approved row. UI only, never saved.
     pub sampler_alt_mode: bool,
     /// The kit list overlay is open (UI only).
     pub sampler_kit_list: bool,
@@ -924,6 +930,7 @@ impl Panel {
             sampler_song: Vec::new(),
             sampler_song_bar: -1,
             sampler_samples: std::array::from_fn(|_| None),
+            sampler_alt_samples: std::array::from_fn(|_| None),
             sampler_kit: String::new(),
             sampler_page: 0,
             sampler_alt_mode: false,
@@ -1402,7 +1409,8 @@ impl Panel {
     /// modifiers (the 909's cycling, with the AC row's accent value 2).
     pub fn step_sampler_new_value(&self, step: usize, m: behavior::Mods) -> u8 {
         if self.sampler_alt_mode && self.sampler_inst > 0 {
-            // ALT: the alternate (strong) hit, value 2 (4 with flam), the
+            // ALT: the alternate hit, value 2 (4 with flam) — the lane's
+            // alternate sample where loaded, else the strong hit — the
             // red diagonal; clicking again clears it back to a plain hit.
             return match self.sampler_step(self.sampler_inst, step) {
                 2 => 0,
@@ -1701,8 +1709,17 @@ impl Panel {
     pub fn sampler_total_bytes(&self) -> usize {
         self.sampler_samples
             .iter()
+            .chain(self.sampler_alt_samples.iter())
             .filter_map(|s| s.as_ref().map(|s| s.bytes.len()))
             .sum()
+    }
+
+    /// Whether every alternate sample is loaded (a kit with alternates,
+    /// whole): a named kit without them is a song saved before the
+    /// alternates existed, and the app restores the kit (downloading
+    /// it if needed) so the ALT steps play the alternate samples.
+    pub fn sampler_alt_complete(&self) -> bool {
+        self.sampler_alt_samples.iter().all(|s| s.is_some())
     }
 
     /// Whether a sample of `bytes` more still fits under the cap.
@@ -1894,11 +1911,28 @@ impl Panel {
             let v = (i32::from(smpl.params[byte]) * 1000) / 127;
             self.knobs.insert(format!("ondamoler.{name}"), v);
         }
+        // the song's samples replace the row's whole: a lane (or an
+        // alternate) the song does not carry must not keep the previous
+        // song's sample
+        self.sampler_samples = std::array::from_fn(|_| None);
+        self.sampler_alt_samples = std::array::from_fn(|_| None);
         let mut skipped = Vec::new();
         for (i, lane) in smpl.lanes.iter().enumerate() {
             let Some(lane) = lane else { continue };
             if self.sampler_can_add(lane.bytes.len()) {
                 self.sampler_samples[i] = Some(SampleRef {
+                    name: lane.name.clone(),
+                    format: lane.format.clone(),
+                    bytes: std::sync::Arc::new(lane.bytes.clone()),
+                });
+            } else {
+                skipped.push(lane.name.clone());
+            }
+        }
+        for (i, lane) in smpl.alt.iter().enumerate() {
+            let Some(lane) = lane else { continue };
+            if self.sampler_can_add(lane.bytes.len()) {
+                self.sampler_alt_samples[i] = Some(SampleRef {
                     name: lane.name.clone(),
                     format: lane.format.clone(),
                     bytes: std::sync::Arc::new(lane.bytes.clone()),
@@ -1920,6 +1954,7 @@ impl Panel {
         self.sampler_song_bar = -1;
         self.sampler_enabled = true;
         self.sampler_samples = std::array::from_fn(|_| None);
+        self.sampler_alt_samples = std::array::from_fn(|_| None);
         self.sampler_kit = String::new();
         self.sampler_pattern = 0;
         self.sampler_bank = 0;

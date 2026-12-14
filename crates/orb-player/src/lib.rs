@@ -425,6 +425,8 @@ pub enum Command {
     StudioSpare(Box<studio::Studio>),
     /// A lane's sample (not a message of the original's): `Some` loads it — the lane's old
     /// wave, if any, goes back through the garbage queue — and `None` unloads it.
+    /// `lane` 0..=10 is a lane (BD..RC); 11..=14 is an alternate sample
+    /// slot (BD2/SD2/RS2/CP2, the ALT step's sound).
     StudioSample { lane: u8, wave: Option<Box<Wave>> },
     /// One dedicated-FX knob of a fixed instrument (the Reborn extension CCs,
     /// `docs/midi.md` §5): the process side patches the instrument's rack in the
@@ -1457,7 +1459,8 @@ impl Audio {
                 }
             }
             Command::StudioSample { lane, wave } => {
-                let lane = usize::from(lane).min(studio::sampler::LANES - 1);
+                let lane =
+                    usize::from(lane).min(studio::sampler::LANES + studio::sampler::ALT_COUNT - 1);
                 // The wave's Studio, built if absent: the first sample can arrive before any
                 // StudioSettings (the web's boot message rides a transport whose port only
                 // connects at the first gesture, which drops it), and a picked wave must not
@@ -1466,12 +1469,13 @@ impl Audio {
                     let studio = self.take_spare_studio();
                     self.target().frame.studio = Some(studio);
                 }
-                let old = self
-                    .target()
-                    .frame
-                    .studio
-                    .as_mut()
-                    .and_then(|s| s.sampler.replace(lane, wave));
+                let old = self.target().frame.studio.as_mut().and_then(|s| {
+                    if lane >= studio::sampler::LANES {
+                        s.sampler.replace_alt(lane - studio::sampler::LANES, wave)
+                    } else {
+                        s.sampler.replace(lane, wave)
+                    }
+                });
                 if let Some(old) = old {
                     self.throw(Garbage::Wave(old));
                 }

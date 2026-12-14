@@ -654,6 +654,15 @@ impl EditorApp {
         {
             main.doc.samples = app.panel.sampler_samples.clone();
         }
+        if main
+            .doc
+            .alt_samples
+            .iter()
+            .zip(app.panel.sampler_alt_samples.iter())
+            .any(|(a, b)| a != b)
+        {
+            main.doc.alt_samples = app.panel.sampler_alt_samples.clone();
+        }
     }
 
     /// The document's sampler samples onto a rebuilt panel: the song file's SMPL chunk
@@ -670,6 +679,11 @@ impl EditorApp {
         for (lane, sample) in main.doc.samples.iter().enumerate() {
             if let Some(sample) = sample {
                 app.panel.sampler_samples[lane] = Some(sample.clone());
+            }
+        }
+        for (slot, sample) in main.doc.alt_samples.iter().enumerate() {
+            if let Some(sample) = sample {
+                app.panel.sampler_alt_samples[slot] = Some(sample.clone());
             }
         }
     }

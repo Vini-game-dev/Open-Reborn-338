@@ -537,3 +537,83 @@ fn flam_type_uses_the_ms_table_not_the_legacy_param() {
     block(&mut sampler, &settings, 9.0, true);
     assert_eq!(sampler.log, vec![(0, 0.8)]);
 }
+
+/// The ALT step (Elton, 14/12): on BD/SD/RS/CP with the kit's alternate
+/// sample loaded (BD2/SD2/RS2/CP2) it plays that sample — a different
+/// sound at the plain hit's gain — and the flam re-trigger (value 4)
+/// plays it too. Without an alternate sample the ALT step stays the
+/// strong hit it was, and a lane with no alternate (LT) always does.
+#[test]
+fn an_alt_step_plays_the_alternate_sample() {
+    // BD plain on step 0, BD ALT on step 1: same gain, different wave.
+    let steps = [row(&[(tr909::BD, 1)]), row(&[(tr909::BD, 2)])];
+    let (mut sampler, settings) = setup(&steps);
+    sampler.replace(
+        0,
+        Some(Box::new(Wave {
+            frames: vec![[0.2, 0.2]; 50000],
+        })),
+    );
+    sampler.replace_alt(
+        0,
+        Some(Box::new(Wave {
+            frames: vec![[-0.6, -0.6]; 50000],
+        })),
+    );
+    let plain = block(&mut sampler, &settings, 0.0, true);
+    assert_eq!(sampler.log, vec![(0, 0.8)]);
+    assert!(plain[0].iter().any(|&x| x > 0.0), "the plain BD sounds");
+    sampler.log.clear();
+    // step 1 at tick 48; the plain voice still rings (a long constant),
+    // so stop first: the ALT block is the alternate alone.
+    sampler.stop();
+    for _ in 0..40 {
+        block(&mut sampler, &settings, 0.0, false); // drain the cut tail
+    }
+    sampler.log.clear();
+    let alt = block(&mut sampler, &settings, 48.0, true);
+    assert_eq!(sampler.log, vec![(0, 0.8)], "ALT is not the strong hit");
+    assert!(
+        alt[0].iter().any(|&x| x < 0.0) && alt[0].iter().all(|&x| x <= 0.0),
+        "the alternate sample (negative) sounds, not the plain BD"
+    );
+    // value 4: ALT with flam — both hits play the alternate.
+    let steps = [row(&[(tr909::SD, 4)])];
+    let (mut sampler, settings) = setup(&steps);
+    sampler.replace(
+        1,
+        Some(Box::new(Wave {
+            frames: vec![[0.2, 0.2]; 50000],
+        })),
+    );
+    sampler.replace_alt(
+        1,
+        Some(Box::new(Wave {
+            frames: vec![[-0.6, -0.6]; 50000],
+        })),
+    );
+    block(&mut sampler, &settings, 0.0, true);
+    for n in 1..=22 {
+        block(&mut sampler, &settings, n as f64 * 0.64, true);
+    }
+    assert_eq!(sampler.log.len(), 2, "the flam re-trigger fired");
+    assert_eq!(sampler.log[0], (1, 0.8));
+    // no alternate loaded: the ALT step is the strong hit, as before.
+    let steps = [row(&[(tr909::BD, 2), (tr909::LT, 2)])];
+    let (mut sampler, settings) = setup(&steps);
+    block(&mut sampler, &settings, 0.0, true);
+    assert_eq!(sampler.log, vec![(2, 2.0), (0, 2.0)]);
+    // an alternate on BD does not change LT's strong hit.
+    sampler.replace_alt(
+        0,
+        Some(Box::new(Wave {
+            frames: vec![[-0.6, -0.6]; 50000],
+        })),
+    );
+    sampler.stop();
+    sampler.log.clear();
+    block(&mut sampler, &settings, 48.0, true);
+    // step 1 is empty; wrap to step 0 of the next bar (16 steps x 48)
+    block(&mut sampler, &settings, 16.0 * 48.0, true);
+    assert_eq!(sampler.log, vec![(2, 2.0), (0, 0.8)]);
+}
