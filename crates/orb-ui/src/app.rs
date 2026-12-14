@@ -52,6 +52,14 @@ pub struct View {
 /// stays uniform, so the module never deforms.
 pub const FOCUS_MARGIN: f32 = 16.0;
 
+/// The desk around a single-machine plugin's row (points): much less than
+/// the standalone focus mode's [`FOCUS_MARGIN`], so the single's header
+/// (menu bar, transport strip and desk) is a smaller share of its window
+/// and no empty desk frames the instrument. The editor's window
+/// (`orb_plugin::editor::single_size`) is sized with this margin, so the
+/// row and its transport still fit at 1:1.
+pub const SINGLE_MARGIN: f32 = 6.0;
+
 /// The desk around the whole rack (points): the rack fit
 /// ([`View::fit_size_margined`]) leaves this margin on every side, so the
 /// panel never touches the window's edge — the bottom row (the RBR 707,
@@ -2414,8 +2422,18 @@ impl App {
                     layout,
                     // the focused module keeps a margin of desk on every side
                     // ([`FOCUS_MARGIN`]), so it fits whole on a phone instead of
-                    // filling the area edge to edge and cutting its right column
-                    View::fit_size(area.shrink(FOCUS_MARGIN), ppp, layout.size),
+                    // filling the area edge to edge and cutting its right column;
+                    // a single-machine plugin keeps only [`SINGLE_MARGIN`], its
+                    // window being sized for exactly that desk
+                    View::fit_size(
+                        area.shrink(if self.single_transport() {
+                            SINGLE_MARGIN
+                        } else {
+                            FOCUS_MARGIN
+                        }),
+                        ppp,
+                        layout.size,
+                    ),
                 )
             }
             None => (skin.clone(), layout, view),

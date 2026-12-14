@@ -346,7 +346,7 @@ field, `orb`, a JSON object (version 1):
 | `patterns` | the four pattern arrays as edited (303-1 and #2: 32 x 98 bytes; 808 and 909: 32 x 194), base64 |
 | `vintage` | the Vintage sound model |
 | `mod` | null for the built-in kit (never embedded); else `{name, sha256, data}`: the mod's INFO name, the SHA-256 of its bytes and the recrypted `.rbm`, base64 (the mods are 2.6 to 9.4 MB, so about 3.5 to 12.5 MB of text) |
-| `editor_size` | the editor window's size in logical points (section 10); absent: 656 x 532 (624 x 532 before task-234's side margins). A single discards a saved height at or past the rack minimum and one shorter than its transport window (656 x 221, section 14), so an old 656 x 169 single size reopens at 656 x 221 |
+| `editor_size` | the editor window's size in logical points (section 10); absent: 656 x 532 (624 x 532 before task-234's side margins). A single discards a saved height at or past the rack minimum and one shorter than its transport window (636 x 201, section 14), so an old 656 x 169 single size reopens at 636 x 201; exactly the old default 656 x 221 from before the smaller header migrates to 636 x 201, any other saved single size being kept |
 | `remote_enabled` | whether the Standard Mapping (Remote MIDI) is on; true in a fresh instance, false when absent in a restored state (section 8) |
 | `remote_channel` | the Standard Mapping's MIDI channel, 0-based (15: channel 16, the default and when absent); a section's channel (0..3, MIDI 1..4) restores as 15 with `last_error` set, the rest of the state kept (section 8) |
 | `mode` | `"song"`, `"latch"`, `"gate"` or `"note"` (section 4; a new rack: song, a new single: note) |
@@ -2245,7 +2245,13 @@ song sends nothing (it has no `.rbs` to build the tracks from); pattern switches
 notes or panel buttons (Latch/Gate) are not followed — the tracks are the song as edited, as
 the export; across a song load while playing, the notes may briefly mismatch (the output is
 silenced while the new song is pending). While it is on, the editor's status line says
-what it is doing instead of staying silent: the prepared note count and "dê Play no
+what it is doing instead of staying silent (in a single, the same line sits
+permanently in the header plate of its transport strip, under the machine's
+name — RBR 303-1/303-2, RBR 808, RBR 909 or RBR 707 — over two lines, a long
+line compacted to fit them with its instruction and reason kept, and reads
+"Enviar notas: desligado" while the output is off; the Bar display reads
+"--" with an empty third cell while the host gives no position, never a
+ghost "--8"): the prepared note count and "dê Play no
 Ableton" while the host transport is stopped, a warning that the panel's own Play
 (preview) does not send, "sem música .rbs carregada" when there is no song to build
 from, "Enviando notas p/ faixa" while the host plays, and the count of sends the host

@@ -4956,7 +4956,7 @@ pub const GR_COLORS: [&str; 9] = ["g", "g", "g", "y", "y", "y", "r", "r", "r"];
 
 // ---------------------------------------------------------------- seven-segment digits
 
-const SEG: [(char, &str); 11] = [
+const SEG: [(char, &str); 12] = [
     ('0', "abcdef"),
     ('1', "bc"),
     ('2', "abged"),
@@ -4968,6 +4968,10 @@ const SEG: [(char, &str); 11] = [
     ('8', "abcdefg"),
     ('9', "abcdfg"),
     (' ', ""),
+    // the dash of a display with no value ("--", the plugin transport's Bar
+    // while the host gives no position): the middle segment alone, and no
+    // faint unlit segments around it, so it never reads as a ghost 8
+    ('-', "g"),
 ];
 
 /// The seven segments of a 9 x 16 digit cell at (x, y): (name, path).
@@ -5014,22 +5018,23 @@ fn seg_paths(x: f32, y: f32) -> [(char, String); 7] {
     ]
 }
 
-/// The 11 frames of a seven-segment digit, 9 x 16: 0..9 and blank. The unlit segments stay
-/// faintly visible (a blank is the disabled display); the lit ones glow. The cell is skewed 5
-/// degrees about its middle row and carries the glass's sheen.
+/// The 12 frames of a seven-segment digit, 9 x 16: 0..9, blank and the dash. The unlit
+/// segments stay faintly visible (a blank is the disabled display); the lit ones glow. The
+/// dash has no unlit segments: a display with no value reads "--", never a ghost "888".
+/// The cell is skewed 5 degrees about its middle row and carries the glass's sheen.
 fn digits(out: &mut Vec<Part>) {
     for (c, lit) in SEG {
-        let name = if c == ' ' {
-            "seg_blank".to_string()
-        } else {
-            format!("seg_{c}")
+        let name = match c {
+            ' ' => "seg_blank".to_string(),
+            '-' => "seg_dash".to_string(),
+            c => format!("seg_{c}"),
         };
         out.push(Part::with_bleed(name, 9.0, 16.0, 2.0, |s| {
             let (mut off, mut on) = (Vec::new(), Vec::new());
             for (k, d) in seg_paths(0.0, 0.0) {
                 if lit.contains(k) {
                     on.push(d);
-                } else {
+                } else if c != '-' {
                     off.push(d);
                 }
             }

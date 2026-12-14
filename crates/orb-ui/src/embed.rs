@@ -379,6 +379,174 @@ pub fn host_position(s: &Snapshot) -> Option<i32> {
     Some(s.tick.max(0) / BAR_TICKS + 1)
 }
 
+/// The Bar display's three cells as part names (`None`: paint nothing):
+/// the bar's digits, or "--" and a truly empty third cell while the host
+/// gives no position ([`host_position`] is `None`) — never a blank cell's
+/// faint unlit segments there, which read as a ghost "8" after the dashes
+/// and look like a value ("--8").
+pub fn bar_cells(position: Option<i32>) -> [Option<String>; 3] {
+    match position {
+        None => [
+            Some("seg_dash".to_string()),
+            Some("seg_dash".to_string()),
+            None,
+        ],
+        Some(_) => crate::behavior::digit_frames(position, 3)
+            .into_iter()
+            .map(|d| Some(d.map_or("seg_blank".to_string(), |d| format!("seg_{d}"))))
+            .collect::<Vec<_>>()
+            .try_into()
+            .expect("three cells"),
+    }
+}
+
+/// The name on a single-machine plugin's header plate, by its row: the
+/// machine it is (the sampler's row is the RBR 707's).
+pub fn single_name(row: usize) -> &'static str {
+    ["RBR 303-1", "RBR 303-2", "RBR 808", "RBR 909", "RBR 707"]
+        .get(row)
+        .copied()
+        .unwrap_or("Reborn 338")
+}
+
+/// The single's permanent header status: the live hint while it lasts,
+/// else the live MIDI output's line, else whether "Enviar notas p/
+/// faixa" is on at all — the header never sits empty, and the single
+/// needs no status bar under its row for it. The plate holds two lines
+/// ([`SINGLE_HEADER_STATUS_PT`] in [`SINGLE_HEADER_TEXT_W`]), so a long
+/// line is compacted by [`single_header_compact`] instead of clipped:
+/// the instruction and the reason survive, the rack's status bar keeps
+/// the full text.
+pub fn single_header_status(
+    hint: Option<String>,
+    status: Option<String>,
+    midi_out: bool,
+) -> String {
+    match hint.or(status) {
+        Some(text) => single_header_compact(text),
+        None if midi_out => "Enviar notas: ligado".to_string(),
+        None => "Enviar notas: desligado".to_string(),
+    }
+}
+
+/// A long status/hint line shortened for the header plate's two lines,
+/// keeping its instruction and reason (the count, the parameter, what to
+/// do); a line that already fits is kept as it is. The texts are the
+/// editor's (`orb_plugin::editor`: the live hint and the MIDI output's
+/// status); an unrecognized long line passes through and the plate's
+/// clip is its last resort.
+fn single_header_compact(text: String) -> String {
+    // a contained fault, alone or ahead of the MIDI line: the fault and
+    // its remedy are the whole message (the output is silenced anyway)
+    if let Some(rest) = text.strip_prefix("Erro interno contido (")
+        && let Some((count, _)) = rest.split_once(')')
+    {
+        return format!("Erro interno contido ({count}): desative e reative o plugin na DAW");
+    }
+    if let Some(rest) =
+        text.strip_prefix("MIDI Learn: mova um controle da controladora para ligar em ")
+        && let Some(name) = rest.strip_suffix(" (Options > MIDI ao vivo cancela).")
+    {
+        return format!("MIDI Learn: mova um controle p/ ligar em {name} (Options cancela).");
+    }
+    if text.starts_with("Nota recebida em Song Mode:") {
+        return "Song Mode: nota transpõe o pattern (36 = tom escrito). \
+                P/ tocar, Note Mode."
+            .to_string();
+    }
+    if text.starts_with("Nota recebida, mas em Song Mode") {
+        return "Song Mode: o teclado não dispara a bateria. \
+                P/ tocar, mude p/ Note Mode."
+            .to_string();
+    }
+    if let Some(error) =
+        text.strip_prefix("Enviar notas ligado, mas não deu para preparar as notas: ")
+    {
+        return format!("Enviar notas: erro ao preparar — {error}");
+    }
+    text.replace(
+        ", mas o Play do painel não envia — dê Play no Ableton",
+        ": Play do painel não envia — Play no Ableton",
+    )
+    .replace("Enviar notas ligado (", "Enviar notas (")
+    .replace("ligado, mas sem música", "ligado, sem música")
+    .replace("; o host descartou ", "; descartou ")
+}
+
+/// The single's header plate on its transport strip (strip pixels, the
+/// plate at x 0): the stretch right of the mode selector, which used to
+/// sit empty. An engraved plate with the machine's name
+/// ([`single_name`]) and, under it, the permanent status
+/// ([`single_header_status`]) over two lines, so the header says which
+/// instrument this is and what the live output is doing without a
+/// status bar.
+pub const SINGLE_HEADER: (f32, f32, f32, f32) = (362.0, 3.0, 224.0, 44.0);
+
+/// The header plate's text width (points): the plate less the screw
+/// columns at its edges.
+pub const SINGLE_HEADER_TEXT_W: f32 = SINGLE_HEADER.2 - 22.0;
+
+/// The header status's font size (points): two lines of it fit under the
+/// name inside the plate (the test lays the longest lines out at this
+/// size in [`SINGLE_HEADER_TEXT_W`] and counts the rows).
+pub const SINGLE_HEADER_STATUS_PT: f32 = 9.0;
+
+fn single_header(ui: &Ui, view: &View, row: usize, status: &str) {
+    let (x, y, w, h) = SINGLE_HEADER;
+    let plate = view.rect(x, y, w, h);
+    let painter = ui.painter();
+    let s = view.scale;
+    painter.rect_filled(plate, 3.0 * s, Color32::from_rgb(0x1d, 0x23, 0x28));
+    painter.rect_stroke(
+        plate,
+        3.0 * s,
+        egui::Stroke::new(s, Color32::from_rgb(0x49, 0x55, 0x5f)),
+        egui::StrokeKind::Inside,
+    );
+    // a screw in each corner of the plate
+    for cx in [plate.min.x + 7.0 * s, plate.max.x - 7.0 * s] {
+        for cy in [plate.min.y + 7.0 * s, plate.max.y - 7.0 * s] {
+            painter.circle_filled(
+                Pos2::new(cx, cy),
+                2.2 * s,
+                Color32::from_rgb(0x6b, 0x76, 0x80),
+            );
+            painter.circle_stroke(
+                Pos2::new(cx, cy),
+                2.2 * s,
+                egui::Stroke::new(0.7 * s, Color32::from_rgb(0x12, 0x16, 0x1a)),
+            );
+        }
+    }
+    let text_x = plate.min.x + 11.0 * s;
+    let text_w = SINGLE_HEADER_TEXT_W * s;
+    let name = painter.layout_no_wrap(
+        single_name(row).to_string(),
+        egui::FontId::proportional(12.5 * s),
+        Color32::from_rgb(0xed, 0xf1, 0xf3),
+    );
+    painter.galley(
+        Pos2::new(text_x, plate.min.y + 2.0 * s),
+        name,
+        Color32::WHITE,
+    );
+    // the status over two lines under the name, clipped to the plate
+    // (the compacted lines fit; the clip is only a last resort)
+    let galley = painter.layout(
+        status.to_string(),
+        egui::FontId::proportional(SINGLE_HEADER_STATUS_PT * s),
+        Color32::from_rgb(0xb8, 0xd8, 0xc0),
+        text_w,
+    );
+    let clip = Rect::from_min_max(
+        Pos2::new(text_x, plate.min.y + 18.5 * s),
+        Pos2::new(text_x + text_w, plate.max.y - 2.0 * s),
+    );
+    painter
+        .with_clip_rect(clip)
+        .galley(clip.min, galley, Color32::WHITE);
+}
+
 /// The Sync and MIDI LEDs (panel pixels): the transport's rectangles of docs/ui_spec.md
 /// section 3 moved by 16.
 pub const SYNC_LED: (f32, f32, f32, f32) = (55.0, 2.0, 11.0, 11.0);
@@ -642,6 +810,16 @@ impl App {
     /// its strip reserved by that same frame's fit instead of the bar
     /// covering the panel's bottom row for one frame.
     pub(crate) fn midi_out_status_refresh(&mut self) {
+        // a single shows the line permanently in its header plate
+        // (`single_header`), so the status bar under its row stays for
+        // the panel's own messages and never shrinks the single's fit
+        if self.single_transport() {
+            if self.status.is_some() && self.status == self.midi_out_status {
+                self.status = None;
+            }
+            self.midi_out_status = None;
+            return;
+        }
         let hint = self.plugin.as_ref().and_then(|p| p.embed.live_hint());
         let live = hint.or_else(|| self.plugin.as_ref().and_then(|p| p.embed.midi_out_status()));
         if self.status.is_none() || self.status == self.midi_out_status {
@@ -713,6 +891,7 @@ impl App {
         // on a single's transport strip the plate starts at x 0, not the
         // rack transport's x 16: the mode selector, Bar and LEDs follow it
         let dx = if self.single_transport() { -16.0 } else { 0.0 };
+        let single_row = self.single_transport().then_some(self.focus).flatten();
         self.mode_selector(ui, view, dx);
         let snap = self.link.as_mut().map(|l| *l.player().snapshot());
         let Some(p) = &mut self.plugin else {
@@ -725,14 +904,21 @@ impl App {
             let ((x, y, w, h), n) = (PLUGIN_BAR, 3);
             let x = x + dx;
             let x0 = x + (w - 9.0 * n as f32) / 2.0;
-            for (i, d) in crate::behavior::digit_frames(p.position, n)
-                .into_iter()
-                .enumerate()
-            {
-                let r = view.rect(x0 + 9.0 * i as f32, y, 9.0, h);
-                let f = d.map_or("seg_blank".to_string(), |d| format!("seg_{d}"));
-                crate::app::paint_part(ui, &f, r);
+            for (i, f) in bar_cells(p.position).into_iter().enumerate() {
+                // a `None` cell paints nothing at all: no faint segments
+                if let Some(f) = f {
+                    let r = view.rect(x0 + 9.0 * i as f32, y, 9.0, h);
+                    crate::app::paint_part(ui, &f, r);
+                }
             }
+        }
+        if let Some(row) = single_row {
+            let status = single_header_status(
+                p.embed.live_hint(),
+                p.embed.midi_out_status(),
+                p.embed.midi_out(),
+            );
+            single_header(ui, view, row, &status);
         }
         if let Some(m) = midi {
             if p.midi_seen.is_some_and(|seen| seen != m) {
@@ -1022,6 +1208,160 @@ mod tests {
         assert_eq!(host_position(&s), Some(1));
         s.tick = 0;
         assert_eq!(host_position(&s), Some(1));
+    }
+
+    #[test]
+    fn the_bar_without_a_position_reads_dashes_not_a_ghost_888() {
+        // "--" and a third cell that paints nothing: no faint unlit
+        // segments, so it never reads "--8"
+        assert_eq!(
+            bar_cells(None),
+            [
+                Some("seg_dash".to_string()),
+                Some("seg_dash".to_string()),
+                None
+            ]
+        );
+        assert_eq!(
+            bar_cells(Some(5)),
+            [
+                Some("seg_blank".to_string()),
+                Some("seg_blank".to_string()),
+                Some("seg_5".to_string())
+            ]
+        );
+        assert_eq!(
+            bar_cells(Some(123)),
+            [
+                Some("seg_1".to_string()),
+                Some("seg_2".to_string()),
+                Some("seg_3".to_string())
+            ]
+        );
+        // the dash part exists and is a digit cell
+        let dash = crate::art::part("seg_dash").expect("the dash part");
+        assert_eq!((dash.w, dash.h), (9.0, 16.0));
+    }
+
+    #[test]
+    fn the_single_header_names_the_machine_and_always_has_a_status() {
+        assert_eq!(single_name(0), "RBR 303-1");
+        assert_eq!(single_name(1), "RBR 303-2");
+        assert_eq!(single_name(2), "RBR 808");
+        assert_eq!(single_name(3), "RBR 909");
+        assert_eq!(single_name(4), "RBR 707");
+        // the plate fills the strip right of the mode labels (they end
+        // at 352.5) and stays inside the 592 x 50 plate: no empty stretch
+        let (x, y, w, h) = SINGLE_HEADER;
+        assert!(x >= 352.5 && x + w <= 592.0 && y >= 0.0 && y + h <= 50.0);
+        assert_eq!(
+            single_header_status(None, None, false),
+            "Enviar notas: desligado"
+        );
+        assert_eq!(
+            single_header_status(None, None, true),
+            "Enviar notas: ligado"
+        );
+        assert_eq!(
+            single_header_status(None, Some("Enviando notas".into()), true),
+            "Enviando notas"
+        );
+        assert_eq!(
+            single_header_status(Some("dica".into()), Some("Enviando notas".into()), true),
+            "dica"
+        );
+    }
+
+    /// The longest lines the editor hands the header (the fault ahead of
+    /// the MIDI line, an armed Learn with a long parameter name, the
+    /// Song Mode keyboard hints, "Enviar notas" with its reasons and
+    /// the dropped count) compact to at most the plate's two lines at
+    /// the plate's font and text width, measured with egui's own layout
+    /// (the app installs no other font): nothing is clipped away.
+    #[test]
+    fn the_single_header_long_lines_fit_its_two_lines() {
+        let cases: [(Option<String>, Option<String>); 7] = [
+            (
+                None,
+                Some(
+                    "Erro interno contido (3x): o plugin foi silenciado por \
+                     segurança — desative e reative o plugin na DAW; Enviar \
+                     notas ligado (1234 notas preparadas) — dê Play no Ableton"
+                        .into(),
+                ),
+            ),
+            (
+                Some(
+                    "MIDI Learn: mova um controle da controladora para ligar \
+                     em Channel 16 Distortion (Options > MIDI ao vivo cancela)."
+                        .into(),
+                ),
+                None,
+            ),
+            (
+                Some(
+                    "Nota recebida em Song Mode: ela transpõe o pattern do 303 \
+                     enquanto estiver segurada (nota 36 é o tom escrito). Para \
+                     tocar o instrumento, mude para Note Mode."
+                        .into(),
+                ),
+                None,
+            ),
+            (
+                Some(
+                    "Nota recebida, mas em Song Mode o teclado não dispara a \
+                     bateria. Para tocar, mude para Note Mode."
+                        .into(),
+                ),
+                None,
+            ),
+            (
+                None,
+                Some(
+                    "Enviar notas ligado (1234 notas), mas o Play do painel \
+                     não envia — dê Play no Ableton; o host descartou 12 eventos"
+                        .into(),
+                ),
+            ),
+            (
+                None,
+                Some(
+                    "Enviar notas ligado, mas sem música .rbs carregada — \
+                     abra uma música; o host descartou 12 eventos"
+                        .into(),
+                ),
+            ),
+            (
+                None,
+                Some(
+                    "Enviar notas ligado, mas não deu para preparar as notas: \
+                     not a valid .rbs song: unexpected end of file"
+                        .into(),
+                ),
+            ),
+        ];
+        let ctx = egui::Context::default();
+        let mut laid = Vec::new();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            for (hint, status) in &cases {
+                let text = single_header_status(hint.clone(), status.clone(), true);
+                let galley = ui.painter().layout(
+                    text.clone(),
+                    egui::FontId::proportional(SINGLE_HEADER_STATUS_PT),
+                    Color32::WHITE,
+                    SINGLE_HEADER_TEXT_W,
+                );
+                laid.push((text, galley.rows.len(), galley.size().y));
+            }
+        });
+        out.textures_delta.clear();
+        // the status clip under the name: plate height less the name's
+        // band (18.5) and the bottom inset (2)
+        let clip_h = SINGLE_HEADER.3 - 18.5 - 2.0;
+        for (text, rows, height) in laid {
+            assert!(rows <= 2, "{rows} rows in the plate: {text:?}");
+            assert!(height <= clip_h, "{height} > {clip_h}: {text:?}");
+        }
     }
 
     /// The 808's sounding: `mask`, `ac` and the hit counts of sounds 0 and 1.
