@@ -993,9 +993,7 @@ impl App {
                         .and_then(|t| import(&t))
                     {
                         Ok(map) => self.controller_apply(&map),
-                        Err(e) => {
-                            self.controller_ui.message = Some(format!("Import failed: {e}"))
-                        }
+                        Err(e) => self.controller_ui.message = Some(format!("Import failed: {e}")),
                     }
                 }
             }
@@ -1181,7 +1179,10 @@ mod tests {
             WEB_NOTE.contains("in the plugin, map choice is manual"),
             "{WEB_NOTE}"
         );
-        assert!(!WEB_NOTE.contains("Live PA and in the plugin"), "{WEB_NOTE}");
+        assert!(
+            !WEB_NOTE.contains("Live PA and in the plugin"),
+            "{WEB_NOTE}"
+        );
     }
 
     #[test]

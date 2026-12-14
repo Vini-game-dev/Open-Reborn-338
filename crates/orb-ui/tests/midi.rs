@@ -207,7 +207,7 @@ fn midi_window_opens_from_the_menu_command() {
             })
             .collect();
     }
-    for needle in ["MIDI", "Device scanner", "Playing live"] {
+    for needle in ["MIDI", "Device scanner", "Play live"] {
         assert!(
             shown.iter().any(|t| t.contains(needle)),
             "the window shows {needle}: {shown:?}"

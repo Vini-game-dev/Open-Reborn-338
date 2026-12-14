@@ -441,10 +441,11 @@ fn single_header_compact(text: String) -> String {
     if let Some(rest) = text.strip_prefix("Contained internal error (")
         && let Some((count, _)) = rest.split_once(')')
     {
-        return format!("Contained internal error ({count}): disable and re-enable the plugin in the DAW");
+        return format!(
+            "Contained internal error ({count}): disable and re-enable the plugin in the DAW"
+        );
     }
-    if let Some(rest) =
-        text.strip_prefix("MIDI Learn: move a controller control to bind it to ")
+    if let Some(rest) = text.strip_prefix("MIDI Learn: move a controller control to bind it to ")
         && let Some(name) = rest.strip_suffix(" (Options > Live MIDI cancels).")
     {
         return format!("MIDI Learn: move a control to bind it to {name} (Options cancels).");
@@ -571,7 +572,7 @@ pub const MARGIN_X: f32 = 16.0;
 pub const MARGIN_Y: f32 = 0.0;
 
 /// The smallest scale the corner asks for: half the panel. This floor is separate from the
-/// host's minimum window (`layout::MIN_WINDOW_W/H`, 536 x 485, enforced by `adjust_logical`).
+/// host's minimum window (`layout::MIN_WINDOW_W/H`, 536 x 580, enforced by `adjust_logical`).
 pub const MIN_SCALE: f32 = 0.5;
 
 /// While the editor is open, the panel is drawn at least this often, so that the LEDs follow

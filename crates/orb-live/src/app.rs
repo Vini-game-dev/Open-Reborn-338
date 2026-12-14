@@ -513,10 +513,7 @@ impl LiveApp {
                 self.test_parser
                     .feed(event.time_us, &event.bytes, &mut msgs);
                 for timed in msgs {
-                    self.status = Some(format!(
-                        "Map test · {}: {:?}",
-                        event.source, timed.event
-                    ));
+                    self.status = Some(format!("Map test · {}: {:?}", event.source, timed.event));
                 }
             }
             let (statuses, p) = self.perf.feed(&event.source, event.time_us, &event.bytes);
@@ -1991,11 +1988,20 @@ mod tests {
             assert!(html.contains(needle), "live.html: {needle}");
         }
         let web = include_str!("web.rs");
-        assert!(web.contains("live-error-text"), "web panic shows the banner");
-        assert!(web.contains("stopped because of an internal error"), "panic in English");
+        assert!(
+            web.contains("live-error-text"),
+            "web panic shows the banner"
+        );
+        assert!(
+            web.contains("stopped because of an internal error"),
+            "panic in English"
+        );
         let main = include_str!("main.rs");
         assert!(main.contains("crash::install"), "native crash hook");
         assert!(main.contains("crash::fatal_box"), "fatal window with a box");
-        assert!(main.contains("could not open the window"), "fatal in English");
+        assert!(
+            main.contains("could not open the window"),
+            "fatal in English"
+        );
     }
 }

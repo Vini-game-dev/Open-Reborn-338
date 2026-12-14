@@ -489,11 +489,7 @@ fn learn_ui(
     ui.horizontal(|ui| {
         ui.radio_value(&mut ui_state.learn_pick, LearnPick::Knob, "Knob");
         ui.radio_value(&mut ui_state.learn_pick, LearnPick::Button, "Button/pad");
-        ui.radio_value(
-            &mut ui_state.learn_pick,
-            LearnPick::Anchor,
-            "Note anchor",
-        );
+        ui.radio_value(&mut ui_state.learn_pick, LearnPick::Anchor, "Note anchor");
     });
     if ui_state.learn_pick == LearnPick::Anchor {
         let mut instrument = ui_state.anchor_instrument;

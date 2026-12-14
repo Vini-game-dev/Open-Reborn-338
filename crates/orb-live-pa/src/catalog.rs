@@ -348,10 +348,7 @@ pub async fn download_bytes(url: &str) -> Result<Vec<u8>, String> {
             .dyn_into()
             .map_err(|_| "is not a response".to_string())?;
         if !resp.ok() {
-            return Err(format!(
-                "{url}: the server answered HTTP {}",
-                resp.status()
-            ));
+            return Err(format!("{url}: the server answered HTTP {}", resp.status()));
         }
         let buf = JsFuture::from(resp.array_buffer().map_err(|e| format!("{e:?}"))?)
             .await

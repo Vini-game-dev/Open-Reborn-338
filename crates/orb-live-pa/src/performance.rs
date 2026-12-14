@@ -130,12 +130,8 @@ impl Instance {
         self.song = Some(song);
         self.source = Some(source);
         self.samples = samples;
-        Ok((!studio_load.skipped.is_empty()).then(|| {
-            format!(
-                "707: samples skipped ({})",
-                studio_load.skipped.join(", ")
-            )
-        }))
+        Ok((!studio_load.skipped.is_empty())
+            .then(|| format!("707: samples skipped ({})", studio_load.skipped.join(", "))))
     }
 
     /// Draw the Classic rack into `rect`.

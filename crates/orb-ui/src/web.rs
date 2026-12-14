@@ -3080,10 +3080,7 @@ impl crate::app::App {
                 Err(e) => {
                     self.autosave_clock.ok = false;
                     self.autosave_clock.failed_hash = h;
-                    self.notify(
-                        "autosave",
-                        format!("Autosave failed (storage full?): {e}"),
-                    );
+                    self.notify("autosave", format!("Autosave failed (storage full?): {e}"));
                 }
             }
         }

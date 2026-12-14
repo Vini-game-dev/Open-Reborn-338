@@ -662,11 +662,11 @@ mod tests {
         let glow = eframe::Error::NoGlutinConfigs(Default::default(), "no OpenGL".into());
         let t = start_error_text(&[(Renderer::Wgpu, device_lost()), (Renderer::Glow, glow)]);
         assert!(
-            t.starts_with("Reborn 338 could not open the window.\n\nCom wgpu: "),
+            t.starts_with("Reborn 338 could not open the window.\n\nWith wgpu: "),
             "{t}"
         );
         assert!(t.contains(&device_lost().to_string()), "{t}");
-        assert!(t.contains("\n\nCom OpenGL (glow): "), "{t}");
+        assert!(t.contains("\n\nWith OpenGL (glow): "), "{t}");
         assert!(t.contains("no OpenGL"), "{t}");
         assert!(t.contains("ORB_RENDERER"), "{t}");
         assert!(!t.contains("WGPU_BACKEND"), "{t}");

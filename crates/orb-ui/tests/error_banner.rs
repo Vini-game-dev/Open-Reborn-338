@@ -466,7 +466,10 @@ fn the_message_is_copyable_and_the_banner_clicks_through() {
     let banner = h.app.error_banner_rect().expect("the banner is drawn");
     h.app.panel.events.clear();
     h.click(banner.center());
-    assert!(h.app.error_open(), "a click on the banner does not close it");
+    assert!(
+        h.app.error_open(),
+        "a click on the banner does not close it"
+    );
     // the copy shortcut (Ctrl/Cmd+C: Event::Copy) copies the message
     let c = Modifiers {
         command: true,

@@ -366,7 +366,7 @@ mod tests {
         let p = contribution_plan(&f, "eu", "eu/rb-songs", "contrib-a", "abc", None, b"x").unwrap();
         assert_eq!(p.len(), 4);
         assert!(p[3].url.ends_with("/pulls"));
-        assert!(p[3].body["body"].as_str().unwrap().contains("Autor: Eu"));
+        assert!(p[3].body["body"].as_str().unwrap().contains("Author: Eu"));
         assert!(
             direct_save(
                 &GithubForm {

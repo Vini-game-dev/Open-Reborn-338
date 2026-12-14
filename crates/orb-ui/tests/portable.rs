@@ -201,7 +201,7 @@ fn a_damaged_local_file_is_an_error_and_never_falls_back() {
     fs::write(local.join(NAME), "songs_dir = = broken\n").unwrap();
     let s = Settings::load_resolved(Some(&local), Some(user.clone()));
     let e = s.load_error.expect("an error to show");
-    assert!(e.contains(NAME) && e.contains("danificado"), "{e}");
+    assert!(e.contains(NAME) && e.contains("damaged"), "{e}");
     assert_eq!(s.songs_dir, None);
     assert_eq!(
         fs::read_to_string(local.join(NAME)).unwrap(),

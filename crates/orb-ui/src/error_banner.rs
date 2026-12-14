@@ -13,7 +13,9 @@
 //! function. A fatal error (panic, a window that does not open) has no frame for a
 //! banner and follows its own path (`crash`, web page), also in English.
 
-use egui::{self, Align, Context, Frame, Id, Label, Layout, Margin, Order, RichText, Stroke, Ui};
+use egui::{
+    self, Align, Context, Frame, Id, Label, Layout, Margin, Order, RichText, Sense, Stroke, Ui,
+};
 
 use crate::app::App;
 use crate::menu::MENU_H;
@@ -48,6 +50,8 @@ pub struct BannerOutcome {
 /// non-interactive, so clicks pass through to the skin below — only
 /// Copy/Close respond, checked by hand in [`banner_click`].
 pub fn draw_banner(ui: &mut Ui, message: &str, queued: usize) -> BannerOutcome {
+    // click-through: no widget inside senses a click (see the buttons below)
+    ui.style_mut().interaction.selectable_labels = false;
     let mut out = BannerOutcome::default();
     let frame = Frame::new()
         .fill(SLATE_DARK)
@@ -68,9 +72,17 @@ pub fn draw_banner(ui: &mut Ui, message: &str, queued: usize) -> BannerOutcome {
                 );
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let r = ui.add(egui::Button::new(CLOSE).min_size(egui::vec2(72.0, 0.0)));
+                let r = ui.add(
+                    egui::Button::new(CLOSE)
+                        .min_size(egui::vec2(72.0, 0.0))
+                        .sense(Sense::hover()),
+                );
                 out.close = Some(r.rect);
-                let c = ui.add(egui::Button::new(COPY).min_size(egui::vec2(72.0, 0.0)));
+                let c = ui.add(
+                    egui::Button::new(COPY)
+                        .min_size(egui::vec2(72.0, 0.0))
+                        .sense(Sense::hover()),
+                );
                 out.copy = Some(c.rect);
             });
         });
@@ -82,7 +94,11 @@ pub fn draw_banner(ui: &mut Ui, message: &str, queued: usize) -> BannerOutcome {
             .max_height(max_h)
             .auto_shrink([false, true])
             .show(ui, |ui| {
-                let r = ui.add(Label::new(RichText::new(message).color(INK)).wrap());
+                let r = ui.add(
+                    Label::new(RichText::new(message).color(INK))
+                        .wrap()
+                        .selectable(false),
+                );
                 out.text = Some(r.rect);
             });
     });
