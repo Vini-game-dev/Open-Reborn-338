@@ -1129,13 +1129,13 @@ read, and what it leaves out.
   text. egui-winit turns
   Ctrl/Cmd+X, C and V into egui's Cut, Copy and Paste events without a key event;
   `App::pattern_keys` takes them, and Ctrl/Cmd+D and Z, only where the panel takes keys (no text
-  field focused, no browser, prompt or error box open), and leaves Cut and Copy to a window's
+  field focused, no browser or prompt open (the error banner blocks nothing)), and leaves Cut and Copy to a window's
   selected text. Ctrl/Cmd+E (the focused row's pattern editor: Edit > 303-1 or 303-2 Pattern
   Editor... with that 303 focused, section 23, Edit > 808 Pattern Editor... with the 808
   focused, section 24, Edit > 909 Pattern Editor... with the 909 focused, section 25) is taken
   in the
   standalone app by `App::show` with Ctrl/Cmd+F and G: also while a text field has the focus,
-  but not while the browser, the prompt or the error box is open. Edit > Paste Pattern asks for
+  but not while the browser or the prompt is open. Edit > Paste Pattern asks for
   the system clipboard
   (`ViewportCommand::RequestPaste`), so it takes the path of Ctrl/Cmd+V. A press on an open menu
   or a window over the panel does not move the row focus (`App::focus_click`).
@@ -1145,7 +1145,7 @@ read, and what it leaves out.
     egui-baseview both write it to the system clipboard), from the pattern's bytes as the
     link holds them (`Link::pattern`: 98 bytes for a 303, 194 for an 808 or a 909). A 303 tone
     no note name stands for (above 24, or above 12 with "up"; only a crafted file holds one)
-    is not copied: the status line says "303-1: A1 cannot be copied: step N: ...".
+    is not copied: the error banner says "303-1: A1 não pode ser copiado: step N: ...".
   - **Paste** gets the text from egui's Paste event (Ctrl/Cmd+V, the standalone's Edit menu), or
     reads the system clipboard directly (`Clipboard::System`, arboard) where egui gives no
     event: the plugin's Edit menu (egui-baseview reads the clipboard on a paste key only, which
@@ -1154,12 +1154,12 @@ read, and what it leaves out.
     until the standalone binary (`main.rs`) and the plugin's editor (`EditorApp`) switch it to
     the system's, so no test touches the real clipboard; two apps of a test share one memory
     clipboard (`tests/pattern_clipboard.rs`).
-  - **Refusals**: nothing is written, and the status line says "The clipboard holds no
-    pattern" (no JSON, or JSON that is neither a pattern document nor a bare pattern object:
+  - **Refusals**: nothing is written, and the error banner says "A área de transferência
+    não tem nenhum pattern" (no JSON, or JSON that is neither a pattern document nor a bare pattern object:
     the clipboard holds something else; the version 1 text of task-287 is such, the user's
-    decision of 2026-11-30: no compatibility), "The clipboard holds a 909 pattern" (a valid
+    decision of 2026-11-30: no compatibility), "A área de transferência tem um pattern 909" (a valid
     pattern of another device: a 303 pattern pastes into either 303 row, an 808 or a 909 only
-    into its own), or "The clipboard's pattern is not valid: <path>: <reason>" (another
+    into its own), or "O pattern da área de transferência não é válido: <path>: <reason>" (another
     schema version, a wrong device, an unknown key, a key written twice, a value out of range,
     not 16 steps). The check covers every value before the one `write_pattern` (with Undo, as
     before), so there is never a partial pattern.
@@ -1256,8 +1256,7 @@ starts with it open. The panel takes no key or click while a browser is open. Th
   between 300 and 620, so the margin holds at any width) and 382 (Open, Choose) or 405 (Save,
   Export) high at the minimum (they grow with the window, so they do not set it), About 464 x 254,
   Mod Information 400 x 313 (425 high with a long missing-mod notice; max size the window less
-  the margins), the unsaved-changes prompt 346 x 175 with a long song name, the error box
-  404 x 98 (with 12 lines of long message 406 x 388: the text scrolls), Audio Output 375 x 210 (it scrolls
+  the margins), the unsaved-changes prompt 346 x 175 with a long song name, the error banner (full width at the top; the text scrolls), Audio Output 375 x 210 (it scrolls
   and wraps inside the window, so long device names and the "In use" rows cannot push it out).
   The dialogs were also measured with 8 long recent folders, a long error and the overwrite
   question at the minimum (`tests/browser.rs`). The widest (the drum editors, 512) and the
@@ -1358,12 +1357,12 @@ the window, `App::menu`; the headless panel tests run without it) and the comman
 | Edit | 909 Pattern Editor... (Ctrl+E, Cmd+E) | under the 808's: opens the floating 909 pattern editor on the TR-909's active pattern, or brings it to the front and switches it to that pattern (section 25, task-281); disabled without a song; the shortcut text is on it with the TR-909 focused |
 | View | Classic, Classic Modern, Modern | three radio items directly in View, no submenu (the user's review of task-267, 2026-11-21): a radio choice of the main window's skin: Modern (the SVG panel, the default), Classic (the upstream panel, Reborn-branded, section 21) or Classic Modern (the five-row classic-modern table with our parts, section 21); saved in the settings file at once (`theme`, section 17) and taken by the next run; the standalone app's only, a plugin's editor has no View menu (task-267) |
 | Mods | Standard ReBirth, a mod per file, Choose File... | the song's kit, checked (below) |
-| Mods | Refresh List | reads the Mods folder again (the list cache, below; task-101); directly after "Choose File..." with a separator after it, so the two form one group (task-118); the status line then says "Mod list refreshed: N mods in <folder> (+a, -b)" (what changed against the previous list, by file), a read error of the folder goes to the error message box (section 18.0) |
+| Mods | Refresh List | reads the Mods folder again (the list cache, below; task-101); directly after "Choose File..." with a separator after it, so the two form one group (task-118); the status line then says "Mod list refreshed: N mods in <folder> (+a, -b)" (what changed against the previous list, by file), a read error of the folder goes to the error banner (section 18.0) |
 | Mods | Demo Song | opens the `Demo.rbs` of the current song's mod (below); enabled only when that mod file has one, so never for "Standard ReBirth" (task-094) |
 | Mods | Info... (Ctrl+Shift+I, Cmd+Shift+I on macOS; task-336; reaches the web page in Chrome on Windows; other browsers are not checked and may open their developer tools on Ctrl+Shift+I, docs/web.md 9.3.1) | a centered, closable window (Escape closes it) with the splash of the kit that plays at its 2000-era physical size, the mod's INFO facts and the file's (task-106; below) |
 | Options | Vintage ReBirth Synth Sound | the song's sound model (the original has it in the Edit menu) |
 | Options | Radio Mode (check item, tooltip "Keep playing random songs.") | the web page (task-338, docs/web.md 9.5) and the standalone app (task-339): on, it opens a random song as File > Open Random from Collection does (a song in song mode with the loop on, a loop of 1 to 16 minutes, a mod that resolves) and plays it, and at each loop end opens and plays the next; a modified song is kept, with a status message; every song opened while it is on plays; the menu bar then shows, at its right end, a selected "Radio Mode" label ("Radio" in a narrow bar; a click turns it off) and a "Next song" skip button (an icon painted by the app; a modified song asks the save prompt first); kept in the address as `radio=true` (a link with it turns radio mode on), not in the settings; in the standalone the collection is the published index (`https://esaaraujo-lab.github.io/Reborn-338/web/index.json`), downloaded once and cached next to the settings file (256 MB cap, oldest first), and a song opened by hand (or a new song) turns radio mode off, with a status message |
-| Options | Play Mod Startup Sound | `Settings::startup_sound`, saved to the settings file at once (a save error goes to the error message box); the original has it in Edit > Preferences (task-086, task-089); the logo click plays the sound whatever it is |
+| Options | Play Mod Startup Sound | `Settings::startup_sound`, saved to the settings file at once (a save error goes to the error banner); the original has it in Edit > Preferences (task-086, task-089); the logo click plays the sound whatever it is |
 | Options | Audio Output... | the window of Audio Output (below, task-191); the standalone app only: a plugin's audio is the host's, so its Options menu has no such item |
 | Options | Output Routing... | a plugin's editor only, after a separator (task-300; `crates/orb-ui/src/routing_window.rs`, `Embed::routing`): a centered, closable window (Escape closes it) with three columns of checkboxes, "To Mix-L/R" (303-1, 303-2, 808, 909), "To 808" (BD .. CY) and "To 909" (BD .. RC), each labeled with its output's name and with the tooltip "#N", the output's VST3 bus index (Mix 0, 303-1 #1, 808 BD #5, 909 RC #26); built from the drum machines' output tables (orb-engine `tr808::OUTPUTS`, `tr909::OUTPUTS`). A click sets the plugin's routing at once (`docs/plugin.md` section 13.1). It scrolls when the window is shorter than it; it fits the plugin's smallest window (536 x 485) |
 | Options | Program Synth (Ctrl+F, Cmd+F on macOS), Select Patterns (Ctrl+G, Cmd+G) | `App::key_mode` (section 10, task-070) |
@@ -1425,7 +1424,7 @@ is one more entry.
   - **A change applies at once** (`App::audio_choose`): the stream is stopped, the engine taken
     back (`Stream::stop`) and a new stream opened with it, so the song keeps playing after a short
     gap; the choice is saved in the settings file (`AudioChoice`). A request that fails to open
-    shows the error box and the default request opens instead (and is saved); a saved device
+    shows the error banner and the default request opens instead (and is saved); a saved device
     that is missing at the start opens System default, with a status-line note and the saved
     choice kept for the next start; the app without any working output runs silent and tries
     the system default again every two seconds.
@@ -1491,9 +1490,10 @@ is one more entry.
   - A pattern selected after a Duplicate (a click, in any row) makes its Undo leave the
     selection alone: it puts back only the copy's bytes.
   - The status line reports each command with the row and the pattern names: "909: A1
-    duplicated to A2", "909: pasted into A2", "909: no empty pattern left", "The
-    clipboard holds a 303 pattern", "The clipboard holds no pattern", "The clipboard's pattern
-    is not valid: <reason>" (section 16).
+    duplicated to A2", "909: pasted into A2". A clipboard refusal is an error, in the banner
+    in Portuguese (section 18.0): "A área de transferência tem um pattern 303", "A área de
+    transferência não tem nenhum pattern", "O pattern da área de transferência não é válido:
+    <reason>" (section 16).
 
 - **Initialize Song's question** (task-306, `App::init_song_ui`): a modal box like the
   unsaved-changes prompt, with the title line "Initialize Song from Pattern Mode", the original's
@@ -1580,18 +1580,18 @@ is one more entry.
   song has no `rbs` file: the empty song stands in, and Save uses the same engine-track path as
   for 4.x songs (`docs/song_load.md` section 12.6). A new song is saved from the empty 4.2 song
   (`rbs::Song::empty`), the panel and the constructor's tracks.
-  The file is written next to itself and renamed over it; an error is shown in the error message box.
+  The file is written next to itself and renamed over it; an error is shown in the error banner.
 - **Export** uses `orb render`'s code (`orb_cli::render`, the `orb-cli` library: `Renderer::render_to_file`,
   the same encoders, 9088 idle blocks, Ogg quality 0.5): the song as saved (composed, written, parsed
   and converted again) is rendered on a thread and written, so the file is the one `orb render`
   writes for the saved song with the same kit (`tests/menu.rs` compares WAV, FLAC and Ogg byte for byte; the
   Ogg stream serial is fixed, so `orb render` .ogg files are reproducible). The built-in kit
   is the one orb embeds (`assets/Standard.rbm`), as in `orb render`. Errors are shown in the
-  error message box, progress and the result in the status line.
+  error banner, progress and the result in the status line.
 - **The mod** (`docs/rbm.md` section 14). Opening a song looks its GLOB mod name up in the Mods
   folder (the settings' folder, else `ORB_MOD_DIR` and the defaults of `orb render`); "Standard
   ReBirth" is the built-in kit; a mod that is not found, or not recrypted, plays the built-in kit
-  with an error box and the song keeps the name. A choice in the Mods menu is `sub_426FB3`: the same
+  with an error banner and the song keeps the name. A choice in the Mods menu is `sub_426FB3`: the same
   kit again does nothing; else the song is marked modified, its mod name is the mod's INFO menu
   name, and `Link::set_mod` (song msg 19, `Player::set_mod`) gives the newest song's drum machines
   the kit; the save writes the name. The entries are the INFO names of the folder, ordered by
@@ -1625,7 +1625,7 @@ is one more entry.
   is the song's resolved kit (`App::mod_checks`), so a mod found with another ASCII case of its
   INFO name is checked and a mod chosen from outside the folder is not. It follows a song open
   and a mod change because it is computed from the document each time the menu is drawn. A song
-  whose mod is not in the folder (it plays the built-in kit, with an error box) has nothing
+  whose mod is not in the folder (it plays the built-in kit, with an error banner) has nothing
   checked. The original does check: the
   menu update `sub_40B977` builds the Mods items 5000 + i from the mod objects (`sub_415578(i)`,
   name at object +1011 = 0x3F3, 0x40BEB9) and sets each item's checked flag (the byte at
@@ -1657,7 +1657,7 @@ is one more entry.
   first read, Refresh List and a change of the preference (`ModEntry::path`), go to the
   preference if its file is in the folder, else to the default (the first file by bytes); a
   preference whose file is gone is ignored silently and stays in the file (the submenu marks no
-  file preferred). A file name that is not valid UTF-8 cannot be preferred (the message box
+  file preferred). A file name that is not valid UTF-8 cannot be preferred (the error banner
   says so), as TOML cannot hold it. The CLI never reads `OpenRB-338.toml`.
 - **Demo Song** (task-094). Every shipped mod carries an embedded `Demo.rbs`, the standard mod
   and the built-in kit none (`docs/rbm.md` 13.1; the original only enables a button of the mod
@@ -1765,66 +1765,87 @@ is one more entry.
   original shows these in its Song Information dialog; its layout is not copied.
 - **The startup sound of an open and of the start** (task-087). Below.
 
-### 18.0 The status line and the error message box (task-130)
+### 18.0 The status line and the single error banner (item 3, 13/12/2026)
 
 OpenRB-338-specific (a UI decision of the user, not a fact about the original).
+The modal error banner of task-130 is gone: one non-modal banner, in Portuguese,
+in every app (standalone, web and plugin share `App`; Live PA draws the same
+banner with `orb_ui::error_banner::draw_banner`).
 
-- **The status line** is the 22-point bar at the bottom of the window, for information and for
-  repeating notifications: "Saved PATH", "Exporting PATH ...", "Exported PATH", "Mod list
-  refreshed: N mods in FOLDER (+a, -b)", the Edit menu's results (section 18), and the
-  notifications of errors that repeat (below).
-  A click (outside any box, prompt or browser) dismisses it, except while an export runs. It
-  never shows the error of a one-time action: that is the box.
-- **The error message box** (`orb-ui/src/error_box.rs`, `App::fail`) shows every error, one at a
-  time, in the order they came (`App::errors`; "N more" under the text when others wait). It is
-  a modal over the panel, drawn above every other window and dark like them: the title "Error"
-  with a close button (X) at the right of the title bar, the message (wrapped, selectable to
-  copy) and, at the bottom right, a Copy button (the whole message to the clipboard; the box
-  stays open) and an OK button, which has the focus. The text is selected with the mouse and
-  copied with Ctrl/Cmd+C (egui's Copy event, which the box leaves alone; the input block takes
-  away key events only); neither closes the box.
-  - It closes on OK, on the close button, on Escape and on Enter (Enter whatever has the focus;
-    Space presses OK while it has the focus). A click outside the box does nothing, so that a
-    misclick does not dismiss an error. The next queued error then shows.
-  - While it is open the panel, the menu bar, the shortcuts and every other window (the
-    unsaved prompt, the browser, Info, About, the keys window) get no click and no key: the box
-    takes the frame's key, text, paste and cut events away after it has used them, so the
-    Escape or Enter that closes it does not also reach the window under it. A menu that was
-    open when the error came is closed.
-  - The errors of one action are one box: Open, Demo Song, a mod choice, Save, Export, Refresh
-    List and the start-up run inside `App::action`, which collects what they report and shows
-    it as one box (`App::fail_many`), so an Open with a missing mod and a refused load is one
-    box with two lines, not two boxes.
-- **The rule: the box is for the error of a one-time action the user expects to happen.**
-  That is Open, Save, Save As, New, Demo Song, a mod choice, Choose File, Refresh List, the
-  settings write after an Options change, and the start-up song or mod of the command line.
-  An error that can repeat or come in the background (a failing audio output, a device that
-  disappears, a stream error raised again, a periodic retry) never opens a box: it is a
-  notification on the status line (`App::notify`), the latest one shown, one notice per kind,
-  with "(repeated N times)" when it came again, so that nothing piles up. Even for a box
-  error, an identical message that is already shown or waiting is not queued again, and a
-  burst from one action is one box that lists the distinct messages, each with its count
-  (`App::fail_many`; the box scrolls when the list is long).
-- **Which messages are errors.** Errors: a song that cannot be opened, read, composed or
-  written (Open, Save, Save As, Demo Song, the start-up song of the command line, which then
-  starts on the new song), "There is no player to ...", the engine's refusal of a song ("There
-  is not enough memory for opening the Song."), a mod that is missing, not found in the Mods
-  folder, not recrypted or unreadable (including a demo that cannot be read), a Mods folder that
-  cannot be read (Refresh List), an export that is refused (pattern mode, a wrong extension, one
-  already running) or fails or stops, a settings file that cannot be written (an Options
-  change, and the browser's recent-folder note and "Use as songs/mods folder", which the
-  browser hands to the app: `Browser::take_failures`), and the one audio output failure of the
-  launch ("Audio output: ...; the panel runs without sound").
-  Notifications on the status line: a later audio or stream error, which can repeat.
-  Information (status line): Saved, Exporting, Exported, Mod list refreshed.
-  Left as they are: the file browser's own error line, for what is wrong with the dialog's
-  input (a path that is not a folder or does not exist, a read-only folder, a bad name, a
-  mod that is not recrypted), and the Mods > Info window's text about the mod it shows (a part
-  of that window).
+- **The status line** is the 22-point bar at the bottom of the window, for
+  information only: "Saved PATH", "Exporting PATH ...", "Exported PATH",
+  "Mod list refreshed: N mods in FOLDER (+a, -b)", the Edit menu's results
+  (section 18). A click (outside any prompt or browser) dismisses it, except
+  while an export runs. It never shows an error.
+- **The error banner** (`orb-ui/src/error_banner.rs`, `App::fail` /
+  `App::notify`) shows every error, one at a time, in the order they came
+  (`App::errors`; "+N erro(s) na fila" when others wait), as a strip at the
+  top (below the menu bar when there is one): the title "Erro", the cause
+  (wrapped, selectable to copy, scrolling when long) and the actions
+  "Copiar" (the whole message to the clipboard; the banner stays) and
+  "Fechar" (the next queued error then shows). It never dismisses itself
+  and hides no cause.
+  - It sits above the panel (whose fit reserves its strip) but below
+    dropdowns and never over a window the user raises: its layer is
+    `Order::Middle`, popups are Foreground.
+  - It is not modal: no backdrop, no focus steal, no swallowed key. The
+    panel, the menu bar, the shortcuts and every other window keep working
+    while it is open; a click outside, Escape, Enter and Space do not close
+    it — only "Fechar" does, so a misclick never dismisses an error and
+    playing is never blocked by one.
+  - The errors of one action are one banner: Open, Demo Song, a mod choice,
+    Save, Export, Refresh List and the start-up run inside `App::action`,
+    which collects what they report (`App::fail_many`), so an Open with a
+    missing mod and a refused load is one banner with two lines (the mod
+    falls back to Standard with the warning, as before), not two banners.
+  - An error that can repeat or come in the background (a failing audio
+    output, a device that disappears, a stream error raised again) goes to
+    the same banner (`App::notify`): one notice per kind, updated in place
+    with "(repetido N vezes)", so nothing piles up; closed and repeated, it
+    returns with the count. An identical message already shown or waiting
+    is not queued again; a burst from one action lists the distinct
+    messages, each with its count ("(N vezes)").
+- **Which messages are errors.** Errors: a song that cannot be opened, read,
+  composed or written (Open, Save, Save As, Demo Song, the start-up song of
+  the command line, which then starts on the new song), "There is no player
+  to ...", the engine's refusal of a song, a mod that is missing, not found
+  in the Mods folder, not recrypted or unreadable (including a demo that
+  cannot be read), a Mods folder that cannot be read (Refresh List), an
+  export that is refused or fails or stops, a settings file that cannot be
+  written (or, in portable mode, damaged or unreadable at load), samples
+  skipped on a song load (over the 16 MiB cap or undecodable), a Duplicate
+  with no empty pattern left, a web drop of the wrong kind or of a sample
+  with no instrument lane selected, the audio output failures (launch and
+  later), a mod or kit
+  download that fails, Radio Mode refusals (a style with no song, a pick
+  that opens nothing, the modified song kept at the loop end) and a
+  collection that cannot be read, a sample import that fails, clipboard
+  pattern refusals, an export with a wrong extension, a mod that is not
+  recrypted or has no demo song, the web autosave and GitHub-save
+  failures, the plugin's contained fault, and in Live PA the catalog
+  fetch, a song or sample that does not load, the mod-fallback warning,
+  MIDI port, map export/import, config-save and Rec errors and the enter
+  warning. The banner's own text is Portuguese;
+  an underlying cause from the OS, the network or the engine follows it as
+  detail. Information (status line): Saved,
+  Exporting, Exported, Mod list refreshed, Live PA's status.
+  Left as they are: the file browser's own error line, for what is wrong
+  with the dialog's input, and the Mods > Info window's text about the mod
+  it shows (a part of that window).
+- **Fatal errors** have no frame for a banner and keep their own path, also
+  in Portuguese with an action: a panic shows the native dialog naming the
+  crash log (18.0.1) or, on the web, the page's top banner with
+  Recarregar/Copiar/Fechar (the autosave restore note included); a window
+  that cannot open and a page that cannot start say so the same way. An
+  unknown `?skin=` shows the page banner and dismisses itself after 5 s,
+  Modern loading underneath — its timer only hides its own text, never a
+  crash banner that replaced it. In Live PA a panic and a window that
+  cannot open take the same fatal path (crash log and native box natively,
+  the page banner on the web), never stderr or the console alone.
 
 #### 18.0.1 A panic: the crash log and the native box (task-157)
 
-OpenRB-338-specific. The egui error box above is for errors the app reports; a panic is a bug,
+OpenRB-338-specific. The egui error banner above is for errors the app reports; a panic is a bug,
 and the egui frame that panicked may be unusable, so it has its own path (`orb-ui/src/crash.rs`,
 `crash::install` first thing in `main`). Without it the window just vanished (task-156): an app
 started from Finder, the Start menu or a launcher has no visible stderr, and macOS writes no
@@ -1843,10 +1864,11 @@ crash report for a Rust panic.
   `%LOCALAPPDATA%\OpenRB-338\logs\`, others `$XDG_STATE_HOME/OpenRB-338/` or
   `~/.local/state/OpenRB-338/`; `ORB_UI_LOG_DIR` replaces it.
 - The box (native, blocking, one OK button; `rfd` 0.17, MIT; on Linux `zenity` runs it, and
-  with no zenity nothing shows, the log and stderr still happen) says "OpenRB-338 stopped
-  because of an internal error. A crash log was saved to PATH." (or that it could not be
-  saved), the panic message and location, and "Unsaved changes were lost." (there is no
-  autosave). `ORB_UI_NO_CRASH_DIALOG` (any non-empty value except `0`) turns the box off.
+  with no zenity nothing shows, the log and stderr still happen) says, in Portuguese,
+  "O Reborn 338 parou por um erro interno. O log do erro foi salvo em PATH." (or that it
+  could not be saved), the panic message and location, and that unsaved changes were
+  lost and to reopen the app. `ORB_UI_NO_CRASH_DIALOG` (any non-empty value except `0`)
+  turns the box off.
 - Tests: the unit tests of `crash.rs` (the text, the file name, the platform folders, the 20-file
   rotation) and `crates/orb-ui/tests/crash.rs` (the binary with `--debug-panic`: exit 101 and
   the log in a temp folder). Hand check on macOS with `--debug-panic-window` (task-157 notes).
@@ -2853,8 +2875,8 @@ the keyboard are the standalone app's. What differs:
     opens, and if it is cancelled the item stays checked.
   - **The download dialog** shows the file's name, a progress bar and "N of M", with Cancel
     (and Esc). A failure stays in the dialog until Close (or Esc or Enter): no connection ("the
-    download failed (the browser is offline)"), a file the server has not got ("HTTP 404 ...
-    reload the page"), or a file that is not the index's (its size or SHA-256 differs; it is not
+    download falhou (o navegador está offline)"), a file the server has not got ("HTTP 404 ...
+    recarregue a página"), or a file that is not the index's (its size or SHA-256 differs; it is not
     used). A cancel closes the dialog and says so in the status line. In every case nothing
     changes: the song that plays plays on.
   - **The cache.** A downloaded file is kept in the browser's cache, keyed by its SHA-256, and
@@ -2891,7 +2913,7 @@ the keyboard are the standalone app's. What differs:
   read the clipboard unasked), so they paste what was copied in the page.
 - **Settings** are kept in the browser's `localStorage` (the same keys as the settings file),
   per site.
-- **A crash** shows the page's error box with the message and a Reload button, and logs the
+- **A crash** shows the page's error banner (top strip, Recarregar/Copiar/Fechar) and logs the
   message and the stack to the browser's console; there is no crash log file.
 - The title of the browser tab is `<song> - OpenRB-338` (`<song>* - OpenRB-338` when modified), not the native window's title (task-326).
 

@@ -261,7 +261,7 @@ fn main() -> eframe::Result {
     let mut link = None;
     let mut app_samples = None;
     let mut startup = None;
-    // errors of the start, shown in the message box once the app is up (task-130)
+    // errors of the start, shown in the error banner once the app is up (task-130)
     let mut start_errors: Vec<String> = Vec::new();
     // the settings, read before the audio opens: the saved Audio Output choice (task-191)
     let settings = Settings::load();
@@ -277,7 +277,7 @@ fn main() -> eframe::Result {
         if let Some(path) = &song {
             match session::open_song(path) {
                 Ok(o) => startup = Some((path.clone(), o)),
-                // the app starts on the new song, with the error in its message box
+                // the app starts on the new song, with the error in its error banner
                 Err(e) => {
                     eprintln!("Reborn 338: {e}");
                     start_errors.push(e);
@@ -536,23 +536,23 @@ fn backend_hint(e: &eframe::Error) -> Option<&'static str> {
         eframe::Error::Wgpu(WgpuError::RequestAdapterError(_) | WgpuError::CreateSurfaceError(_))
     )
     .then_some(concat!(
-        "No graphics adapter was found for the backends tried. The WGPU_BACKEND ",
-        "environment variable picks the graphics backend: vulkan, gl or dx12 (Windows ",
-        "uses dx12 by default)."
+        "Nenhum adaptador gráfico foi encontrado para os backends tentados. A variável ",
+        "WGPU_BACKEND escolhe o backend gráfico: vulkan, gl ou dx12 (no Windows o ",
+        "padrão é dx12)."
     ))
 }
 
 /// What the user is told when the window cannot be made: eframe's error of each renderer
 /// tried, and for a wgpu error that found no adapter how to pick another backend.
 fn start_error_text(failed: &[(Renderer, eframe::Error)]) -> String {
-    let mut text = String::from("Reborn 338 could not open its window");
+    let mut text = String::from("O Reborn 338 não conseguiu abrir a janela");
     match failed {
         [] => text.push('.'),
         [(_, e)] => text.push_str(&format!(": {e}")),
         _ => {
             text.push('.');
             for (r, e) in failed {
-                text.push_str(&format!("\n\nWith {}: {e}", renderer_name(*r)));
+                text.push_str(&format!("\n\nCom {}: {e}", renderer_name(*r)));
             }
         }
     }
@@ -562,15 +562,15 @@ fn start_error_text(failed: &[(Renderer, eframe::Error)]) -> String {
     }
     if failed.len() > 1 {
         text.push_str(concat!(
-            "\n\nThe ORB_RENDERER environment variable (wgpu or glow) tries one renderer ",
-            "only."
+            "\n\nA variável ORB_RENDERER (wgpu ou glow) tenta um renderizador ",
+            "só."
         ));
     }
     text
 }
 
 /// Prints `start_error_text` and shows it in a box (a release build on Windows has no console;
-/// `ORB_UI_NO_CRASH_DIALOG` turns the box off).
+/// `ORB_UI_NO_CRASH_DIALOG` turns the banner off).
 fn report_start_error(failed: &[(Renderer, eframe::Error)]) {
     let text = start_error_text(failed);
     eprintln!("{text}");
@@ -639,7 +639,7 @@ mod tests {
     fn only_a_no_adapter_error_names_wgpu_backend() {
         let e = eframe::Error::Wgpu(WgpuError::CustomNativeAdapterSelectionError("x".into()));
         let t = start_error_text(&[(Renderer::Wgpu, e)]);
-        assert!(t.contains("could not open its window: "), "{t}");
+        assert!(t.contains("não conseguiu abrir a janela: "), "{t}");
         assert!(!t.contains("WGPU_BACKEND"), "{t}");
         assert!(!t.contains("ORB_RENDERER"), "{t}");
         assert!(start_error_text(&[(Renderer::Wgpu, no_adapter())]).contains("WGPU_BACKEND"));
@@ -662,11 +662,11 @@ mod tests {
         let glow = eframe::Error::NoGlutinConfigs(Default::default(), "no OpenGL".into());
         let t = start_error_text(&[(Renderer::Wgpu, device_lost()), (Renderer::Glow, glow)]);
         assert!(
-            t.starts_with("Reborn 338 could not open its window.\n\nWith wgpu: "),
+            t.starts_with("O Reborn 338 não conseguiu abrir a janela.\n\nCom wgpu: "),
             "{t}"
         );
         assert!(t.contains(&device_lost().to_string()), "{t}");
-        assert!(t.contains("\n\nWith OpenGL (glow): "), "{t}");
+        assert!(t.contains("\n\nCom OpenGL (glow): "), "{t}");
         assert!(t.contains("no OpenGL"), "{t}");
         assert!(t.contains("ORB_RENDERER"), "{t}");
         assert!(!t.contains("WGPU_BACKEND"), "{t}");

@@ -16,8 +16,8 @@
 //! - **Audio** in an AudioWorklet ([`orb_player::web::WebOutput`] and
 //!   [`orb_player::remote::Player`], docs/web.md sections 1 to 6), at 44100 Hz.
 //! - **A panic** logs to the console (eframe's handler, then [`install_panic_hook`]'s line) and
-//!   shows the page's error box (the `#orb-error` element of `web/index.html`); the module is dead
-//!   after it (wasm32 aborts), so the box offers a reload.
+//!   shows the page's error banner (the `#orb-error` element of `web/index.html`, a top strip, not
+//!   a modal); the module is dead after it (wasm32 aborts), so it offers Recarregar.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -664,7 +664,7 @@ fn input(kind: Pick) -> Result<web_sys::HtmlInputElement, String> {
 async fn bytes_of(f: &web_sys::File) -> Result<Vec<u8>, String> {
     let buf = wasm_bindgen_futures::JsFuture::from(f.array_buffer())
         .await
-        .map_err(|e| format!("{}: cannot read: {}", f.name(), js_text(e)))?;
+        .map_err(|e| format!("{}: não consegui ler: {}", f.name(), js_text(e)))?;
     Ok(js_sys::Uint8Array::new(&buf).to_vec())
 }
 
@@ -910,7 +910,9 @@ async fn read_picked(kind: Pick, files: Vec<web_sys::File>) -> Result<Picked, St
 pub fn pick(kind: Pick) {
     match input(kind) {
         Ok(i) => i.click(),
-        Err(e) => picked(Picked::Error(format!("cannot open the file picker: {e}"))),
+        Err(e) => picked(Picked::Error(format!(
+            "não consegui abrir o seletor de arquivos: {e}"
+        ))),
     }
 }
 
@@ -1006,7 +1008,7 @@ async fn call_await(obj: &JsValue, method: &str, args: &js_sys::Array) -> Result
 pub fn write_target(what: SaveFor, target: &SaveTarget, bytes: Vec<u8>) {
     let name = target.name.clone();
     let Some(handle) = target.handle.clone() else {
-        let r = download(&name, &bytes).map_err(|e| format!("the download failed: {e}"));
+        let r = download(&name, &bytes).map_err(|e| format!("o download falhou: {e}"));
         // a download, not a write to a file the picker chose: the status says so, and where
         // to look for the file (`how` is empty for a write to a handle)
         let how = if target.picker_failed {
@@ -1033,18 +1035,19 @@ pub fn write_target(what: SaveFor, target: &SaveTarget, bytes: Vec<u8>) {
 
 // ---- the panic hook --------------------------------------------------------------------------
 
-/// The text of the page's error box after a panic (as the native box's, `crash::box_text`,
+/// The text of the page's error banner after a panic (as the native box's, `crash::box_text`,
 /// without the crash log: the console has the message and the stack).
-pub fn box_text(message: &str, location: Option<&str>) -> String {
+pub fn banner_text(message: &str, location: Option<&str>) -> String {
     let at = location.map(|l| format!(" ({l})")).unwrap_or_default();
     format!(
-        "Reborn 338 stopped because of an internal error. The browser's console has the \
-         details.\n\n{message}{at}\n\nUnsaved changes were lost. Reload the page to start again."
+        "O Reborn 338 parou por um erro interno. O console do navegador tem os \
+         detalhes.\n\n{message}{at}\n\nRecarregue a página para começar de novo; \
+         sem link na URL, o autosave tenta restaurar a música em edição."
     )
 }
 
-/// Shows `text` in the page's error box (the `#orb-error` element with its `#orb-error-text`).
-fn show_error_box(text: &str) {
+/// Shows `text` in the page's error banner (the `#orb-error` element with its `#orb-error-text`).
+fn show_error_banner(text: &str) {
     let Some(doc) = document() else {
         return;
     };
@@ -1056,24 +1059,32 @@ fn show_error_box(text: &str) {
     }
 }
 
-/// Hides the page's error box (the `#orb-error` element's `shown` class).
-fn hide_error_box() {
+/// Hides the page's error banner (the `#orb-error` element's `shown` class)
+/// only while it still shows `expected`: the skin error's timer must never
+/// hide a crash banner that replaced its text meanwhile.
+fn hide_error_banner_if(expected: &str) {
     let Some(doc) = document() else {
         return;
     };
+    let current = doc
+        .get_element_by_id("orb-error-text")
+        .and_then(|t| t.text_content());
+    if current.as_deref() != Some(expected) {
+        return;
+    }
     if let Some(b) = doc.get_element_by_id("orb-error") {
         let _ = b.class_list().remove_1("shown");
     }
 }
 
-/// How long the unknown-`?skin=` error box stays up before dismissing
+/// How long the unknown-`?skin=` error banner stays up before dismissing
 /// itself: long enough to read, then the page is Modern underneath — no click
 /// needed. Only the skin error dismisses itself; a panic's box stays until
 /// Reload, because the app has stopped.
 const SKIN_ERROR_DISMISS_MS: i32 = 5_000;
 
 /// Chains a hook to the one installed before (eframe's, which logs the message and the stack to
-/// the console): it logs the version and shows the page's error box. `version` is the About
+/// the console): it logs the version and shows the page's error banner. `version` is the About
 /// box's.
 pub fn install_panic_hook(version: &'static str) {
     let before = std::panic::take_hook();
@@ -1093,7 +1104,7 @@ pub fn install_panic_hook(version: &'static str) {
             )
             .into(),
         );
-        show_error_box(&box_text(&message, location.as_deref()));
+        show_error_banner(&banner_text(&message, location.as_deref()));
     }));
 }
 
@@ -1179,7 +1190,7 @@ thread_local! {
 
 /// Starts the page: the panel on `canvas`, the audio with the worklet module at `worklet_url`
 /// (relative to the page, so any sub-path works). The page's query `?debug-panic` panics in the
-/// first frame on purpose (the error box's test, as the native `--debug-panic-window`).
+/// first frame on purpose (the error banner's test, as the native `--debug-panic-window`).
 #[cfg(feature = "app")]
 pub async fn start(canvas: web_sys::HtmlCanvasElement, worklet_url: &str) -> Result<(), JsValue> {
     use std::sync::Arc;
@@ -1213,14 +1224,15 @@ pub async fn start(canvas: web_sys::HtmlCanvasElement, worklet_url: &str) -> Res
                 .into(),
             );
             // an unknown skin is a visible error, not a silent fall back to
-            // Modern: the page's error box says so, and the app still loads
+            // Modern: the page's error banner says so, and the app still loads
             // Modern below; the box dismisses itself, no click needed
-            show_error_box(&format!(
-                "?skin={v} is not a skin. Use ?skin=modern, ?skin=classic or \
-                 ?skin=classic-modern. Loading Modern."
-            ));
+            let skin_error = format!(
+                "?skin={v} não é uma skin. Use ?skin=modern, ?skin=classic ou \
+                 ?skin=classic-modern. Carregando a Modern."
+            );
+            show_error_banner(&skin_error);
             if let Some(w) = window() {
-                let hide = Closure::once_into_js(hide_error_box);
+                let hide = Closure::once_into_js(move || hide_error_banner_if(&skin_error));
                 let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(
                     hide.unchecked_ref(),
                     SKIN_ERROR_DISMISS_MS,
@@ -1362,7 +1374,7 @@ impl crate::app::App {
                     .unwrap_or_default();
                 picked(match f.bytes_async().await {
                     Ok(b) => Picked::Dropped(name, b),
-                    Err(e) => Picked::Error(format!("{name}: cannot read: {e}")),
+                    Err(e) => Picked::Error(format!("{name}: não consegui ler: {e}")),
                 });
             });
         }
@@ -1492,7 +1504,8 @@ impl crate::app::App {
         // player keeps its old transport, whose port is gone), and the output is marked broken,
         // so the song shows stopped at the next frame and the next tap rebuilds and tries again
         let song = self.song_for_save(false).and_then(|s| {
-            orb_engine::load::convert(&s).map_err(|e| format!("cannot load the song: {e:?}"))
+            orb_engine::load::convert(&s)
+                .map_err(|e| format!("não consegui carregar a música: {e:?}"))
         });
         let transport = OUTPUT.with_borrow(|o| o.as_ref().map(|o| o.transport()));
         let (Some(link), Some(transport)) = (&mut self.link, transport) else {
@@ -1507,8 +1520,8 @@ impl crate::app::App {
                     }
                 });
                 return match failed {
-                    Err(e) => self.fail(format!("The audio could not restart: {e}")),
-                    _ => self.fail(orb_engine::frame::LoadRefused::ALERT),
+                    Err(e) => self.fail(format!("O áudio não pôde reiniciar: {e}")),
+                    _ => self.fail("Não há memória suficiente para abrir a música."),
                 };
             }
         };
@@ -1583,7 +1596,7 @@ impl crate::app::App {
                 return;
             }
             None => {
-                self.fail(format!("{}: the picked file is gone", file_name(&path)));
+                self.fail(format!("{}: o arquivo escolhido sumiu", file_name(&path)));
                 return;
             }
         };
@@ -1624,8 +1637,8 @@ impl crate::app::App {
             Picked::Mod(path) => match crate::browser::ModStatus::of(&path) {
                 crate::browser::ModStatus::Ready => self.use_picked_mod(path),
                 crate::browser::ModStatus::NeedsRecrypt => self.fail(format!(
-                    "{}: not recrypted. Run `orb mod recrypt --rb20ful RB20FUL.DAT FILE -o \
-                     OUT.rbm` once and choose OUT.rbm.",
+                    "{}: mod não recifrado. Rode `orb mod recrypt --rb20ful RB20FUL.DAT FILE -o \
+                     OUT.rbm` uma vez e escolha OUT.rbm.",
                     file_name(&path)
                 )),
                 crate::browser::ModStatus::Invalid(e) => {
@@ -1690,7 +1703,7 @@ impl crate::app::App {
             Err(e) => {
                 let bytes = bytes.clone();
                 wasm_bindgen_futures::spawn_local(async move {
-                    let what = format!("{}: {e}; the browser's decoder", name);
+                    let what = format!("{}: {e}; o decodificador do navegador", name);
                     match browser_decode(&bytes).await {
                         Ok(wave) => picked(Picked::DecodedWave(lane, name, wave)),
                         Err(e2) => picked(Picked::Error(format!("{what}: {e2}"))),
@@ -1717,7 +1730,7 @@ impl crate::app::App {
             }
             Some("wav" | "aiff" | "aif" | "aifc" | "mp3" | "flac" | "ogg" | "oga") => {
                 let Some(lane) = self.panel.sampler_inst.checked_sub(1) else {
-                    self.status = Some("Select an instrument lane before dropping a sample".into());
+                    self.fail("Selecione uma lane de instrumento antes de soltar um sample");
                     return;
                 };
                 self.sampler_import = Some((
@@ -1745,7 +1758,7 @@ impl crate::app::App {
             }
             Some("m4a" | "aac" | "opus" | "webm" | "mp4" | "wma") => {
                 let Some(lane) = self.panel.sampler_inst.checked_sub(1) else {
-                    self.status = Some("Select an instrument lane before dropping a sample".into());
+                    self.fail("Selecione uma lane de instrumento antes de soltar um sample");
                     return;
                 };
                 self.sampler_import = Some((
@@ -1787,7 +1800,7 @@ impl crate::app::App {
                 ));
             }
             _ => self.fail(format!(
-                "{name}: only songs (.rbs) and mods (.rbm) can be dropped here"
+                "{name}: só músicas (.rbs) e mods (.rbm) podem ser soltos aqui"
             )),
         }
     }
@@ -1889,8 +1902,8 @@ fn load_index() {
             let resp =
                 wasm_bindgen_futures::JsFuture::from(w.fetch_with_str_and_init(INDEX_URL, &init))
                     .await
-                    .map_err(|e| format!("cannot download {INDEX_URL}: {}", js_text(e)))?;
-            let resp: web_sys::Response = resp.dyn_into().map_err(|_| "not a response")?;
+                    .map_err(|e| format!("não consegui baixar {INDEX_URL}: {}", js_text(e)))?;
+            let resp: web_sys::Response = resp.dyn_into().map_err(|_| "não é uma resposta")?;
             if !resp.ok() {
                 return Err(format!("{INDEX_URL}: HTTP {}", resp.status()));
             }
@@ -2010,7 +2023,7 @@ async fn fetch_file(file: &crate::collection::File, serial: u64) -> Result<Vec<u
     }
     let url = file
         .url()
-        .ok_or_else(|| format!("{name}: the collection index has no commit to download from"))?;
+        .ok_or_else(|| format!("{name}: o índice da coleção não tem commit para baixar"))?;
     let w = window().ok_or("no window")?;
     let ctrl = web_sys::AbortController::new().map_err(js_text)?;
     DOWNLOAD.with_borrow_mut(|d| {
@@ -2023,11 +2036,11 @@ async fn fetch_file(file: &crate::collection::File, serial: u64) -> Result<Vec<u
     let failed = |e: JsValue| {
         let offline = !w.navigator().on_line();
         format!(
-            "{name}: the download failed{}: {}",
+            "{name}: o download falhou{}: {}",
             if offline {
-                " (the browser is offline)"
+                " (o navegador está offline)"
             } else {
-                " (no connection to the server?)"
+                " (sem conexão com o servidor?)"
             },
             js_text(e)
         )
@@ -2035,15 +2048,15 @@ async fn fetch_file(file: &crate::collection::File, serial: u64) -> Result<Vec<u
     let resp = wasm_bindgen_futures::JsFuture::from(w.fetch_with_str_and_init(&url, &init))
         .await
         .map_err(failed)?;
-    let resp: web_sys::Response = resp.dyn_into().map_err(|_| "not a response")?;
+    let resp: web_sys::Response = resp.dyn_into().map_err(|_| "não é uma resposta")?;
     if !resp.ok() {
         return Err(match resp.status() {
             404 => format!(
-                "{name}: the server has no such file (HTTP 404). The collection may have changed \
-                 since this page was built: reload the page."
+                "{name}: o servidor não tem esse arquivo (HTTP 404). A coleção pode ter \
+                 mudado desde que esta página foi gerada: recarregue a página."
             ),
             s => format!(
-                "{name}: the server answered HTTP {s} {}",
+                "{name}: o servidor respondeu HTTP {s} {}",
                 resp.status_text()
             ),
         });
@@ -2216,8 +2229,9 @@ impl crate::app::App {
                 {
                     let name = self.web_radio.style.name();
                     self.web_radio.style = crate::collection::Style::All;
-                    self.status = Some(format!(
-                        "No {name} song in the collection: Radio Style reset to All styles"
+                    self.fail(format!(
+                        "Nenhuma música {name} na coleção: o estilo do Modo Rádio \
+                         voltou para todos os estilos"
                     ));
                 }
             }
@@ -2260,14 +2274,14 @@ impl crate::app::App {
                     }
                 }
                 Err(e) => self.fail(format!(
-                    "The link cannot be opened, the collection is not available: {e}"
+                    "O link não pôde ser aberto, a coleção não está disponível: {e}"
                 )),
             }
         } else if radio {
             match r {
                 Ok(_) => self.web_radio_from_link(true),
                 Err(e) => self.fail(format!(
-                    "Radio Mode cannot start, the collection is not available: {e}"
+                    "Modo Rádio não pôde começar, a coleção não está disponível: {e}"
                 )),
             }
         }
@@ -2282,20 +2296,20 @@ impl crate::app::App {
         type Found = Result<(Option<PathBuf>, Option<PathBuf>), String>;
         let found: Found = INDEX.with_borrow(|i| {
             let Some(i) = i else {
-                return Err("The collection index is not available".to_string());
+                return Err("O índice da coleção não está disponível".to_string());
             };
             let song = match &link.song {
                 None => None,
                 Some(p) => match i.song(p) {
                     None => {
                         return Err(format!(
-                            "The link names a song that is not in the collection: {p}"
+                            "O link nomeia uma música que não está na coleção: {p}"
                         ));
                     }
                     Some(s) => match &s.error {
                         Some(e) => {
                             return Err(format!(
-                                "{}: the song cannot be opened: {e}",
+                                "{}: a música não pode ser aberta: {e}",
                                 s.file.name()
                             ));
                         }
@@ -2307,13 +2321,11 @@ impl crate::app::App {
                 None => None,
                 Some(p) => match i.mod_at(p) {
                     None => {
-                        return Err(format!(
-                            "The link names a mod that is not in the collection: {p}"
-                        ));
+                        return Err(format!("O link nomeia um mod que não está na coleção: {p}"));
                     }
                     Some(m) => match &m.error {
                         Some(e) => {
-                            return Err(format!("{}: the mod cannot be read: {e}", m.file.name()));
+                            return Err(format!("{}: o mod não pode ser lido: {e}", m.file.name()));
                         }
                         None => Some(m.file.mem_path()),
                     },
@@ -2383,7 +2395,10 @@ impl crate::app::App {
     /// as Mods > Demo Song does.
     pub fn web_demo_of(&mut self, path: &Path) {
         if !crate::session::mod_has_demo(path) {
-            self.fail(format!("{}: this mod has no demo song", file_name(path)));
+            self.fail(format!(
+                "{}: este mod não tem música de demonstração",
+                file_name(path)
+            ));
         } else if self.asks_to_save() {
             self.prompt = Some(crate::menu::Then::Demo(path.to_path_buf()));
         } else {
@@ -2406,7 +2421,7 @@ impl crate::app::App {
     }
 
     /// The memory path of the random song ([`web_open_random`]); none, with the reason in the
-    /// status line or the error box, when the index is not ready or no song can open.
+    /// status line or the error banner, when the index is not ready or no song can open.
     fn web_random_pick(&mut self) -> Option<PathBuf> {
         match COLLECTION.with_borrow(|c| c.clone()) {
             CollectionState::Ready(..) => {}
@@ -2416,7 +2431,7 @@ impl crate::app::App {
                 return None;
             }
             CollectionState::Failed(e) => {
-                self.fail(format!("The collection is not available: {e}"));
+                self.fail(format!("A coleção não está disponível: {e}"));
                 load_index();
                 return None;
             }
@@ -2446,9 +2461,9 @@ impl crate::app::App {
             // offering only playable styles, a pick fails only when no song of
             // the style can open (its mod does not resolve)
             let style = self.web_radio.style;
-            self.status = Some(match style {
-                crate::collection::Style::All => "No song of the collection can be opened".into(),
-                s => format!("No {} song of the collection can be opened", s.name()),
+            self.fail(match style {
+                crate::collection::Style::All => "Nenhuma música da coleção pode ser aberta".into(),
+                s => format!("Nenhuma música {} da coleção pode ser aberta", s.name()),
             });
         }
         path
@@ -2608,10 +2623,9 @@ impl crate::app::App {
             return;
         }
         if self.asks_to_save() {
-            self.status = Some(
-                "Radio Mode keeps this song: it is modified. Save it, or turn Radio Mode off \
-                 and on, for the next one"
-                    .into(),
+            self.fail(
+                "Modo Rádio manteve esta música: ela foi modificada. Salve, ou desligue e \
+                 ligue o Modo Rádio, para a próxima",
             );
         } else if let Some(p) = self.web_random_pick() {
             let r = &mut self.web_radio;
@@ -2747,7 +2761,7 @@ impl crate::app::App {
                     Some("The collection index is still loading; try again in a moment".into())
             }
             CollectionState::Failed(e) => {
-                self.fail(format!("The collection is not available: {e}"));
+                self.fail(format!("A coleção não está disponível: {e}"));
                 load_index();
             }
         }
@@ -2798,7 +2812,7 @@ impl crate::app::App {
                 ui.set_width(360.0);
                 ui.visuals_mut().override_text_color = Some(INK);
                 let title = if d.error.is_some() {
-                    "Download failed"
+                    "Download falhou"
                 } else {
                     "Downloading"
                 };
@@ -2886,7 +2900,7 @@ impl crate::app::App {
                     }
                     Err(e) => {
                         self.autosave_clock.ok = false;
-                        self.status = Some(format!("Autosave falhou (armazenamento cheio?): {e}"));
+                        self.fail(format!("Autosave falhou (armazenamento cheio?): {e}"));
                     }
                 }
             }
@@ -2922,7 +2936,7 @@ impl crate::app::App {
             self.github_open = false;
             let form = self.github_form.clone();
             if form.token.trim().is_empty() {
-                self.status = Some("GitHub: informe seu token pessoal.".into());
+                self.fail("GitHub: informe seu token pessoal.");
                 return;
             }
             if form.remember {
@@ -2939,7 +2953,7 @@ impl crate::app::App {
             }
             match self.song_bytes() {
                 Ok(bytes) => github_save(form, bytes, direct),
-                Err(e) => self.status = Some(e),
+                Err(e) => self.fail(e),
             }
         }
     }
@@ -2999,10 +3013,10 @@ fn gh_get(url: String) -> crate::autosave::GhCall {
 fn github_save(form: crate::autosave::GithubForm, bytes: Vec<u8>, direct: bool) {
     wasm_bindgen_futures::spawn_local(async move {
         let r = github_save_inner(&form, &bytes, direct).await;
-        picked(Picked::Status(match r {
-            Ok(m) => m,
-            Err(e) => format!("GitHub: {e}"),
-        }));
+        picked(match r {
+            Ok(m) => Picked::Status(m),
+            Err(e) => Picked::Error(format!("GitHub: {e}")),
+        });
     });
 }
 

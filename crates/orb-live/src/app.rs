@@ -179,6 +179,10 @@ pub struct LiveApp {
     phone: bool,
     tap: orb_player::live::TapTempo,
     status: Option<String>,
+    /// Erros no banner único (o mesmo desenho do standalone/web/plugin,
+    /// `orb_ui::error_banner`): o primeiro visível, o resto na fila.
+    /// Status é só informação; erro não se esconde na linha de status.
+    errors: std::collections::VecDeque<String>,
     frames: u64,
     #[cfg(not(target_arch = "wasm32"))]
     demo_loaded: bool,
@@ -208,6 +212,8 @@ impl LiveApp {
         perf.enable_kit_library();
         #[allow(unused_mut)]
         let mut status = None;
+        #[allow(unused_mut)]
+        let mut errors: std::collections::VecDeque<String> = Default::default();
         let base = data_dir();
         #[cfg(not(target_arch = "wasm32"))]
         let config_path = base.join("learn.json");
@@ -225,10 +231,10 @@ impl LiveApp {
             perf.rig.focus_instance = config.focus.min(1);
             perf.set_master(InstanceId::from_index(config.master.min(1)));
             if let Err(e) = perf.enter(Some(builtin_samples())) {
-                status = Some(e);
+                errors.push_back(e);
             }
-            if status.is_none() {
-                status = perf.enter_warning.take();
+            if let Some(w) = perf.enter_warning.take() {
+                errors.push_back(w);
             }
         }
         let (load_tx, load_rx) = channel();
@@ -273,6 +279,7 @@ impl LiveApp {
             phone_focus: initial_phone_focus(),
             phone: false,
             tap: orb_player::live::TapTempo::default(),
+            errors,
             status,
             frames: 0,
             #[cfg(not(target_arch = "wasm32"))]
@@ -298,10 +305,19 @@ impl LiveApp {
         self.perf
             .enter_web_transports(transport_a, transport_b, Some(builtin_samples()))?;
         self.perf.adopt_output(output);
-        self.status = self.perf.enter_warning.take().or_else(|| {
-            Some("Live PA web: duas instâncias sincronizadas (sem MIDI/Rec no navegador)".into())
-        });
+        if let Some(w) = self.perf.enter_warning.take() {
+            self.fail(w);
+        }
+        self.status =
+            Some("Live PA web: duas instâncias sincronizadas (sem MIDI/Rec no navegador)".into());
         Ok(())
+    }
+
+    /// Erro no banner único, sem duplicar o que já está visível ou na fila.
+    fn fail(&mut self, message: String) {
+        if !self.errors.contains(&message) {
+            self.errors.push_back(message);
+        }
     }
 
     fn drain_catalog(&mut self) {
@@ -315,10 +331,14 @@ impl LiveApp {
                     self.catalog_styles = styles;
                     self.catalog = Some(Arc::new(cat));
                 }
-                Ok(Err(e)) => self.catalog_error = Some(e),
+                Ok(Err(e)) => {
+                    self.fail(format!("Catálogo: {e}"));
+                    self.catalog_error = Some(e);
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => self.catalog_rx = Some(rx),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.catalog_error = Some("a busca do catálogo morreu".into())
+                    self.fail("Catálogo: a busca do catálogo morreu".into());
+                    self.catalog_error = Some("a busca do catálogo morreu".into());
                 }
             }
         }
@@ -402,9 +422,11 @@ impl LiveApp {
                     let path = done.song.path.clone();
                     match self.perf.load_instance(done.id, loaded, title, Some(path)) {
                         Ok(warning) => {
-                            self.status = warning.or_else(|| {
-                                Some(format!("Instância {}: {}", done.id.name(), done.song.path))
-                            });
+                            if let Some(w) = warning {
+                                self.fail(w);
+                            }
+                            self.status =
+                                Some(format!("Instância {}: {}", done.id.name(), done.song.path));
                             #[cfg(not(target_arch = "wasm32"))]
                             if std::env::var_os("LIVE_PA_DEMO").is_some()
                                 && self.perf.state.a.is_loaded()
@@ -414,10 +436,10 @@ impl LiveApp {
                                 let _ = self.perf.play(InstanceId::A);
                             }
                         }
-                        Err(e) => self.status = Some(e),
+                        Err(e) => self.fail(e),
                     }
                 }
-                Err(e) => self.status = Some(e),
+                Err(e) => self.fail(e),
             }
         }
     }
@@ -440,7 +462,7 @@ impl LiveApp {
             clock_enabled: self.perf.rig.clock_enabled,
         };
         if let Err(e) = config.save(&self.config_path) {
-            self.status = Some(e);
+            self.fail(e);
         }
     }
 
@@ -510,7 +532,7 @@ impl LiveApp {
             self.status = Some(s);
         }
         if let Some(e) = self.midi.error.take() {
-            self.status = Some(e);
+            self.fail(e);
         }
         // BCD LEDs only to BCD outputs
         let bcd_names: Vec<String> = self
@@ -530,19 +552,21 @@ impl LiveApp {
     fn toggle_rec(&mut self) {
         if let Some(rec) = self.rec.take() {
             let stats = rec.stop();
-            self.status = Some(match stats.error {
-                Some(e) => format!("Rec: {e}"),
-                None => format!(
-                    "Rec salvo: {} ({} frames, {} clips)",
-                    stats.path.display(),
-                    stats.frames,
-                    stats.clipped
-                ),
-            });
+            match stats.error {
+                Some(e) => self.fail(format!("Rec: {e}")),
+                None => {
+                    self.status = Some(format!(
+                        "Rec salvo: {} ({} frames, {} clips)",
+                        stats.path.display(),
+                        stats.frames,
+                        stats.clipped
+                    ));
+                }
+            }
             return;
         }
         let Some(slot) = self.perf.audio.as_ref().and_then(|a| a.slot()) else {
-            self.status = Some("Rec: áudio não está ligado".into());
+            self.fail("Rec: áudio não está ligado".into());
             return;
         };
         match Recorder::start(&self.recordings_dir, &slot) {
@@ -550,7 +574,7 @@ impl LiveApp {
                 self.status = Some(format!("Gravando {}", rec.path().display()));
                 self.rec = Some(rec);
             }
-            Err(e) => self.status = Some(format!("Rec: {e}")),
+            Err(e) => self.fail(format!("Rec: {e}")),
         }
     }
 
@@ -1081,12 +1105,10 @@ impl LiveApp {
                                         lane + 1
                                     ))
                                 }
-                                Err(e) => self.status = Some(e),
+                                Err(e) => self.fail(e),
                             }
                         }
-                        Err(e) => {
-                            self.status = Some(format!("Não consegui ler {}: {e}", path.display()))
-                        }
+                        Err(e) => self.fail(format!("Não consegui ler {}: {e}", path.display())),
                     }
                 }
             }
@@ -1157,9 +1179,9 @@ impl LiveApp {
                         lane + 1
                     ))
                 }
-                Err(e) => self.status = Some(e),
+                Err(e) => self.fail(e),
             },
-            Err(e) => self.status = Some(format!("{}: {e}", path.display())),
+            Err(e) => self.fail(format!("{}: {e}", path.display())),
         }
     }
 
@@ -1289,12 +1311,14 @@ impl LiveApp {
         match result {
             Ok(loaded) => match self.perf.load_instance(id, loaded, title, None) {
                 Ok(warning) => {
-                    self.status =
-                        warning.or_else(|| Some(format!("Instância {}: música aberta", id.name())));
+                    if let Some(w) = warning {
+                        self.fail(w);
+                    }
+                    self.status = Some(format!("Instância {}: música aberta", id.name()));
                 }
-                Err(e) => self.status = Some(e),
+                Err(e) => self.fail(e),
             },
-            Err(e) => self.status = Some(e),
+            Err(e) => self.fail(e),
         }
     }
 
@@ -1390,7 +1414,7 @@ impl LiveApp {
                     bindings.len()
                 ))
             }
-            Err(e) => self.status = Some(format!("Exportar mapa: {e}")),
+            Err(e) => self.fail(format!("Exportar mapa: {e}")),
         }
     }
 
@@ -1412,7 +1436,7 @@ impl LiveApp {
                 self.persist();
                 self.status = Some(format!("Mapa importado: {n} controles salvos na instância"));
             }
-            Err(e) => self.status = Some(format!("Importar mapa: {e}")),
+            Err(e) => self.fail(format!("Importar mapa: {e}")),
         }
     }
 
@@ -1706,6 +1730,18 @@ impl eframe::App for LiveApp {
             self.zoom = clamp_zoom(self.zoom * zoom_delta);
         }
         self.phone = is_phone_width(rect.width());
+        if let Some(message) = self.errors.front().cloned() {
+            let queued = self.errors.len() - 1;
+            let mut close = false;
+            egui::Panel::top("error_banner")
+                .frame(egui::Frame::default().inner_margin(6.0))
+                .show(ui, |ui| {
+                    close = orb_ui::error_banner::draw_banner(ui, &message, queued).close_clicked;
+                });
+            if close {
+                self.errors.pop_front();
+            }
+        }
         egui::Panel::top("common")
             .frame(
                 egui::Frame::default()
@@ -1905,5 +1941,30 @@ mod tests {
         assert_eq!(song_dedupe_key(&a), song_dedupe_key(&b));
         let c = song("songs/c.rbs", Some("Acid"), Some(135.0));
         assert_ne!(song_dedupe_key(&a), song_dedupe_key(&c));
+    }
+
+    /// O caminho fatal do Live PA: página com banner Recarregar/Copiar/
+    /// Fechar em PT, panic web mostrando esse banner, e o nativo com
+    /// crash hook + caixa (nunca só stderr/console).
+    #[test]
+    fn live_fatal_path_has_banner_and_box() {
+        let html = include_str!("../live.html");
+        for needle in [
+            "live-error",
+            "live-error-text",
+            "Recarregar",
+            "Copiar",
+            "Fechar",
+            "O Live PA não conseguiu iniciar",
+        ] {
+            assert!(html.contains(needle), "live.html: {needle}");
+        }
+        let web = include_str!("web.rs");
+        assert!(web.contains("live-error-text"), "panic web mostra o banner");
+        assert!(web.contains("parou por um erro interno"), "panic em PT");
+        let main = include_str!("main.rs");
+        assert!(main.contains("crash::install"), "crash hook nativo");
+        assert!(main.contains("crash::fatal_box"), "janela fatal com caixa");
+        assert!(main.contains("não conseguiu abrir a janela"), "fatal em PT");
     }
 }

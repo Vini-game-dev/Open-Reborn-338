@@ -233,12 +233,12 @@ fn the_plugin_status_line_reserves_its_strip_and_covers_nothing() {
             for ppp in [1.0, 1.5, 2.0] {
                 let ctx = format!("{name} plugin {w}x{} ppp {ppp}", win.height());
                 // no status: the exact fit, flush at the bottom
-                let (_, area) = rack_areas(win, true, true, false);
+                let (_, area) = rack_areas(win, true, true, false, false);
                 assert_eq!(area, orb_ui::embed::panel_area(win), "{ctx}");
                 assert_eq!(area.max.y, win.max.y, "{ctx}: flush without status");
                 assert_eq!(area.min.x, MARGIN_X, "{ctx}");
                 // status showing: the fit area ends where the bar begins
-                let (avail, area) = rack_areas(win, true, true, true);
+                let (avail, area) = rack_areas(win, true, true, true, false);
                 assert_eq!(area.max.y, bar_top, "{ctx}: strip reserved");
                 assert_eq!(avail.max.y, bar_top, "{ctx}: desk above the bar");
                 let view = View::fit_size(area, ppp, layout.size);
@@ -267,7 +267,7 @@ fn the_plugin_status_line_reserves_its_strip_and_covers_nothing() {
     }
     // the standalone reserves the same strip (menu bar above, bar below)
     let win = Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0));
-    let (avail, area) = rack_areas(win, true, false, true);
+    let (avail, area) = rack_areas(win, true, false, true, false);
     assert_eq!(avail.max.y, 800.0 - STATUS_H);
     assert_eq!(area, avail);
 }
@@ -360,7 +360,7 @@ fn the_plugins_first_frame_reserves_the_pending_status_strip() {
         "first frame: panel {unit:?} under the status bar (top {bar_top})"
     );
     // and it is the reserved fit, not a smaller one: flush under the menu
-    let (_, area) = rack_areas(win, true, true, true);
+    let (_, area) = rack_areas(win, true, true, true, false);
     let layout = orb_ui::skin::svg::modern().layout().clone();
     let view = View::fit_size(area, 1.0, layout.size);
     assert_eq!(unit, view.rect(0.0, 0.0, layout.size.x, layout.size.y));

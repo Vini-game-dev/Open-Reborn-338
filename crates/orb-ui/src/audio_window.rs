@@ -100,7 +100,7 @@ impl AudioUi {
         self.devices = match devices::list_devices(choice.driver.as_deref()) {
             Ok(d) => d,
             Err(e) => {
-                self.problem = Some(format!("The devices cannot be listed: {e}"));
+                self.problem = Some(format!("Os dispositivos não podem ser listados: {e}"));
                 Vec::new()
             }
         };
@@ -112,7 +112,9 @@ impl AudioUi {
         self.caps = match devices::caps(choice.driver.as_deref(), choice.device.as_deref()) {
             Ok(c) => Some(c),
             Err(e) => {
-                self.problem = Some(format!("The device's settings cannot be read: {e}"));
+                self.problem = Some(format!(
+                    "As configurações do dispositivo não podem ser lidas: {e}"
+                ));
                 None
             }
         };

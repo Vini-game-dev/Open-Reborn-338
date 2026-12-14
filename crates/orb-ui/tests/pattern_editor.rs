@@ -869,6 +869,7 @@ impl Harness {
             self.app.menu,
             self.app.is_plugin(),
             self.app.status.is_some(),
+            self.app.error_open(),
         );
         let view = orb_ui::app::View::fit_size_margined(fit, 1.0, l.size);
         let p = (0..area.w as i32)

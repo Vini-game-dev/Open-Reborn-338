@@ -218,7 +218,7 @@ pub struct Browser {
     selected: Option<usize>,
     error: Option<String>,
     /// The errors of the settings writes (the recent-folder note, "Use as ... folder"): they
-    /// are not about the dialog's input, the app shows them in its error box
+    /// are not about the dialog's input, the app shows them in its error banner
     /// ([`Browser::take_failures`], task-130).
     failures: Vec<String>,
     /// A path that exists and waits for the overwrite confirmation.

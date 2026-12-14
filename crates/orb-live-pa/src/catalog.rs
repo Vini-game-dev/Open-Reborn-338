@@ -69,12 +69,12 @@ impl Catalog {
 
     /// Parse the text of `index.json` (orb-web-index v2).
     pub fn parse(text: &str) -> Result<Self, String> {
-        let v: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
+        let v: Value = serde_json::from_str(text).map_err(|e| format!("não é JSON: {e}"))?;
         if v["format"] != "orb-web-index" {
-            return Err("not an orb web index".into());
+            return Err("não é um índice web do orb".into());
         }
         if v["version"] != 2 {
-            return Err(format!("index version {} is not 2", v["version"]));
+            return Err(format!("a versão do índice {} não é 2", v["version"]));
         }
         let repo = |k: &str| -> Result<(String, Option<String>), String> {
             let r = &v[k];
@@ -203,7 +203,7 @@ pub async fn load_catalog_song(
 ) -> Result<LoadedSong, String> {
     let bytes = download_bytes_retry(&song.url).await?;
     let rbs = rbs::Song::parse(&bytes)
-        .map_err(|e| format!("{}: the song does not parse ({e})", song.path))?;
+        .map_err(|e| format!("{}: a música não pôde ser lida ({e})", song.path))?;
     let engine_song = orb_engine::load::convert(&rbs).map_err(|e| format!("{}: {e}", song.path))?;
     let builtin = rbm::standard::builtin_samples();
     let mod_name = engine_song.mod_name.clone();
@@ -243,7 +243,9 @@ pub async fn load_catalog_song(
             let loaded = {
                 std::fs::create_dir_all(cache_dir)
                     .and_then(|()| std::fs::write(&cache, &bytes))
-                    .map_err(|e| format!("{}: cannot cache the mod ({e})", m.path))?;
+                    .map_err(|e| {
+                        format!("{}: não consegui guardar o mod em cache ({e})", m.path)
+                    })?;
                 orb_cli::render::load_mod(&cache, &builtin)
             };
             match loaded {
@@ -328,14 +330,14 @@ pub async fn download_bytes(url: &str) -> Result<Vec<u8>, String> {
         let res = agent
             .get(url)
             .call()
-            .map_err(|e| format!("{url}: the download failed: {e}"))?;
+            .map_err(|e| format!("{url}: o download falhou: {e}"))?;
         let status = res.status();
         if !(200..300).contains(&status.as_u16()) {
-            return Err(format!("{url}: the server answered HTTP {status}"));
+            return Err(format!("{url}: o servidor respondeu HTTP {status}"));
         }
         res.into_body()
             .read_to_vec()
-            .map_err(|e| format!("{url}: the download failed: {e}"))
+            .map_err(|e| format!("{url}: o download falhou: {e}"))
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -344,11 +346,14 @@ pub async fn download_bytes(url: &str) -> Result<Vec<u8>, String> {
         let window = web_sys::window().ok_or("no window")?;
         let resp: web_sys::Response = JsFuture::from(window.fetch_with_str(url))
             .await
-            .map_err(|e| format!("{url}: the download failed: {e:?}"))?
+            .map_err(|e| format!("{url}: o download falhou: {e:?}"))?
             .dyn_into()
-            .map_err(|_| "not a response".to_string())?;
+            .map_err(|_| "não é uma resposta".to_string())?;
         if !resp.ok() {
-            return Err(format!("{url}: the server answered HTTP {}", resp.status()));
+            return Err(format!(
+                "{url}: o servidor respondeu HTTP {}",
+                resp.status()
+            ));
         }
         let buf = JsFuture::from(resp.array_buffer().map_err(|e| format!("{e:?}"))?)
             .await
@@ -360,7 +365,7 @@ pub async fn download_bytes(url: &str) -> Result<Vec<u8>, String> {
 /// Download text (native: ureq; web: the browser's fetch).
 async fn download_text(url: &str) -> Result<String, String> {
     let bytes = download_bytes(url).await?;
-    String::from_utf8(bytes).map_err(|e| format!("{url}: not UTF-8 ({e})"))
+    String::from_utf8(bytes).map_err(|e| format!("{url}: não é UTF-8 ({e})"))
 }
 
 /// `path` with every byte but the unreserved characters and `/`

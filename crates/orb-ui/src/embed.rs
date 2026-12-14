@@ -745,7 +745,7 @@ impl App {
     }
 
     /// Shows the plugin's song when it changed (its revision): the document (File > Info),
-    /// the mod, the patterns and the values. Also takes the plugin's own errors into the box.
+    /// the mod, the patterns and the values. Also takes the plugin's own errors into the banner.
     pub(crate) fn embed_refresh(&mut self) {
         let Some(p) = &mut self.plugin else {
             return;
@@ -810,6 +810,20 @@ impl App {
     /// its strip reserved by that same frame's fit instead of the bar
     /// covering the panel's bottom row for one frame.
     pub(crate) fn midi_out_status_refresh(&mut self) {
+        // um fault contido do plugin é erro: banner único, uma vez por
+        // texto (a contagem muda a cada fault novo), nunca a linha de
+        // status nem o header do single
+        let fault = self
+            .plugin
+            .as_ref()
+            .and_then(|p| p.embed.midi_out_status())
+            .filter(|s| s.starts_with("Erro interno contido"));
+        if let Some(f) = fault
+            && self.midi_out_status.as_deref() != Some(f.as_str())
+        {
+            self.notify("plugin-fault", f.clone());
+            self.midi_out_status = Some(f);
+        }
         // a single shows the line permanently in its header plate
         // (`single_header`), so the status bar under its row stays for
         // the panel's own messages and never shrinks the single's fit
@@ -817,11 +831,20 @@ impl App {
             if self.status.is_some() && self.status == self.midi_out_status {
                 self.status = None;
             }
-            self.midi_out_status = None;
+            // o texto do fault fica guardado: é a trava do notify acima
+            if !self
+                .midi_out_status
+                .as_deref()
+                .is_some_and(|s| s.starts_with("Erro interno contido"))
+            {
+                self.midi_out_status = None;
+            }
             return;
         }
         let hint = self.plugin.as_ref().and_then(|p| p.embed.live_hint());
-        let live = hint.or_else(|| self.plugin.as_ref().and_then(|p| p.embed.midi_out_status()));
+        let live = hint
+            .or_else(|| self.plugin.as_ref().and_then(|p| p.embed.midi_out_status()))
+            .filter(|s| !s.starts_with("Erro interno contido"));
         if self.status.is_none() || self.status == self.midi_out_status {
             self.status = live.clone();
         }
@@ -915,7 +938,9 @@ impl App {
         if let Some(row) = single_row {
             let status = single_header_status(
                 p.embed.live_hint(),
-                p.embed.midi_out_status(),
+                p.embed
+                    .midi_out_status()
+                    .filter(|s| !s.starts_with("Erro interno contido")),
                 p.embed.midi_out(),
             );
             single_header(ui, view, row, &status);
@@ -953,7 +978,7 @@ impl App {
     ///   on the knob does nothing;
     /// - no keys (the plugin takes none).
     ///
-    /// Nothing is hit while the file browser, a prompt or the error box is open.
+    /// Nothing is hit while the file browser, a prompt or the error banner is open.
     fn mode_selector(&mut self, ui: &mut Ui, view: &View, dx: f32) {
         let Some(p) = &self.plugin else {
             return;
@@ -978,7 +1003,7 @@ impl App {
             let r = view.rect(lx + 5.5, y - 5.0, 62.0, 10.0);
             crate::app::paint_part(ui, &format!("mode_label_{i}_{state}"), r);
         }
-        if self.browsing() || self.prompt.is_some() || self.error_open() {
+        if self.browsing() || self.prompt.is_some() {
             return;
         }
         // the rows' hit areas: the whole line, from the collar's edge to the label's end
@@ -1015,7 +1040,7 @@ impl App {
     /// `patternR.patternN`; `r` its response) that moves [`DRAG_OUT`] points or more from where
     /// it went down asks the plugin to drag the button's pattern out, once per press. The press
     /// has selected the pattern at mouse down, as a click does. Nothing in the standalone app,
-    /// on a bank button or with the file browser, a prompt or the error box open.
+    /// on a bank button or with the file browser, a prompt or the error banner open.
     pub(crate) fn drag_out(&mut self, ui: &Ui, c: &crate::layout::Ctl, r: &egui::Response) {
         if self.plugin.is_none() || self.browsing() || self.prompt.is_some() {
             return;
@@ -1031,7 +1056,7 @@ impl App {
         ) else {
             return;
         };
-        if !(1..=4).contains(&row) || !(1..=8).contains(&button) || self.error_open() {
+        if !(1..=4).contains(&row) || !(1..=8).contains(&button) {
             return;
         }
         let id = Id::unique(("orb plugin drag out", &c.id));

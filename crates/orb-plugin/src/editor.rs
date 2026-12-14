@@ -1793,8 +1793,8 @@ impl Embed for EditorEmbed {
         let Some(path) = file else {
             return self.params.set_mod(None);
         };
-        let bytes =
-            std::fs::read(path).map_err(|e| format!("{}: cannot read: {e}", path.display()))?;
+        let bytes = std::fs::read(path)
+            .map_err(|e| format!("{}: não consegui ler: {e}", path.display()))?;
         let sha = instance::sha256_hex(&bytes);
         self.params.set_mod(Some(bytes))?;
         mod_files().insert(sha, path.to_path_buf());

@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- OpenRB-338 as a web page (task-172, docs/web.md section 7). scripts/build-web.sh copies it
      to dist/web/. Every URL is relative, so the page works from any sub-path. -->
-<html lang="en">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,18 +26,19 @@
   #orb-loading-logo { width: min(420px, 86vw); height: auto; display: block; }
   #orb-loading-track { width: 260px; height: 6px; background: #333; border-radius: 3px; }
   #orb-loading-bar { width: 0%; height: 100%; background: #f0a030; border-radius: 3px; }
+  /* Banner de erro único: faixa no topo, sem backdrop modal; o resto da
+     página continua visível e clicável fora da faixa. */
   #orb-error {
-    display: none; position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.6);
-    align-items: center; justify-content: center;
+    display: none; position: absolute; top: 8px; left: 8px; right: 8px; z-index: 20;
   }
-  #orb-error.shown { display: flex; }
+  #orb-error.shown { display: block; }
   #orb-error > div {
-    max-width: 36em; background: #2b2b2b; color: #e6e6e6; border: 1px solid #555;
-    border-radius: 6px; padding: 1.2em 1.4em; font: 14px system-ui, sans-serif;
+    background: #2c3542; color: #e9edf2; border: 1px solid #ffb000;
+    border-radius: 3px; padding: 0.7em 0.9em; font: 14px system-ui, sans-serif;
   }
-  #orb-error h1 { font-size: 15px; margin: 0 0 0.8em; }
-  #orb-error-text { white-space: pre-wrap; margin: 0 0 1em; }
-  #orb-error button { font: inherit; padding: 0.3em 1.2em; }
+  #orb-error h1 { font-size: 15px; margin: 0 0 0.4em; color: #ffb000; }
+  #orb-error-text { white-space: pre-wrap; margin: 0 0 0.6em; }
+  #orb-error button { font: inherit; padding: 0.3em 1.2em; margin-right: 0.4em; }
 </style>
 <!-- visitor counts: GoatCounter (cookieless), page views only, the web app's own site -->
 <script data-goatcounter="https://openrb338-web.goatcounter.com/count"
@@ -51,11 +52,13 @@
   <div id="orb-loading-track"><div id="orb-loading-bar"></div></div>
   <div id="orb-loading-text">Loading...</div>
 </div>
-<div id="orb-error" role="alertdialog" aria-labelledby="orb-error-title">
+<div id="orb-error" role="alert" aria-labelledby="orb-error-title">
   <div>
-    <h1 id="orb-error-title">Reborn 338</h1>
+    <h1 id="orb-error-title">Erro</h1>
     <p id="orb-error-text"></p>
-    <button id="orb-error-reload">Reload</button>
+    <button id="orb-error-reload">Recarregar</button>
+    <button id="orb-error-copy">Copiar</button>
+    <button id="orb-error-close">Fechar</button>
   </div>
 </div>
 <script type="module">
@@ -70,6 +73,9 @@ const showError = (text) => {
   $("orb-error").classList.add("shown");
 };
 $("orb-error-reload").onclick = () => location.reload();
+$("orb-error-copy").onclick = () =>
+  navigator.clipboard?.writeText($("orb-error-text").textContent);
+$("orb-error-close").onclick = () => $("orb-error").classList.remove("shown");
 const progress = (text, fraction) => {
   $("orb-loading-text").textContent =
     fraction == null ? text + "..." : `${text}... ${Math.round(fraction * 100)}%`;
@@ -125,7 +131,7 @@ try {
 } catch (e) {
   console.error(e);
   $("orb-loading")?.remove();
-  showError("Reborn 338 could not start: " + e);
+  showError("O Reborn 338 não conseguiu iniciar: " + e);
 }
 </script>
 </body>

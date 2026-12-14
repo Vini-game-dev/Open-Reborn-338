@@ -201,7 +201,7 @@ fn a_damaged_local_file_is_an_error_and_never_falls_back() {
     fs::write(local.join(NAME), "songs_dir = = broken\n").unwrap();
     let s = Settings::load_resolved(Some(&local), Some(user.clone()));
     let e = s.load_error.expect("an error to show");
-    assert!(e.contains(NAME) && e.contains("damaged"), "{e}");
+    assert!(e.contains(NAME) && e.contains("danificado"), "{e}");
     assert_eq!(s.songs_dir, None);
     assert_eq!(
         fs::read_to_string(local.join(NAME)).unwrap(),
@@ -232,7 +232,10 @@ fn an_unwritable_local_folder_warns_once_and_writes_nothing_per_user() {
     s.save().unwrap();
     let n = s.notice.take().expect("a notice");
     assert!(
-        n.starts_with(&format!("Settings cannot be saved in {}:", local.display())),
+        n.starts_with(&format!(
+            "As configurações não podem ser salvas em {}:",
+            local.display()
+        )),
         "{n}"
     );
     s.set_mods_dir(Some(PathBuf::from("/m2")));
