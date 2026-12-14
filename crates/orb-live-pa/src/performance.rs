@@ -203,9 +203,72 @@ impl PerfAudio {
 
     #[cfg(target_arch = "wasm32")]
     pub fn from_output(output: orb_player::web::WebOutput) -> Self {
+        // A gesture rebuilds a context/worklet that cannot play any more
+        // (task-329, as the main web app): without this the recovery
+        // machine closes a broken context and every later gesture only
+        // resumes the closed one — loaded songs, Play showing, no sound
+        // until a reload (Elton, 14/12/2026).
+        output.enable_rebuild();
         Self {
             output: Some(output),
         }
+    }
+
+    /// Resume the context now (a Play/Load click; the output's own
+    /// gesture listeners already resume in the gesture itself).
+    #[cfg(target_arch = "wasm32")]
+    pub fn resume(&self) {
+        if let Some(o) = &self.output {
+            let _ = o.resume();
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn audible(&self) -> bool {
+        self.output.as_ref().is_some_and(|o| o.audible())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn take_stopped(&self) -> bool {
+        self.output.as_ref().is_some_and(|o| o.take_stopped())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn poll_recovery(&mut self) -> Option<&'static str> {
+        self.output.as_mut().and_then(|o| o.poll_recovery())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn restore_failed(&self) {
+        if let Some(o) = &self.output {
+            o.restore_failed();
+        }
+    }
+
+    /// The rebuilt output's two nodes: re-enter the two-node mix and
+    /// lend both transports again (a rebuild drops the second node
+    /// with the old context).
+    #[cfg(target_arch = "wasm32")]
+    pub fn rebuilt_transports(
+        &mut self,
+        mix: &DjMix,
+    ) -> Result<
+        (
+            Box<dyn orb_player::remote::Transport>,
+            Box<dyn orb_player::remote::Transport>,
+        ),
+        String,
+    > {
+        let o = self
+            .output
+            .as_mut()
+            .ok_or("o áudio da performance não está ligado")?;
+        o.dj_enter(mix).map_err(|e| format!("áudio: {e:?}"))?;
+        let a = Box::new(o.transport()) as Box<dyn orb_player::remote::Transport>;
+        let b = o
+            .dj_transport()
+            .ok_or("a segunda instância ficou sem saída de áudio")?;
+        Ok((a, Box::new(b) as Box<dyn orb_player::remote::Transport>))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -265,6 +328,10 @@ pub struct PerfMode {
     pending: Option<Pending>,
     last_correction_bar: Option<u32>,
     shuffle: [u8; 2],
+    /// The web output could be heard at the last frame (the status
+    /// line says when that changes, never silence without a cause).
+    #[cfg(target_arch = "wasm32")]
+    web_audible: bool,
     /// Recognized controllers and their library maps, per source
     /// port (native only; the web has no MIDI ports).
     #[cfg(not(target_arch = "wasm32"))]
@@ -308,6 +375,8 @@ impl PerfMode {
             pending: None,
             last_correction_bar: None,
             shuffle: [0, 0],
+            #[cfg(target_arch = "wasm32")]
+            web_audible: true,
             #[cfg(not(target_arch = "wasm32"))]
             devices: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -333,6 +402,24 @@ impl PerfMode {
 
     pub fn master(&self) -> InstanceId {
         self.state.master
+    }
+
+    /// The performance mix: the two instance volumes and the master
+    /// at a fixed center (`xfade: 0.5`, both instances audible — the
+    /// DJ default `xfade: 0.0` would silence instance B), EQ flat,
+    /// cue off. The one mix the native callback, the web gain graph
+    /// and a rebuilt web output all take.
+    pub fn live_mix(&self) -> DjMix {
+        DjMix {
+            xfade: 0.5,
+            gain_a: self.state.a.gain,
+            gain_b: self.state.b.gain,
+            master: self.state.master_gain,
+            split_cue: false,
+            cue_deck: None,
+            eq_a: [1.0; 3],
+            eq_b: [1.0; 3],
+        }
     }
 
     /// Enter (native): build both links, reload kept songs, start audio.
@@ -441,6 +528,10 @@ impl PerfMode {
         title: String,
         catalog_path: Option<String>,
     ) -> Result<Option<String>, String> {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(a) = self.audio.as_ref() {
+            a.resume();
+        }
         let loaded_state = InstanceState::loaded(id, &loaded.song, title.clone());
         let gain = self.state.instance(id).gain;
         let warning = loaded.warning.clone();
@@ -487,6 +578,10 @@ impl PerfMode {
     // ---- transport with quantized entry/exit ----
 
     pub fn play(&mut self, id: InstanceId) -> Option<String> {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(a) = self.audio.as_ref() {
+            a.resume();
+        }
         if !self.state.instance(id).is_loaded() {
             return Some(format!("Instância {} sem música carregada", id.name()));
         }
@@ -970,11 +1065,104 @@ impl PerfMode {
 
     // ---- per-frame ----
 
+    /// The web audio's part of a frame (task-329 parity with the main
+    /// web app): a rebuilt context/worklet pair gets both instances
+    /// again — reconnect, reload the kept songs, restore position and
+    /// play state; an output that broke shows both stopped at once;
+    /// and the status line names a suspended context instead of
+    /// leaving Play silent without a cause.
+    #[cfg(target_arch = "wasm32")]
+    fn web_audio_frame(&mut self, statuses: &mut Vec<String>) {
+        let Some(audio) = self.audio.as_mut() else {
+            return;
+        };
+        if let Some(why) = audio.poll_recovery() {
+            match self.web_restore_audio() {
+                Ok(()) => statuses.push(format!("Áudio retomado ({why})")),
+                Err(e) => {
+                    if let Some(a) = self.audio.as_ref() {
+                        a.restore_failed();
+                    }
+                    statuses.push(format!("O áudio não retomou: {e} — toque na tela"));
+                }
+            }
+        }
+        if self.audio.as_ref().is_some_and(|a| a.take_stopped()) {
+            // nothing is heard: both snapshots show stopped now, not
+            // when the next gesture's rebuild takes a Stop
+            self.pending = None;
+            for id in [InstanceId::A, InstanceId::B] {
+                if let Some(l) = self.instance(id).link.as_mut() {
+                    l.player().stop_offline();
+                }
+                self.state.instance_mut(id).playing = false;
+            }
+            statuses.push("Áudio interrompido — toque na tela para retomar".into());
+        }
+        let audible = self.audio.as_ref().is_some_and(|a| a.audible());
+        if audible != self.web_audible {
+            self.web_audible = audible;
+            if !audible {
+                statuses.push("Áudio suspenso — toque na tela para ouvir".into());
+            }
+        }
+    }
+
+    /// Gives a rebuilt web output both instances again: the two-node
+    /// mix re-entered, each remote player reconnected to its new
+    /// worklet, its kept song reloaded, then the position/play
+    /// commands the reconnect returned.
+    #[cfg(target_arch = "wasm32")]
+    fn web_restore_audio(&mut self) -> Result<(), String> {
+        let mix = self.live_mix();
+        let (transport_a, transport_b) = self
+            .audio
+            .as_mut()
+            .ok_or("o áudio da performance não está ligado")?
+            .rebuilt_transports(&mix)?;
+        for (id, transport) in [(InstanceId::A, transport_a), (InstanceId::B, transport_b)] {
+            let kept = {
+                let inst = self.instance(id);
+                match (&inst.song, &inst.source) {
+                    (Some(song), Some(source)) => Some((
+                        song.clone(),
+                        source.clone(),
+                        inst.samples.clone(),
+                        inst.title.clone().unwrap_or_default(),
+                        inst.catalog_path.clone(),
+                    )),
+                    _ => None,
+                }
+            };
+            let samples = kept.as_ref().and_then(|k| k.2.clone());
+            let then = {
+                let inst = self.instance(id);
+                let Some(l) = inst.link.as_mut() else {
+                    return Err(format!("instância {} sem link de áudio", id.name()));
+                };
+                l.player()
+                    .reconnect(transport, samples)
+                    .ok_or_else(|| format!("instância {} não reconectou", id.name()))?
+            };
+            if let Some((song, source, samples, title, path)) = kept {
+                self.instance(id).load(song, source, samples, title, path)?;
+                self.apply_settings_effects(id);
+                for cmd in then {
+                    self.instance(id).send(cmd);
+                }
+            }
+        }
+        self.last_tempo = [0, 0];
+        Ok(())
+    }
+
     /// Panels into engines, Studio events, snapshots, master tempo
     /// adoption, quantized pending, phase correction, tempos, mix.
     /// Returns status lines (707 lane LOAD requests and the like).
     pub fn frame(&mut self) -> Vec<String> {
         let mut statuses = Vec::new();
+        #[cfg(target_arch = "wasm32")]
+        self.web_audio_frame(&mut statuses);
         if self.kit_library_on {
             orb_ui::kit_library::ensure_index();
         }
@@ -1136,16 +1324,7 @@ impl PerfMode {
             }
         }
         // mix: instance volumes + master, EQ flat, cue off (no DJ surface)
-        let mix = DjMix {
-            xfade: 0.5,
-            gain_a: self.state.a.gain,
-            gain_b: self.state.b.gain,
-            master: self.state.master_gain,
-            split_cue: false,
-            cue_deck: None,
-            eq_a: [1.0; 3],
-            eq_b: [1.0; 3],
-        };
+        let mix = self.live_mix();
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(a) = self.audio.as_ref()
             && let Some(slot) = a.slot()
@@ -1242,11 +1421,12 @@ fn effect_instance(effect: &LiveEffect) -> usize {
     }
 }
 
-/// The web link port (the remote player as a `Port`).
-#[cfg(target_arch = "wasm32")]
+/// The web link port (the remote player as a `Port`). In tests too:
+/// the loopback test drives it against a worklet `Host` natively.
+#[cfg(any(target_arch = "wasm32", test))]
 struct WebPort(orb_player::remote::Player);
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 impl orb_ui::link::Port for WebPort {
     fn send(&mut self, c: Command) -> Result<(), Command> {
         self.0.send(c)
@@ -1479,6 +1659,87 @@ mod tests {
         assert!(buf_a.iter().any(|&s| s != 0), "A renders silence");
         assert!(buf_b.iter().any(|&s| s != 0), "B renders silence");
         assert_ne!(buf_a, buf_b);
+    }
+
+    /// The web path end to end, minus the browser: two remote
+    /// players talking wire to two worklet hosts (the two
+    /// AudioWorkletNodes), both songs loaded, joint Play, and the
+    /// rendered quanta mixed at `live_mix`'s gains — RMS above
+    /// silence on A, on B and on the mix (Elton, 14/12/2026: two
+    /// tracks loaded on the Live web and no sound came out).
+    #[test]
+    fn web_loopback_both_instances_render_sound() {
+        use std::sync::Mutex;
+
+        struct Loopback(Arc<Mutex<orb_player::worklet::Host>>);
+        impl orb_player::remote::Transport for Loopback {
+            fn post(&mut self, msg: Vec<u8>) {
+                self.0.lock().unwrap().receive(&msg);
+            }
+            fn poll(&mut self) -> Option<Vec<u8>> {
+                self.0.lock().unwrap().take_outgoing()
+            }
+        }
+
+        let tables = Arc::new(orb_engine::tables::Tables::new());
+        let samples = Some(builtin_samples());
+        let mut perf = PerfMode::new();
+        let mut hosts = Vec::new();
+        for id in [InstanceId::A, InstanceId::B] {
+            let host = Arc::new(Mutex::new(orb_player::worklet::Host::new(44_100)));
+            let player = orb_player::remote::Player::new(
+                tables.clone(),
+                samples.clone(),
+                Box::new(Loopback(host.clone())),
+            );
+            let link = Link::with_port(Box::new(WebPort(player)), tables.clone(), samples.clone());
+            perf.instance(id).link = Some(link);
+            hosts.push(host);
+        }
+        perf.load_instance(
+            InstanceId::A,
+            loaded(include_bytes!(
+                "../../../tests/songs/diag/songs/303_two_voices.rbs"
+            )),
+            "A".into(),
+            None,
+        )
+        .expect("A loads");
+        perf.load_instance(
+            InstanceId::B,
+            loaded(include_bytes!(
+                "../../../tests/songs/diag/songs/808_bass.rbs"
+            )),
+            "B".into(),
+            None,
+        )
+        .expect("B loads");
+        perf.play(InstanceId::A);
+        perf.frame();
+        let (ga, gb) = perf.live_mix().deck_gains();
+        assert!(ga > 0.0 && gb > 0.0, "live mix gains ({ga}, {gb})");
+        // two seconds of AudioWorklet quanta from each host
+        let (mut sum_a, mut sum_b, mut sum_mix, mut n) = (0f64, 0f64, 0f64, 0usize);
+        for _ in 0..(44_100 * 2 / 128) {
+            let a: Vec<f32> = hosts[0].lock().unwrap().render(128).to_vec();
+            let b: Vec<f32> = hosts[1].lock().unwrap().render(128).to_vec();
+            for i in 0..256 {
+                sum_a += f64::from(a[i]) * f64::from(a[i]);
+                sum_b += f64::from(b[i]) * f64::from(b[i]);
+                let m = f64::from(a[i]) * f64::from(ga) + f64::from(b[i]) * f64::from(gb);
+                sum_mix += m * m;
+                n += 1;
+            }
+        }
+        perf.frame();
+        let rms = |s: f64| (s / n as f64).sqrt();
+        assert!(rms(sum_a) > 0.001, "A RMS {}", rms(sum_a));
+        assert!(rms(sum_b) > 0.001, "B RMS {}", rms(sum_b));
+        assert!(rms(sum_mix) > 0.001, "mix RMS {}", rms(sum_mix));
+        assert!(
+            perf.state.a.playing && perf.state.b.playing,
+            "snapshots show both playing"
+        );
     }
 
     #[test]
