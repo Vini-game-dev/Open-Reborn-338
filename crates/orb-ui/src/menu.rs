@@ -1825,7 +1825,18 @@ impl App {
         }
         if let Some(machine) = changed {
             let label = ["808", "909"][machine];
-            self.status = Some(format!("Kit {} na {label}", names[machine]));
+            // a named kit still downloading/absent: Standard plays
+            // that machine meanwhile, and the status says so
+            self.status = Some(
+                if names[machine] != STANDARD && self.doc.kits[machine] == Kit::Standard {
+                    format!(
+                        "Kit {} na {label}: mod ausente, Standard tocando (baixando se der)",
+                        names[machine]
+                    )
+                } else {
+                    format!("Kit {} na {label}", names[machine])
+                },
+            );
         }
     }
 
