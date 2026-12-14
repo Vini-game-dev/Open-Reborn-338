@@ -25,8 +25,8 @@ pub const TITLE: &str = "Erro";
 pub const CLOSE: &str = "Fechar";
 /// O botão que copia a mensagem inteira (o banner fica).
 pub const COPY: &str = "Copiar";
-/// A faixa reservada no topo enquanto o banner está aberto (o painel
-/// encaixa abaixo dela, nunca embaixo do banner: `app::rack_areas`).
+/// Altura aproximada do banner FLUTUANTE (overlay sobre a skin, sem
+/// reservar faixa nem mover o fit: `app::rack_areas`, Elton 14/12).
 pub const BANNER_H: f32 = 128.0;
 
 /// Onde o banner foi desenhado e o que foi clicado nele.

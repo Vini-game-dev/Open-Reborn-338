@@ -55,12 +55,10 @@ impl Harness {
     }
 
     fn center(&self, id: &str) -> Pos2 {
-        // the panel's real fit this frame: the status line (a kit load
-        // puts one up) shrinks the fit area, so the V moves — click
-        // where it is drawn, as a finger does
+        // the panel's real fit this frame (messages float, fit imóvel)
         let c = layout::controls().into_iter().find(|c| c.id == id).unwrap();
         let win = Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W + 16.0, PANEL_H + 16.0));
-        let (_, area) = rack_areas(win, self.app.menu, false, self.app.status.is_some());
+        let (_, area) = rack_areas(win, self.app.menu, false, self.app.status.is_some(), self.app.error_open());
         View::fit_size_margined(area, 1.0, Vec2::new(PANEL_W, PANEL_H))
             .rect(c.x, c.y, c.w, c.h)
             .center()
