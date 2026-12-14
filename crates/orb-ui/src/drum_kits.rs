@@ -52,7 +52,16 @@ fn entry(name: &str, style: Option<String>) -> DrumKitEntry {
     let camelot = camelot_of(name);
     let mut label = name.to_string();
     for extra in [&camelot, &style].into_iter().flatten() {
-        if !extra.is_empty() && !label.to_lowercase().contains(&extra.to_lowercase()) {
+        // whole words only: "Trancer" does not already say "Trance"
+        let words = |s: &str| {
+            let flat: String = s
+                .to_lowercase()
+                .chars()
+                .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+                .collect();
+            format!(" {} ", flat.split_whitespace().collect::<Vec<_>>().join(" "))
+        };
+        if !extra.is_empty() && !words(&label).contains(&words(extra)) {
             label.push_str(" · ");
             label.push_str(extra);
         }

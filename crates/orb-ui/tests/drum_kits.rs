@@ -145,11 +145,13 @@ fn kit_change_preserves_patterns_mix_and_effects_exactly() {
     // only the kit assignment moved
     assert_ne!(before.rkit, after.rkit);
     assert_eq!(after.glob.mod_name, "Kit Novo 8A");
-    let mut glob = before.glob.clone();
-    glob.mod_name = after.glob.mod_name.clone();
-    glob.mod_ftp = after.glob.mod_ftp.clone();
-    glob.mod_www = after.glob.mod_www.clone();
-    assert_eq!(glob, after.glob);
+    // field by field: Glob equality also compares the raw chunk, whose
+    // mod-name bytes are exactly what the kit change rewrites
+    let (b, a) = (&before.glob, &after.glob);
+    assert_eq!(
+        (b.song_mode, b.loop_on, b.tempo, b.loop_start, b.loop_end, b.shuffle, b.vintage),
+        (a.song_mode, a.loop_on, a.tempo, a.loop_start, a.loop_end, a.shuffle, a.vintage)
+    );
 }
 
 /// The bar itself: prev/next cycle the catalog, the list opens, and
