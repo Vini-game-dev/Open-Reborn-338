@@ -642,9 +642,9 @@ impl crate::app::App {
                     && self.doc.kit_names[0] != self.doc.kit_names[1]
                 {
                     let mut kits = self.doc.kits.clone();
-                    for m in 0..2 {
+                    for (m, slot) in kits.iter_mut().enumerate() {
                         if self.doc.kit_names[m] == done.name {
-                            kits[m] = Kit::Mod(path.clone());
+                            *slot = Kit::Mod(path.clone());
                         }
                     }
                     let names = self.doc.kit_names.clone();

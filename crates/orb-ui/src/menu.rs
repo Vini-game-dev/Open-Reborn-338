@@ -1041,6 +1041,7 @@ impl App {
     /// The song is loaded in the player: its mod's startup sound plays when the preference is
     /// on and the kit changed (task-099), and the document is the song, not modified. The tail
     /// of [`App::adopt`] and [`App::fresh`].
+    #[allow(clippy::too_many_arguments)]
     fn settle(
         &mut self,
         path: Option<PathBuf>,
