@@ -65,6 +65,8 @@ p { margin: 12px 0; }
 .skin { padding: 16px 18px 18px; border: 1px solid #000; border-radius: 3px;
   background: var(--seam); color: #e6eaed; box-shadow: 1px 1px 0 #ffffff40; }
 .skin h3 { margin: 0 0 8px; }
+.skin img { width: 100%; height: auto; display: block; }
+#skins .kits { max-width: 560px; margin: 22px auto 0; }
 .skin p { margin: 8px 0; }
 .skin p:last-child { margin-bottom: 0; }
 
