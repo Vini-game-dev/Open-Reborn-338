@@ -94,12 +94,20 @@ pub fn kit_list_click(ui: &mut Ui, view: &View, layout: &Layout, panel: &mut Pan
         panel.sampler_kit_list = false;
         return true;
     }
-    // a press elsewhere closes the list and takes nothing else this frame
-    let pressed_outside = ui.input(|i| {
-        i.pointer.button_pressed(egui::PointerButton::Primary)
-            && i.pointer.press_origin().is_some_and(|p| {
-                !rect.contains(p) && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
-            })
+    // a press elsewhere closes the list and takes nothing else this
+    // frame; the layer check stays outside `ui.input`: that closure
+    // holds the Context's write lock, and `layer_id_at` takes a read
+    // lock of the same parking_lot RwLock — reentrant, it parks, and
+    // wasm cannot park ("Parking not supported on this platform",
+    // the web crash of 13/12)
+    let press = ui.input(|i| {
+        i.pointer
+            .button_pressed(egui::PointerButton::Primary)
+            .then(|| i.pointer.press_origin())
+            .flatten()
+    });
+    let pressed_outside = press.is_some_and(|p| {
+        !rect.contains(p) && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
     });
     if pressed_outside {
         panel.sampler_kit_list = false;

@@ -2489,6 +2489,13 @@ impl App {
         // The 3-M4T1C row: its events (the link hands them back), the decode worker's
         // answer, then the settings box the row's state builds.
         self.studio_frame();
+        // a kit downloading in the background lands between frames:
+        // keep drawing until it applies, or stopped the status stays
+        // "Baixando kit…" and the kit never switches (Elton 13/12)
+        if self.kit_pending.is_some() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
         // the skin draws the state (task-266).
         // the rack menu's hit areas (Module 5, Passo 2): the background and the module
         // bands go UNDER the controls, so a right-click on a control opens no menu

@@ -205,6 +205,12 @@ pub struct WebNav {
     pub(crate) initial_radio: bool,
     /// While a Back or Forward is being followed: the history entry it left.
     pub(crate) from: Option<i64>,
+    /// The autosave to restore once the collection index is read (its
+    /// mod downloads first, as a collection song's does): the memory
+    /// path its bytes were written to, its name, its modified flag.
+    /// Restoring at startup applied the mod before it was downloaded
+    /// ("not read from the computer yet", Elton 13/12).
+    pub(crate) pending_autosave: Option<(PathBuf, String, bool, u64, bool)>,
 }
 
 thread_local! {
@@ -1292,16 +1298,19 @@ pub async fn start(canvas: web_sys::HtmlCanvasElement, worklet_url: &str) -> Res
                 app.web_nav.initial = initial_link;
                 app.web_nav.initial_radio = initial_radio;
                 app.action(|app| app.start(None));
-                // autosave restore: a plain load reopens what the user was doing
+                // autosave restore: a plain load reopens what the user
+                // was doing, once the collection index is read so its
+                // mod downloads first (`web_collection_read`)
                 if restore
                     && let Some(text) = storage_get(crate::autosave::AUTOSAVE_KEY)
                     && let Some((name, modified, bytes)) = crate::autosave::Autosave::decode(&text)
-                    && let Ok(opened) = crate::session::open_bytes(&bytes, &name)
+                    && crate::session::open_bytes(&bytes, &name).is_ok()
                 {
                     let path = Path::new(SONGS_DIR).join(safe_name(&name));
-                    app.action(|a| a.adopt(&path, opened));
-                    app.doc.modified = modified;
-                    app.status = Some(format!("Restaurado do autosave: {name}"));
+                    if orb_cli::fs::write(&path, &bytes).is_ok() {
+                        app.web_nav.pending_autosave =
+                            Some((path, name, modified, app.doc_serial, false));
+                    }
                 }
                 if let Some(text) = storage_get(crate::autosave::GITHUB_KEY)
                     && let Ok(form) = serde_json::from_str(&text)
@@ -1358,6 +1367,27 @@ impl crate::app::App {
             });
         }
         set_title(&self.page_title_text());
+        // an autosave restore whose mod downloaded async: once its
+        // song is the document, its name/modified flag come back
+        if let Some((path, name, modified, _, started)) =
+            self.web_nav.pending_autosave.clone()
+        {
+            if self.doc.path.as_deref() == Some(path.as_path()) {
+                self.web_nav.pending_autosave = None;
+                self.doc.modified = modified;
+                self.status = Some(format!("Restaurado do autosave: {name}"));
+            } else if started && !download_shown() {
+                // the mod download failed or was cancelled: open on
+                // the built-in kit with the usual warning, and never
+                // leave a stale pending behind (review 13/12)
+                self.web_nav.pending_autosave = None;
+                self.open_now(&path);
+                if self.doc.path.as_deref() == Some(path.as_path()) {
+                    self.doc.modified = modified;
+                    self.status = Some(format!("Restaurado do autosave: {name}"));
+                }
+            }
+        }
         self.web_nav_frame();
         self.web_radio_frame();
         self.autosave_tick(ctx);
@@ -1513,11 +1543,30 @@ impl crate::app::App {
             self.web_load_then(path.to_path_buf(), Picked::OpenNow(path.to_path_buf()));
             return;
         }
-        let lazy = crate::session::open_song(path)
-            .ok()
-            .filter(|o| o.engine.mod_name != orb_cli::mods::STANDARD)
-            .and_then(|o| self.resolve_mod_file(&o.engine.mod_name).ok().flatten())
-            .filter(|m| orb_cli::fs::is_lazy(m));
+        // every kit the song names is read first: the GLOB mod and the
+        // per-machine RKIT kits (808/909 may name different mods, and
+        // opening with one still lazy failed with "not read from the
+        // computer yet", Elton 13/12). One a frame later each: the
+        // OpenNow re-checks until none is lazy.
+        let lazy = crate::session::open_song(path).ok().and_then(|o| {
+            let mut names = vec![o.engine.mod_name.clone()];
+            if let Some(rkit) = &o.source.rkit {
+                for kit in [&rkit.tr808, &rkit.tr909] {
+                    if let rbs::KitRef::Mod { name } = kit {
+                        names.push(name.clone());
+                    }
+                }
+            }
+            names
+                .iter()
+                .filter(|n| n.as_str() != orb_cli::mods::STANDARD)
+                .find_map(|n| {
+                    self.resolve_mod_file(n)
+                        .ok()
+                        .flatten()
+                        .filter(|m| orb_cli::fs::is_lazy(m))
+                })
+        });
         match lazy {
             Some(m) => self.web_load_then(m, Picked::OpenNow(path.to_path_buf())),
             None => self.open_now(path),
@@ -2178,6 +2227,28 @@ impl crate::app::App {
         if r.is_ok() && self.settings.mods_dir.as_deref() == Some(Path::new(COLLECTION_MODS)) {
             self.refresh_mods();
         }
+        // the autosave restore waits for the index: its mod downloads
+        // first through the normal open path; without the collection
+        // it still opens, on the built-in kit with the usual warning
+        if self.web_nav.initial.is_none()
+            && let Some((path, name, modified, serial, _)) =
+                self.web_nav.pending_autosave.clone()
+        {
+            if self.doc_serial != serial || self.doc.modified {
+                // the user already touched the start document: never
+                // restore over their work (review 13/12)
+                self.web_nav.pending_autosave = None;
+            } else {
+                self.web_nav.pending_autosave =
+                    Some((path.clone(), name.clone(), modified, serial, true));
+                self.web_fetch_and_open(&path);
+                if self.doc.path.as_deref() == Some(path.as_path()) {
+                    self.web_nav.pending_autosave = None;
+                    self.doc.modified = modified;
+                    self.status = Some(format!("Restaurado do autosave: {name}"));
+                }
+            }
+        }
         // the page's link (`?song=`, `?mod=`) opens now that the index is here
         let radio = std::mem::take(&mut self.web_nav.initial_radio);
         if let Some(link) = self.web_nav.initial.take() {
@@ -2786,6 +2857,10 @@ impl crate::app::App {
     /// Autosave: the composed song to localStorage, debounced. Before this,
     /// only settings persisted and a reload lost every edit.
     fn autosave_tick(&mut self, ctx: &egui::Context) {
+        if self.web_nav.pending_autosave.is_some() {
+            // never overwrite the stored record before it restores
+            return;
+        }
         let now = ctx.input(|i| i.time);
         if self.doc.modified && self.autosave_clock.ok {
             // an edit after a good write: not covered until the next write
