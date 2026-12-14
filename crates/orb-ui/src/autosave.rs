@@ -5,12 +5,12 @@
 //! change (Elton 14/12): the composed `.rbs` carries the 707 kit's
 //! samples in its SMPL chunk (cap 16 MiB), base64-inflated into
 //! `localStorage` (~5 MB quota) — any real kit overflowed it. Fix, two
-//! belts: a named library kit is stored BY REFERENCE (kit name only,
+//! belts: the record lives in IndexedDB (quota orders of magnitude
+//! larger; full song, exact restore), and only the no-IndexedDB
+//! fallback stores a named library kit BY REFERENCE (kit name only,
 //! [`strip_kit_samples`]; restore re-downloads/loads it via
-//! `App::kit_restore`), and the record itself lives in IndexedDB
-//! (quota orders of magnitude larger), so even user-imported samples
-//! ("User" kit, bytes kept) fit. The legacy localStorage record is
-//! migrated on read and deleted, freeing the quota it ate.
+//! `App::kit_restore`) in localStorage. The legacy localStorage
+//! record is migrated on read and deleted, freeing the quota it ate.
 
 use serde::{Deserialize, Serialize};
 

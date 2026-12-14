@@ -2979,9 +2979,12 @@ async fn idb_get(key: &str) -> Option<String> {
         .as_string()
 }
 
-/// Writes the autosave record to IndexedDB; on failure, a small record
-/// still fits the legacy localStorage (after the old one is removed).
-async fn idb_put(key: &str, text: String) -> Result<(), String> {
+/// Writes the autosave record to IndexedDB (the full song, samples
+/// included — exact restore). Only if IndexedDB is unavailable does
+/// the by-reference record (`fallback`: named kit without sample
+/// bytes) go to the legacy localStorage, whose quota the full record
+/// overflowed.
+async fn idb_put(key: &str, text: String, fallback: Option<String>) -> Result<(), String> {
     let r = async {
         let store = idb_store(true).await?;
         idb_call(&store, "put", &[text.clone().into(), key.into()]).await?;
@@ -2998,10 +3001,14 @@ async fn idb_put(key: &str, text: String) -> Result<(), String> {
             }
             Ok(())
         }
-        Err(e) if text.len() < 2_000_000 => {
-            storage_set(crate::autosave::AUTOSAVE_KEY, &text).map_err(|_| e)
+        Err(e) => {
+            let small = fallback.unwrap_or(text);
+            if small.len() < 2_000_000 {
+                storage_set(crate::autosave::AUTOSAVE_KEY, &small).map_err(|_| e)
+            } else {
+                Err(e)
+            }
         }
-        Err(e) => Err(e),
     }
 }
 
@@ -3057,10 +3064,11 @@ impl crate::app::App {
         }
     }
 
-    /// Autosave: the composed song to IndexedDB, debounced, a named
-    /// kit by reference (14/12 — localStorage overflowed on the kit's
-    /// samples at every sample change). A failed write is reported
-    /// once per distinct song state, never at every tick.
+    /// Autosave: the composed song to IndexedDB, debounced (14/12 —
+    /// localStorage overflowed on the kit's samples at every sample
+    /// change; the by-reference record is only the no-IndexedDB
+    /// fallback). A failed write is reported once per distinct song
+    /// state, never at every tick.
     fn autosave_tick(&mut self, ctx: &egui::Context) {
         for (h, r) in AUTOSAVE_DONE.with_borrow_mut(|d| std::mem::take(d)) {
             if self.autosave_clock.pending_hash == h {
@@ -3095,13 +3103,20 @@ impl crate::app::App {
             return;
         }
         self.autosave_clock.last_write = now;
-        let bytes = self.song_for_save(false).and_then(|mut song| {
-            crate::autosave::strip_kit_samples(&mut song);
-            song.write()
-                .map_err(|e| format!("não consegui escrever a música: {e}"))
+        let composed = self.song_for_save(false).and_then(|song| {
+            // the by-reference fallback, only when a named kit's bytes
+            // are what makes the record big
+            let mut stripped = song.clone();
+            let fallback = (crate::autosave::strip_kit_samples(&mut stripped) > 0)
+                .then(|| stripped.write().ok())
+                .flatten();
+            let bytes = song
+                .write()
+                .map_err(|e| format!("não consegui escrever a música: {e}"))?;
+            Ok((bytes, fallback))
         });
-        match bytes {
-            Ok(bytes) => {
+        match composed {
+            Ok((bytes, fallback)) => {
                 let h = crate::autosave::hash(&bytes);
                 if h != 0
                     && (h == self.autosave_clock.last_hash || h == self.autosave_clock.pending_hash)
@@ -3117,10 +3132,13 @@ impl crate::app::App {
                 }
                 let text =
                     crate::autosave::Autosave::encode(&self.doc.name(), self.doc.modified, &bytes);
+                let fallback = fallback.map(|b| {
+                    crate::autosave::Autosave::encode(&self.doc.name(), self.doc.modified, &b)
+                });
                 self.autosave_clock.pending_hash = h;
                 self.autosave_clock.was_modified = self.doc.modified;
                 wasm_bindgen_futures::spawn_local(async move {
-                    let r = idb_put(AUTOSAVE_IDB_KEY, text).await;
+                    let r = idb_put(AUTOSAVE_IDB_KEY, text, fallback).await;
                     AUTOSAVE_DONE.with_borrow_mut(|d| d.push((h, r)));
                     repaint();
                 });
