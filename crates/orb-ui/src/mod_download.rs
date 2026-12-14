@@ -28,27 +28,7 @@ use orb_cli::mods::Kit;
 
 use crate::collection::{self, Index};
 
-/// The standard mods, by INFO name (Decide D-STD-1, DECIDED by Elton on
-/// 2026-12-08: option A, the ten mods that cover the most songs of the
-/// collection that do not use the built-in kit, about 44% of them, about
-/// 38 MB in all; every one is in the `rb-mods` catalog and recrypted,
-/// checked against the live index on 2026-12-08). The four CD mods are
-/// among them under their catalog names (Pitch Black Edition 2.0 is
-/// `PBE2.rbm`, Massen's MSM 2.0 is `MSM2.rbm`, Orbit 2.0 is `Orbit2.rbm`,
-/// Metallicon+ is `Metallicon.rbm`); their short names are file names, not
-/// INFO names, and are not in the catalog.
-pub const STANDARD_MODS: [&str; 10] = [
-    "Pitch Black Edition 2.0",
-    "Massen's MSM 2.0",
-    "Orbit 2.0",
-    "AXIOM peace",
-    "Trancer",
-    "Nord Beat",
-    "Millennium",
-    "Regulation Issue",
-    "Metallicon+",
-    "Red Stripe - Drum & Bass",
-];
+pub use crate::drum_kits::STANDARD_MODS;
 
 /// The marker in the Reborn folder: the standard mods are downloaded.
 const MARKER: &str = ".standard-mods-downloaded";
