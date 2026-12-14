@@ -36,7 +36,7 @@ use orb_engine::frame::{Engine, LoadRefused};
 use orb_engine::samples::SampleSet;
 use orb_engine::song::Song;
 use orb_player::{Command, Snapshot, Tracks};
-use orb_ui::app::{App, FOCUS_MARGIN};
+use orb_ui::app::{App, SINGLE_MARGIN};
 use orb_ui::embed::{
     Embed, LearnControl, LearnStatus, LiveMidiSettings, LiveModTarget as UiLiveTarget, MARGIN_X,
     MARGIN_Y, MENU_H, PluginMode, SongView,
@@ -65,15 +65,25 @@ pub const DEFAULT_SIZE: (u32, u32) = (
 const FOCUSED_ROW_SIZE: (f32, f32) = (592.0, 167.0);
 
 /// The single-machine editor's window (logical points): its transport strip and
-/// focused row fitted in the panel area with the menu bar and the focus margin
-/// around it, so a single opens as its own window, only its instrument and its
-/// transport, without the rack's dark empty area: 656 x 221.
+/// focused row fitted in the panel area with the menu bar and the single's own
+/// small desk margin (`SINGLE_MARGIN`) around it, so a single opens as its own
+/// window, only its instrument and its transport, without the rack's dark
+/// empty area and with a smaller header than the old focus margin gave it:
+/// 636 x 201 (the row still fits at 1:1). Exactly the old default (656 x
+/// 221, [`OLD_SINGLE_SIZE`]) migrates to it; any other saved single size
+/// is kept, as a resized window is.
 pub fn single_size() -> (u32, u32) {
     (
-        (FOCUSED_ROW_SIZE.0 + 2.0 * MARGIN_X + 2.0 * FOCUS_MARGIN) as u32,
-        (FOCUSED_ROW_SIZE.1 + MENU_H + 2.0 * MARGIN_Y + 2.0 * FOCUS_MARGIN) as u32,
+        (FOCUSED_ROW_SIZE.0 + 2.0 * MARGIN_X + 2.0 * SINGLE_MARGIN) as u32,
+        (FOCUSED_ROW_SIZE.1 + MENU_H + 2.0 * MARGIN_Y + 2.0 * SINGLE_MARGIN) as u32,
     )
 }
+
+/// The single's window before the smaller header (the focus margin's
+/// 656 x 221): a state saved at exactly this size was the old default,
+/// never a resize the user chose, so it migrates to [`single_size`]
+/// instead of reopening with the big empty header.
+const OLD_SINGLE_SIZE: (u32, u32) = (656, 221);
 
 /// The engine frames after which the panel takes the engine's values again after it set a
 /// parameter: the host passes the change to `process` in its next buffer, so this is longer
@@ -327,11 +337,15 @@ impl OrbEditor {
     /// its instrument's size ([`single_size`]): a saved size from when the single showed
     /// the full rack (at least the rack's minimum height) is discarded, and so is a saved
     /// size shorter than the single with its transport strip (the old 656 x 169 window
-    /// would crop it); a saved single size in between is kept, so the single never
-    /// reopens as the tall rack window nor too short for its transport.
+    /// would crop it), and exactly the old default 656 x 221
+    /// ([`OLD_SINGLE_SIZE`]) migrates to the smaller header; a saved
+    /// single size in between is kept, so the single never reopens as
+    /// the tall rack window nor too short for its transport, and a
+    /// window the user resized stays resized.
     pub fn logical_size(&self) -> (u32, u32) {
         if self.is_single() {
             if let Some((w, h)) = self.params.editor_size()
+                && (w, h) != OLD_SINGLE_SIZE
                 && (single_size().1..MIN_WINDOW_H as u32).contains(&h)
             {
                 return (w, h);
@@ -640,6 +654,15 @@ impl EditorApp {
         {
             main.doc.samples = app.panel.sampler_samples.clone();
         }
+        if main
+            .doc
+            .alt_samples
+            .iter()
+            .zip(app.panel.sampler_alt_samples.iter())
+            .any(|(a, b)| a != b)
+        {
+            main.doc.alt_samples = app.panel.sampler_alt_samples.clone();
+        }
     }
 
     /// The document's sampler samples onto a rebuilt panel: the song file's SMPL chunk
@@ -656,6 +679,11 @@ impl EditorApp {
         for (lane, sample) in main.doc.samples.iter().enumerate() {
             if let Some(sample) = sample {
                 app.panel.sampler_samples[lane] = Some(sample.clone());
+            }
+        }
+        for (slot, sample) in main.doc.alt_samples.iter().enumerate() {
+            if let Some(sample) = sample {
+                app.panel.sampler_alt_samples[slot] = Some(sample.clone());
             }
         }
     }
@@ -1771,8 +1799,8 @@ impl Embed for EditorEmbed {
         let Some(path) = file else {
             return self.params.set_mod(None);
         };
-        let bytes =
-            std::fs::read(path).map_err(|e| format!("{}: cannot read: {e}", path.display()))?;
+        let bytes = std::fs::read(path)
+            .map_err(|e| format!("{}: não consegui ler: {e}", path.display()))?;
         let sha = instance::sha256_hex(&bytes);
         self.params.set_mod(Some(bytes))?;
         mod_files().insert(sha, path.to_path_buf());
@@ -2332,11 +2360,12 @@ mod tests {
     }
 
     /// The single's window is its transport strip and focused row (592 x 167) fitted in
-    /// the panel area with the menu bar and the focus margin around it: 656 x 221, not
-    /// the rack's 656 x 762.
+    /// the panel area with the menu bar and the single's small desk margin
+    /// around it: 636 x 201, not the rack's 656 x 762 and smaller than the
+    /// old 656 x 221 header.
     #[test]
     fn single_size_is_the_focused_row_fitted() {
-        assert_eq!(single_size(), (656, 221));
+        assert_eq!(single_size(), (636, 201));
         assert_ne!(single_size(), DEFAULT_SIZE);
     }
 
@@ -2360,6 +2389,15 @@ mod tests {
         assert_eq!(e.logical_size(), single_size());
         p.set_editor_size((700, 260));
         assert_eq!(e.logical_size(), (700, 260));
+        // exactly the old default migrates to the smaller header...
+        p.set_editor_size((656, 221));
+        assert_eq!(e.logical_size(), (636, 201));
+        assert_eq!(e.logical_size(), single_size());
+        // ...but a size near it is the user's own and is kept
+        p.set_editor_size((656, 220));
+        assert_eq!(e.logical_size(), (656, 220));
+        p.set_editor_size((657, 221));
+        assert_eq!(e.logical_size(), (657, 221));
         // the old transport-less single size (656 x 169) is too short now
         p.set_editor_size((656, 169));
         assert_eq!(e.logical_size(), single_size());
@@ -2389,7 +2427,7 @@ mod tests {
         }
 
         let s = OrbEditor::new(Arc::new(OrbParams::new_single(Kind::Tr808)));
-        assert_eq!(min_h(s.hint()), 221.0);
+        assert_eq!(min_h(s.hint()), 201.0);
         let r = OrbEditor::new(Arc::new(OrbParams::new()));
         assert_eq!(min_h(r.hint()), 485.0);
     }
@@ -2398,8 +2436,8 @@ mod tests {
     /// would clamp it back to the rack's height.
     #[test]
     fn adjust_logical_min_lets_a_single_window_through() {
-        assert_eq!(adjust_logical_min((656.0, 221.0), 221.0), (656.0, 221.0));
-        assert_eq!(adjust_logical_min((656.0, 100.0), 221.0), (656.0, 221.0));
-        assert_eq!(adjust_logical((656.0, 221.0)), (656.0, 485.0));
+        assert_eq!(adjust_logical_min((636.0, 201.0), 201.0), (636.0, 201.0));
+        assert_eq!(adjust_logical_min((636.0, 100.0), 201.0), (636.0, 201.0));
+        assert_eq!(adjust_logical((636.0, 201.0)), (636.0, 485.0));
     }
 }

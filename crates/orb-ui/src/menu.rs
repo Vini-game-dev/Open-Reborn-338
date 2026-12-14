@@ -6,7 +6,7 @@
 //!   the texts come from [`crate::shortcuts`]; a song that was never saved goes to Save As), Save
 //!   As, Info ([`crate::info`]), Export loop as audio file, Export Standard .rbs (the song as a
 //!   plain ReBirth file, every fork chunk stripped). The browser (task-046) returns paths only; the
-//!   writes happen here and their errors are shown in the message box ([`crate::error_box`]).
+//!   writes happen here and their errors are shown in the error banner ([`crate::error_banner`]).
 //! - **Edit**: Undo (one level), Cut, Copy, Paste, Duplicate and Clear Pattern on the focused
 //!   pattern editor's pattern, else on the focused row's selected pattern ([`App::undo`],
 //!   [`App::copy_pattern`], [`App::paste_pattern`], [`App::duplicate_pattern`],
@@ -43,7 +43,6 @@ use orb_cli::mods::{self, Kit, ModOpts, STANDARD};
 #[cfg(not(target_arch = "wasm32"))]
 use orb_cli::render::DEFAULT_QUALITY;
 use orb_cli::render::{DEFAULT_IDLE_BLOCKS, Renderer, load_mod};
-use orb_engine::frame::LoadRefused;
 use orb_engine::samples::SampleSet;
 
 use crate::app::App;
@@ -56,6 +55,7 @@ use crate::palette::{INK, INK_DIM, SLATE_DARK, SLATE_LINE};
 use crate::session;
 use crate::settings::Theme;
 use crate::shortcuts;
+use crate::value_format::{selectable, selectable_row};
 
 /// File > Open...: on the web the browser's file picker (the user's decision of 2026-11-27); the
 /// collection is File > Open from Collection... (task-174).
@@ -393,9 +393,9 @@ impl WebExport {
                     Ok(false) => {}
                     Ok(true) => {
                         let f = self.flac.take()?;
-                        return Some(f.finish().map_err(|e| format!("encoding failed: {e}")));
+                        return Some(f.finish().map_err(|e| format!("a codificação falhou: {e}")));
                     }
-                    Err(e) => return Some(Err(format!("encoding failed: {e}"))),
+                    Err(e) => return Some(Err(format!("a codificação falhou: {e}"))),
                 }
             }
             return None;
@@ -406,7 +406,7 @@ impl WebExport {
                 let samples = self.export.take()?.into_samples();
                 match orb_cli::encode::FlacSteps::new(&samples) {
                     Ok(f) => self.flac = Some(f),
-                    Err(e) => return Some(Err(format!("encoding failed: {e}"))),
+                    Err(e) => return Some(Err(format!("a codificação falhou: {e}"))),
                 }
                 return None;
             }
@@ -517,7 +517,7 @@ impl App {
             Err(e) => return self.fail(e),
         };
         let Some(file) = path.file_name().and_then(|f| f.to_str()) else {
-            return self.fail("The file name is not valid UTF-8 and cannot be stored.");
+            return self.fail("O nome do arquivo não é UTF-8 válido e não pode ser guardado.");
         };
         let was = self.settings.preferred_mod(&name) == Some(file);
         self.settings
@@ -569,7 +569,7 @@ impl App {
     /// Mods > Refresh List: [`App::refresh_mods`], then the result on the status line, as the
     /// export reports its end: "Mod list refreshed: N mods in <folder> (+a, -b)" with what
     /// changed against the previous list (by file), or a read error of the folder in the
-    /// message box. The scan is synchronous and fast, so there is no "in progress" line.
+    /// error banner. The scan is synchronous and fast, so there is no "in progress" line.
     pub fn refresh_mods_reported(&mut self) {
         self.action(|s| s.refresh_mods_reported_now());
     }
@@ -673,8 +673,8 @@ impl App {
                     return Kit::Standard;
                 }
                 self.fail(format!(
-                    "The mod \"{mod_name}\" was not found in the Mods folder; the built-in kit \
-                     plays. Choose it in the Mods menu."
+                    "O mod \"{mod_name}\" não foi achado na pasta de mods; o kit embutido \
+                     toca. Escolha-o no menu Mods."
                 ));
                 Kit::Standard
             }
@@ -711,8 +711,8 @@ impl App {
             rbs::KitRef::Mod { name } => self.kit_for(name),
             rbs::KitRef::User { dir } => {
                 self.fail(format!(
-                    "The user kit folder \"{dir}\" is not supported yet; the built-in kit plays \
-                     for that machine."
+                    "A pasta de kit do usuário \"{dir}\" ainda não é suportada; o kit embutido toca \
+                     nessa máquina."
                 ));
                 Kit::Standard
             }
@@ -801,7 +801,7 @@ impl App {
     }
 
     /// Opens the song at `path` in the player, replacing the document; a failure goes to the
-    /// message box and leaves the song open as it was.
+    /// error banner and leaves the song open as it was.
     pub fn open_now(&mut self, path: &Path) {
         self.action(|s| s.open_now_inner(path));
     }
@@ -811,7 +811,7 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         self.radio_stop_on_manual_open();
         if self.link.is_none() {
-            self.fail("There is no player to open the song in.");
+            self.fail("Não há player para abrir a música.");
             return;
         }
         match session::open_song(path) {
@@ -891,8 +891,8 @@ impl App {
                         }
                     }
                     if !skipped.is_empty() {
-                        self.status = Some(format!(
-                            "Samples skipped (over the 16 MiB cap or undecodable): {}",
+                        self.fail(format!(
+                            "Samples ignorados (acima do limite de 16 MiB ou não decodificáveis): {}",
                             skipped.join(", ")
                         ));
                     }
@@ -908,7 +908,7 @@ impl App {
         // a song the node pool refuses opens no window (sub_40B575's STOP alert): the current
         // song, the panel and the document stay, and no startup sound plays
         if link.load(&opened.engine, samples, &mut self.panel).is_err() {
-            self.fail(LoadRefused::ALERT);
+            self.fail("Não há memória suficiente para abrir a música.");
             // the start song refused: the player keeps the built-in kit, which counts as the
             // kit that played, so a later song on it plays nothing (task-099)
             self.settled = true;
@@ -928,11 +928,11 @@ impl App {
         self.bitcrush = studio.bitcrush;
         let skipped = studio_load.skipped;
         for (lane, wave) in studio_load.waves {
-            self.studio_wave_done(lane, wave);
+            self.studio_sample_done(lane, wave);
         }
         if !skipped.is_empty() {
-            self.status = Some(format!(
-                "Samples skipped (over the 16 MiB cap or undecodable): {}",
+            self.fail(format!(
+                "Samples ignorados (acima do limite de 16 MiB ou não decodificáveis): {}",
                 skipped.join(", ")
             ));
         }
@@ -1001,14 +1001,14 @@ impl App {
     /// Opens the `Demo.rbs` of the mod file `mod_path` as a song that was never saved
     /// (Untitled, so Save goes to Save As and never writes into the mod), on that mod. The
     /// load is [`App::adopt_as`]'s: the player stops the playing song, and a demo the node pool
-    /// refuses opens nothing. A failure goes to the message box.
+    /// refuses opens nothing. A failure goes to the error banner.
     pub fn open_demo_now(&mut self, mod_path: &Path) {
         self.action(|s| s.open_demo_inner(mod_path));
     }
 
     fn open_demo_inner(&mut self, mod_path: &Path) {
         if self.link.is_none() {
-            self.fail("There is no player to open the song in.");
+            self.fail("Não há player para abrir a música.");
             return;
         }
         let label = format!("{}: {}", mod_path.display(), session::DEMO);
@@ -1169,7 +1169,7 @@ impl App {
     pub fn song_bytes(&mut self) -> Result<Vec<u8>, String> {
         self.song_for_save(false)?
             .write()
-            .map_err(|e| format!("cannot write the song: {e}"))
+            .map_err(|e| format!("não consegui escrever a música: {e}"))
     }
 
     pub(crate) fn song_for_save(&mut self, rbsx: bool) -> Result<rbs::Song, String> {
@@ -1220,7 +1220,7 @@ impl App {
 
     /// Exports the song as a standard `.rbs` to `path`: an export, so the
     /// song's file and its modified flag do not change. An error is shown in
-    /// the message box and nothing else changes.
+    /// the error banner and nothing else changes.
     pub fn export_standard_rbs_to(&mut self, path: &Path) {
         self.action(|s| s.export_standard_rbs_to_inner(path));
     }
@@ -1229,7 +1229,7 @@ impl App {
         let result = self.song_for_standard_rbs().and_then(|song| {
             let bytes = song
                 .write()
-                .map_err(|e| format!("cannot write the song: {e}"))?;
+                .map_err(|e| format!("não consegui escrever a música: {e}"))?;
             session::write_file(path, &bytes)?;
             Ok(())
         });
@@ -1262,7 +1262,7 @@ impl App {
     }
 
     /// Writes the song to `path`; it becomes the song's file and the song is no longer modified.
-    /// An error is shown in the message box and nothing else changes.
+    /// An error is shown in the error banner and nothing else changes.
     pub fn save_to(&mut self, path: &Path) {
         self.action(|s| s.save_to_inner(path));
     }
@@ -1285,7 +1285,7 @@ impl App {
                 song.container = rbs::Container::of_save_path(path);
                 let bytes = song
                     .write()
-                    .map_err(|e| format!("cannot write the song: {e}"))?;
+                    .map_err(|e| format!("não consegui escrever a música: {e}"))?;
                 session::write_file(path, &bytes)?;
                 // the page's files are its memory's: the song goes to the computer where Save As
                 // chose (`web_save_to`; task-172); `web_written` finishes the save
@@ -1346,13 +1346,13 @@ impl App {
             ExportFormat::Ogg => Format::Ogg,
         }) else {
             self.fail(format!(
-                "{}: the export's extension must be .wav, .flac or .ogg",
+                "{}: a extensão da exportação precisa ser .wav, .flac ou .ogg",
                 path.display()
             ));
             return;
         };
         if self.export.is_some() {
-            self.fail("An export is still running.");
+            self.fail("Uma exportação ainda está em andamento.");
             return;
         }
         // the web exports FLAC only, whatever the name says (the user's decision of 2026-11-27)
@@ -1450,7 +1450,7 @@ impl App {
             Some(Err(e)) => {
                 self.status = None;
                 self.export = None;
-                self.fail(e);
+                self.fail(format!("A exportação falhou: {e}"));
             }
         }
     }
@@ -1486,7 +1486,7 @@ impl App {
     pub(crate) fn web_export_standard_rbs_to(&mut self, target: crate::web::SaveTarget) {
         let bytes = match self.song_for_standard_rbs().and_then(|song| {
             song.write()
-                .map_err(|e| format!("cannot write the song: {e}"))
+                .map_err(|e| format!("não consegui escrever a música: {e}"))
         }) {
             Ok(bytes) => bytes,
             Err(e) => {
@@ -1525,21 +1525,21 @@ impl App {
     /// `path`: the plugin's "Converter para MIDI" (suite plan §6.1).
     pub fn export_midi_to(&mut self, path: &Path) {
         let Some(bytes) = self.midi_export.take() else {
-            self.fail("No MIDI conversion is pending.");
+            self.fail("Nenhuma conversão MIDI está pendente.");
             return;
         };
         // the plugin never runs on the web: the file is written directly
         #[cfg(target_arch = "wasm32")]
         {
             let _ = (path, bytes);
-            self.fail("MIDI export is not available on the web.");
+            self.fail("A exportação MIDI não está disponível na web.");
         }
         #[cfg(not(target_arch = "wasm32"))]
         match std::fs::write(path, &bytes) {
             Ok(()) => {
                 self.status = Some(format!("Converted to MIDI: {}", path.display()));
             }
-            Err(e) => self.fail(format!("cannot write {}: {e}", path.display())),
+            Err(e) => self.fail(format!("não consegui escrever {}: {e}", path.display())),
         }
     }
 
@@ -1548,7 +1548,7 @@ impl App {
     #[cfg(target_arch = "wasm32")]
     fn web_export(&mut self) {
         if self.export.is_some() {
-            self.fail("An export is still running.");
+            self.fail("Uma exportação ainda está em andamento.");
             return;
         }
         let name = self.doc.name();
@@ -1611,7 +1611,7 @@ impl App {
                 self.status = None;
                 self.doc.modified = true;
                 self.after_save = None;
-                self.fail(format!("{name}: cannot save: {e}"));
+                self.fail(format!("{name}: não consegui salvar: {e}"));
             }
             (crate::web::SaveFor::Export, Ok(())) => {
                 let verb = if downloaded { "Downloaded" } else { "Exported" };
@@ -1619,7 +1619,7 @@ impl App {
             }
             (crate::web::SaveFor::Export, Err(e)) => {
                 self.status = None;
-                self.fail(format!("{name}: cannot export: {e}"));
+                self.fail(format!("{name}: não consegui exportar: {e}"));
             }
             (crate::web::SaveFor::StandardRbs, Ok(())) => {
                 let verb = if downloaded { "Downloaded" } else { "Exported" };
@@ -1627,7 +1627,7 @@ impl App {
             }
             (crate::web::SaveFor::StandardRbs, Err(e)) => {
                 self.status = None;
-                self.fail(format!("{name}: cannot export: {e}"));
+                self.fail(format!("{name}: não consegui exportar: {e}"));
             }
         }
     }
@@ -1645,7 +1645,7 @@ impl App {
             }
             Ok(Err(e)) => {
                 self.status = None;
-                self.fail(e);
+                self.fail(format!("A exportação falhou: {e}"));
                 self.export = None;
             }
             Err(TryRecvError::Empty) => {
@@ -1653,7 +1653,7 @@ impl App {
             }
             Err(TryRecvError::Disconnected) => {
                 self.status = None;
-                self.fail("The export stopped unexpectedly.");
+                self.fail("A exportação parou inesperadamente.");
                 self.export = None;
             }
         }
@@ -1700,7 +1700,7 @@ impl App {
             return;
         }
         let Some(link) = &mut self.link else {
-            self.fail("There is no player to change the mod of.");
+            self.fail("Não há player para trocar o mod.");
             return;
         };
         if let Some(samples) = samples {
@@ -1898,7 +1898,18 @@ impl App {
             Cmd::Open => crate::web::pick(crate::web::Pick::Song),
             Cmd::Save => self.save(),
             #[cfg(target_arch = "wasm32")]
-            Cmd::SaveGithub => self.github_open = true,
+            Cmd::SaveGithub => {
+                if self.github_form.path.trim().is_empty() {
+                    let name = self.doc.name();
+                    let name = if name.to_lowercase().ends_with(".rbs") {
+                        name
+                    } else {
+                        format!("{name}.rbs")
+                    };
+                    self.github_form.path = format!("songs/{name}");
+                }
+                self.github_open = true;
+            }
             #[cfg(not(target_arch = "wasm32"))]
             Cmd::SaveGithub => {}
             #[cfg(not(target_arch = "wasm32"))]
@@ -1915,8 +1926,8 @@ impl App {
                     self.web_export();
                 } else {
                     self.fail(
-                        "Export needs song mode: the original's export is disabled in pattern \
-                         mode.",
+                        "Exportar precisa do modo música: a exportação do original é desativada no modo \
+                         pattern.",
                     );
                 }
             }
@@ -2226,7 +2237,7 @@ impl App {
             Ok(text) => text,
             Err(why) => {
                 // a 303 tone no note name stands for (only a file can hold one)
-                self.status = Some(format!("{row}: {name} cannot be copied: {why}"));
+                self.fail(format!("{row}: {name} não pode ser copiado: {why}"));
                 return;
             }
         };
@@ -2256,27 +2267,32 @@ impl App {
     pub(crate) fn paste_pattern_at(&mut self, r: usize, p: u8) {
         match self.clipboard.read() {
             Some(text) => self.paste_text_at(r, p, &text),
-            None => self.status = Some("The clipboard holds no pattern".into()),
+            None => self.fail("A área de transferência não tem nenhum pattern"),
         }
     }
 
     /// `text`, the clipboard's text, into pattern `p` of row `r`: nothing is written, and the
-    /// status says why, unless the text is a valid pattern of the row's device.
+    /// error banner says why, unless the text is a valid pattern of the row's device.
     pub(crate) fn paste_text_at(&mut self, r: usize, p: u8, text: &str) {
         use crate::pattern_json::{Refused, parse_for};
         let pattern = match parse_for(text, ROW_KINDS[r]) {
             Ok(pattern) => pattern,
             Err(Refused::NotPattern) => {
-                self.status = Some("The clipboard holds no pattern".into());
+                self.fail("A área de transferência não tem nenhum pattern");
                 return;
             }
             Err(Refused::Invalid(why)) => {
-                self.status = Some(format!("The clipboard's pattern is not valid: {why}"));
+                self.fail(format!(
+                    "O pattern da área de transferência não é válido: {why}"
+                ));
                 return;
             }
         };
         if pattern.device != ROW_KINDS[r] {
-            self.status = Some(format!("The clipboard holds a {} pattern", pattern.device));
+            self.fail(format!(
+                "A área de transferência tem um pattern {}",
+                pattern.device
+            ));
             return;
         }
         let bytes = pattern.bytes;
@@ -2301,7 +2317,7 @@ impl App {
         };
         let row = ROW_NAMES[r];
         let Some(to) = next_empty_pattern(r, &link.patterns()[r], p) else {
-            self.status = Some(format!("{row}: no empty pattern left"));
+            self.fail(format!("{row}: nenhum pattern vazio restante"));
             return;
         };
         let bytes = link.pattern(r, p).to_vec();
@@ -2814,7 +2830,7 @@ impl App {
         let mut cmd: Option<Cmd> = None;
         // the Edit menu's places are this frame's only: none while it is closed
         self.edit_items.clear();
-        let enabled = !self.browsing() && !self.prompting() && !self.error_open();
+        let enabled = !self.browsing() && !self.prompting();
         egui::Panel::top("orb_menu")
             .exact_size(MENU_H)
             .show(ui, |ui| {
@@ -2896,8 +2912,7 @@ impl App {
             if skip_icon(ui, icon).on_hover_text("Next song").clicked() {
                 *cmd = Some(Cmd::NextRadio);
             }
-            let on = ui
-                .add(egui::Button::selectable(true, label))
+            let on = selectable(ui, true, label)
                 .on_hover_text("Radio Mode is on. Click to turn it off.");
             if on.clicked() {
                 *cmd = Some(Cmd::ToggleRadio);
@@ -2967,7 +2982,7 @@ impl App {
             // a checkable item, on while the plugin sends the song's notes to the DAW
             if plugin {
                 let on = self.embed().is_some_and(|e| e.midi_out());
-                if ui.selectable_label(on, "Enviar notas p/ faixa").clicked() {
+                if selectable_row(ui, on, "Enviar notas p/ faixa").clicked() {
                     *cmd = Some(Cmd::ToggleMidiOut);
                     ui.close();
                 }
@@ -3076,7 +3091,7 @@ impl App {
                 Some(Ok(l)) => self.mod_checks(l),
                 _ => self.mod_checks(&[]),
             };
-            if ui.selectable_label(std_on, STANDARD).clicked() {
+            if selectable_row(ui, std_on, STANDARD).clicked() {
                 *cmd = Some(Cmd::UseKit(Kit::Standard));
                 ui.close();
             }
@@ -3090,29 +3105,42 @@ impl App {
                                 let on = checked == Some(i);
                                 if !e.variants.is_empty() {
                                     // mods that share a name: a submenu of files
-                                    let mut b = egui::containers::menu::SubMenuButton::new(&e.name);
+                                    let name = if on {
+                                        egui::RichText::new(&e.name).strong()
+                                    } else {
+                                        egui::RichText::new(&e.name)
+                                    };
+                                    let mut b = egui::containers::menu::SubMenuButton::new(name);
                                     b.button = b.button.selected(on);
                                     let active = match &self.doc.kit {
                                         Kit::Mod(p) => Some(p),
                                         Kit::Standard => None,
                                     };
                                     let pref = self.preferred_variant(e);
-                                    b.ui(ui, |ui| {
+                                    let sub = b.ui(ui, |ui| {
                                         for v in &e.variants {
                                             let mut t = v.label();
                                             if pref.is_some_and(|p| p == v) {
                                                 t.push_str("  (preferred)");
                                             }
                                             let me = active == Some(&v.path);
-                                            if ui.selectable_label(me, t).clicked() {
+                                            if selectable_row(ui, me, t).clicked() {
                                                 *cmd = Some(Cmd::ChooseVariant(v.path.clone()));
                                                 ui.close();
                                             }
                                         }
                                     });
+                                    if on {
+                                        ui.painter().rect_stroke(
+                                            sub.0.rect,
+                                            ui.visuals().widgets.active.corner_radius,
+                                            egui::Stroke::new(2.0, ui.visuals().text_color()),
+                                            egui::StrokeKind::Inside,
+                                        );
+                                    }
                                     continue;
                                 }
-                                if ui.selectable_label(on, &e.name).clicked() {
+                                if selectable_row(ui, on, &e.name).clicked() {
                                     *cmd = Some(Cmd::UseKit(Kit::Mod(e.path.clone())));
                                     ui.close();
                                 }

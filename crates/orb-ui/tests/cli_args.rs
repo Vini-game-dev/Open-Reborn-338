@@ -110,11 +110,14 @@ fn the_song_argument_opens_4x_and_1x_songs_in_a_folder_with_spaces() {
     let missing = dir.join("missing.rbs");
     let e = session::open_song(&missing).err().expect("missing");
     assert!(
-        e.contains("missing.rbs") && e.contains("cannot read"),
+        e.contains("missing.rbs") && e.contains("não consegui ler"),
         "{e}"
     );
     let junk = dir.join("junk.rbs");
     std::fs::write(&junk, b"this is not a song").unwrap();
     let e = session::open_song(&junk).err().expect("junk");
-    assert!(e.contains("junk.rbs") && e.contains("not a valid"), "{e}");
+    assert!(
+        e.contains("junk.rbs") && e.contains("não é uma música .rbs válida"),
+        "{e}"
+    );
 }

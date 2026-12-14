@@ -7,6 +7,7 @@ use egui::{ComboBox, Ui};
 use orb_engine::song::Device;
 use orb_live_pa::performance::PerfMode;
 use orb_player::live::{LearnKind, LearnTarget, LiveInstrument, LiveMode};
+use orb_ui::value_format::{pattern as pattern_text, selectable, selectable_value_row};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Category {
@@ -123,11 +124,19 @@ impl LearnUi {
         );
         ui.horizontal(|ui| {
             ui.label("Instância:");
-            ui.selectable_value(&mut self.instance, 0, "A");
-            ui.selectable_value(&mut self.instance, 1, "B");
+            if selectable(ui, self.instance == 0, "A").clicked() {
+                self.instance = 0;
+            }
+            if selectable(ui, self.instance == 1, "B").clicked() {
+                self.instance = 1;
+            }
             ui.label("Tipo:");
-            ui.selectable_value(&mut self.kind, LearnKind::Knob, "Knob");
-            ui.selectable_value(&mut self.kind, LearnKind::Button, "Botão/pad");
+            if selectable(ui, self.kind == LearnKind::Knob, "Knob").clicked() {
+                self.kind = LearnKind::Knob;
+            }
+            if selectable(ui, self.kind == LearnKind::Button, "Botão/pad").clicked() {
+                self.kind = LearnKind::Button;
+            }
         });
         ui.horizontal_wrapped(|ui| {
             for (cat, label) in [
@@ -143,7 +152,9 @@ impl LearnUi {
                 (Category::MasterTempo, "Tempo master"),
                 (Category::Shuffle, "Shuffle"),
             ] {
-                ui.selectable_value(&mut self.category, cat, label);
+                if selectable(ui, self.category == cat, label).clicked() {
+                    self.category = cat;
+                }
             }
         });
         match self.category {
@@ -153,7 +164,8 @@ impl LearnUi {
                         .selected_text(orb_ui::settings::device_name(self.device))
                         .show_ui(ui, |ui| {
                             for d in Device::ALL {
-                                ui.selectable_value(
+                                selectable_value_row(
+                                    ui,
                                     &mut self.device,
                                     d,
                                     orb_ui::settings::device_name(d),
@@ -173,7 +185,12 @@ impl LearnUi {
                         .selected_text(short_name(&self.control))
                         .show_ui(ui, |ui| {
                             for (n, _) in &controls {
-                                ui.selectable_value(&mut self.control, n.clone(), short_name(n));
+                                selectable_value_row(
+                                    ui,
+                                    &mut self.control,
+                                    n.clone(),
+                                    short_name(n),
+                                );
                             }
                         });
                 });
@@ -189,18 +206,24 @@ impl LearnUi {
                     )
                     .show_ui(ui, |ui| {
                         for (name, byte) in orb_ui::model::SAMPLER_KNOB_BYTES {
-                            ui.selectable_value(&mut self.studio_byte, byte, name);
+                            selectable_value_row(ui, &mut self.studio_byte, byte, name);
                         }
                     });
             }
             Category::Focus | Category::Pattern | Category::Audition => {
                 ui.horizontal_wrapped(|ui| {
                     for inst in LiveInstrument::ALL {
-                        ui.selectable_value(&mut self.instrument, inst, inst.name());
+                        if selectable(ui, self.instrument == inst, inst.name()).clicked() {
+                            self.instrument = inst;
+                        }
                     }
                 });
                 if self.category == Category::Pattern {
-                    ui.add(egui::Slider::new(&mut self.pattern, 0..=31).text("Pattern"));
+                    ui.add(
+                        egui::Slider::new(&mut self.pattern, 0..=31)
+                            .text("Pattern")
+                            .custom_formatter(|v, _| pattern_text(v)),
+                    );
                 }
                 if self.category == Category::Audition {
                     let max = self.instrument.voice_max();
@@ -211,7 +234,9 @@ impl LearnUi {
             Category::Mode => {
                 ui.horizontal_wrapped(|ui| {
                     for mode in LiveMode::ALL {
-                        ui.selectable_value(&mut self.mode, mode, mode.name());
+                        if selectable(ui, self.mode == mode, mode.name()).clicked() {
+                            self.mode = mode;
+                        }
                     }
                 });
             }

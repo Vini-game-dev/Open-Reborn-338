@@ -217,41 +217,50 @@ fn a_refused_text_writes_nothing_and_says_why() {
         "\"length\": 16, \"shuffle\": false, \"steps\": []}"
     );
     let cases: Vec<(String, &str)> = vec![
-        ("hello".into(), "The clipboard holds no pattern"),
-        ("".into(), "The clipboard holds no pattern"),
-        ("{\"$schema\": ".into(), "The clipboard holds no pattern"),
-        ("{\"a\": 1}".into(), "The clipboard holds no pattern"),
+        (
+            "hello".into(),
+            "A área de transferência não tem nenhum pattern",
+        ),
+        ("".into(), "A área de transferência não tem nenhum pattern"),
+        (
+            "{\"$schema\": ".into(),
+            "A área de transferência não tem nenhum pattern",
+        ),
+        (
+            "{\"a\": 1}".into(),
+            "A área de transferência não tem nenhum pattern",
+        ),
         // the clipboard format of task-287 is not read (the user's decision, task-319)
-        (v1.into(), "The clipboard holds no pattern"),
-        (wrong_device, "The clipboard holds a 909 pattern"),
+        (v1.into(), "A área de transferência não tem nenhum pattern"),
+        (wrong_device, "A área de transferência tem um pattern 909"),
         (
             good.replace("pattern-v1", "pattern-v2"),
-            "The clipboard's pattern is not valid: pattern-v2 is not supported",
+            "O pattern da área de transferência não é válido: pattern-v2 is not supported",
         ),
         (
             good.replace("\"device\": \"808\"", "\"device\": \"TR-808\""),
-            "The clipboard's pattern is not valid: /device: must be",
+            "O pattern da área de transferência não é válido: /device: must be",
         ),
         (
             good.replacen("\"bd\": ", "\"bx\": ", 1),
-            "The clipboard's pattern is not valid: /lanes: unknown key \"bx\"",
+            "O pattern da área de transferência não é válido: /lanes: unknown key \"bx\"",
         ),
         (
             good.replacen("\"bd\": \"", "\"bd\": \"X", 1),
-            "The clipboard's pattern is not valid: /lanes/bd: 'X' is not a step",
+            "O pattern da área de transferência não é válido: /lanes/bd: 'X' is not a step",
         ),
         (
             good.replace("\"length\": 13,", "\"length\": 13, \"length\": 12,"),
-            "The clipboard's pattern is not valid: not valid JSON: the key \"length\" is written \
+            "O pattern da área de transferência não é válido: not valid JSON: the key \"length\" is written \
              twice",
         ),
         (
             good.replace("\"length\": 13", "\"length\": 0"),
-            "The clipboard's pattern is not valid: /length: must be 1 to 16, not 0",
+            "O pattern da área de transferência não é válido: /length: must be 1 to 16, not 0",
         ),
         (
             good.replace("\"length\": 13", "\"length\": 17"),
-            "The clipboard's pattern is not valid: /length: must be 1 to 16, not 17",
+            "O pattern da área de transferência não é válido: /length: must be 1 to 16, not 17",
         ),
     ];
     h.select(2, 4);
@@ -259,10 +268,10 @@ fn a_refused_text_writes_nothing_and_says_why() {
     h.app.doc.modified = false;
     for (text, status) in cases {
         h.app.clipboard.copied(&text);
-        h.app.status = None;
+        h.app.dismiss_error();
         h.app.command(Cmd::PastePattern);
         h.frame(vec![]);
-        let got = h.app.status.clone().unwrap_or_default();
+        let got = h.app.error().unwrap_or_default().to_string();
         assert!(got.starts_with(status), "{text:?}: {got:?}");
         assert_eq!(h.app.link.as_ref().unwrap().patterns(), &before, "{text:?}");
         assert_eq!(h.app.undo_name(), None, "{text:?}");
@@ -351,8 +360,8 @@ fn a_pattern_the_clipboard_cannot_hold_is_not_copied() {
     h.app.command(Cmd::CopyPattern);
     h.frame(vec![]);
     assert_eq!(
-        h.app.status.as_deref(),
-        Some("909: A3 cannot be copied: length 32; the clipboard holds 1 to 16")
+        h.app.error(),
+        Some("909: A3 não pode ser copiado: length 32; the clipboard holds 1 to 16")
     );
     assert_eq!(h.app.clipboard.read().as_deref(), Some("before"));
     // nor cut: the pattern stays

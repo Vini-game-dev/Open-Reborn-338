@@ -11,10 +11,10 @@
 //! with [`View::fit_size_margined`]; the plugin (rack and singles) fits
 //! the host window's area (`embed::panel_area`: 16 points of desk left
 //! and right, flush under the menu bar and at the bottom by the exact-fit
-//! contract) with [`View::fit_size`]'s no-cut clamp; while the status
-//! line shows, every product's fit area ends `STATUS_H` above the
-//! window's bottom (`app::rack_areas` — the plugin's flush area shrinks
-//! by the strip too, so the bar never covers the 707's bottom row);
+//! contract) with [`View::fit_size`]'s no-cut clamp; messages FLOAT
+//! (Elton 14/12): the status pill and the error banner overlay the skin
+//! and reserve no strip, so showing/closing one never moves the fit
+//! (`app::rack_areas` ignores them);
 //! the focus mode keeps its larger `FOCUS_MARGIN`. The Classic keeps its original
 //! identity: no 707 row at all (Elton 12/12 20:54); the Classic Modern
 //! wears the compact narrow 707 strip inside the rack, the Modern the
@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Pos2, RawInput, Rect, Vec2};
 use orb_engine::tables::Tables;
-use orb_ui::app::{App, PANEL_MARGIN, STATUS_H, View, rack_areas};
+use orb_ui::app::{App, PANEL_MARGIN, View, rack_areas};
 use orb_ui::embed::{Embed, MARGIN_X, SongView, window_height};
 use orb_ui::link::Link;
 use orb_ui::settings::Settings;
@@ -217,59 +217,33 @@ fn the_classic_has_no_707_and_the_compact_strip_keeps_the_controls() {
     assert_eq!(ids(&*strip), ids(&*modern));
 }
 
-/// The plugin with the status line showing: the exact-fit area shrinks
-/// by `STATUS_H`, so the 22-point bar at the window's bottom never
-/// covers the bottom row (the 707's steps and buttons — the area is
-/// flush at the bottom, `MARGIN_Y` 0, so there is no desk margin for
-/// the bar to overlay). Without the line the exact fit stands.
+/// FLUTUANTE (Elton 14/12): status e banner são overlay — as áreas e o
+/// fit são IDÊNTICOS com e sem mensagens, em todo produto/skin/tamanho.
+/// Antes a faixa reservada (22 + 128) encolhia e movia a skin a cada
+/// mensagem ("no PC move a interface").
 #[test]
-fn the_plugin_status_line_reserves_its_strip_and_covers_nothing() {
+fn messages_float_and_never_move_the_fit() {
     for (name, skin) in skins() {
         let layout = skin.layout();
-        for w in [536.0, 656.0, 701.0, 800.0, 1280.0, 1600.0] {
-            // the host window at the panel's exact fit for this width
-            let win = Rect::from_min_size(Pos2::ZERO, Vec2::new(w, window_height(w)));
-            let bar_top = win.max.y - STATUS_H;
-            for ppp in [1.0, 1.5, 2.0] {
-                let ctx = format!("{name} plugin {w}x{} ppp {ppp}", win.height());
-                // no status: the exact fit, flush at the bottom
-                let (_, area) = rack_areas(win, true, true, false);
-                assert_eq!(area, orb_ui::embed::panel_area(win), "{ctx}");
-                assert_eq!(area.max.y, win.max.y, "{ctx}: flush without status");
-                assert_eq!(area.min.x, MARGIN_X, "{ctx}");
-                // status showing: the fit area ends where the bar begins
-                let (avail, area) = rack_areas(win, true, true, true);
-                assert_eq!(area.max.y, bar_top, "{ctx}: strip reserved");
-                assert_eq!(avail.max.y, bar_top, "{ctx}: desk above the bar");
-                let view = View::fit_size(area, ppp, layout.size);
-                let panel = view.rect(0.0, 0.0, layout.size.x, layout.size.y);
-                assert!(
-                    panel.max.y <= bar_top + 0.01,
-                    "{ctx}: panel {panel:?} under the status bar (top {bar_top})"
-                );
-                assert!(area.expand(0.01).contains_rect(panel), "{ctx}: cut");
-                // every control whole above the bar — the 707's bottom
-                // row (steps, buttons, ORG sliders with overhang) included
-                for c in &layout.controls {
-                    let r = view.rect(c.x, c.y, c.w, c.h);
-                    assert!(
-                        r.max.y <= bar_top + 0.01,
-                        "{ctx}: {} covered by the status bar at {r:?}",
-                        c.id
+        for (w, h) in SIZES {
+            let win = Rect::from_min_size(Pos2::ZERO, Vec2::new(w, h));
+            for plugin in [false, true] {
+                let base = rack_areas(win, true, plugin, false, false);
+                for (status, banner) in [(true, false), (false, true), (true, true)] {
+                    assert_eq!(
+                        rack_areas(win, true, plugin, status, banner),
+                        base,
+                        "{name} {w}x{h} plugin={plugin} status={status} banner={banner}:                          a mensagem moveu o fit"
                     );
                 }
-                for c in layout.controls.iter().filter(|c| c.kind == "slider") {
-                    let r = view.rect(c.x - 2.0, c.y, c.w + 4.0, c.h);
-                    assert!(r.max.y <= bar_top + 0.01, "{ctx}: slider {} covered", c.id);
+                for ppp in [1.0, 2.0] {
+                    let view = View::fit_size(base.1, ppp, layout.size);
+                    let panel = view.rect(0.0, 0.0, layout.size.x, layout.size.y);
+                    assert!(base.1.expand(0.01).contains_rect(panel), "{name}: cut");
                 }
             }
         }
     }
-    // the standalone reserves the same strip (menu bar above, bar below)
-    let win = Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0));
-    let (avail, area) = rack_areas(win, true, false, true);
-    assert_eq!(avail.max.y, 800.0 - STATUS_H);
-    assert_eq!(area, avail);
 }
 
 /// A plugin whose live MIDI output is already on when the editor opens:
@@ -305,14 +279,11 @@ impl Embed for LiveOut {
     }
 }
 
-/// The transition frame: the plugin's status line is pending before the
-/// editor's first frame, so that frame's fit must already reserve the
-/// strip — reading the status only at the end of the frame fit the panel
-/// flush and the bar covered the 707's bottom row for that frame. The
-/// panel's own rectangle (the seam the backdrop paints under the unit)
-/// in the first frame's shapes must end where the bar begins.
+/// The plugin's pending status line shows in the first frame as a
+/// FLOATING pill: the panel keeps the exact no-status fit (nothing
+/// reserved, nothing moved) and the pill overlays the bottom edge.
 #[test]
-fn the_plugins_first_frame_reserves_the_pending_status_strip() {
+fn the_plugins_first_frame_floats_the_pending_status() {
     let ctx = egui::Context::default();
     egui_extras::install_image_loaders(&ctx);
     let (link, _audio) = Link::new(Arc::new(Tables::new()), None);
@@ -320,8 +291,6 @@ fn the_plugins_first_frame_reserves_the_pending_status_strip() {
     assert_eq!(app.status, None, "the line is pending, not yet read");
     let w = 656.0;
     let win = Rect::from_min_size(Pos2::ZERO, Vec2::new(w, window_height(w)));
-    let bar_top = win.max.y - STATUS_H;
-    // the first frame, no input
     let input = RawInput {
         screen_rect: Some(win),
         time: Some(0.016),
@@ -330,6 +299,10 @@ fn the_plugins_first_frame_reserves_the_pending_status_strip() {
     let mut out = ctx.run_ui(input, |ui| app.show(ui));
     out.textures_delta.clear();
     assert_eq!(app.status.as_deref(), Some("Enviar notas: ligado"));
+    // the floating pill: inside the window, anchored at the bottom
+    let pill = app.status_rect().expect("a pílula flutuante foi desenhada");
+    assert!(win.contains_rect(pill), "pill {pill:?} fora da janela");
+    assert!(pill.max.y <= win.max.y - 6.0, "pill {pill:?} sem margem");
     fn rects(shape: &egui::Shape, into: &mut Vec<(Rect, egui::Color32)>) {
         match shape {
             egui::Shape::Rect(r) => into.push((r.rect, r.fill)),
@@ -341,28 +314,39 @@ fn the_plugins_first_frame_reserves_the_pending_status_strip() {
     for clipped in &out.shapes {
         rects(&clipped.shape, &mut painted);
     }
-    // the bar itself, at the window's bottom
-    let bar = egui::Color32::from_rgb(0x1f, 0x2d, 0x24);
-    assert!(
-        painted
-            .iter()
-            .any(|(r, fill)| *fill == bar && r.max.y == win.max.y && r.min.y == bar_top),
-        "the status bar at the bottom: {painted:?}"
-    );
-    // the unit's seam rectangle: the whole panel, ending at the bar
     let unit = painted
         .iter()
         .filter(|(r, fill)| *fill == orb_ui::backdrop::SEAM && r.height() > 600.0)
         .map(|(r, _)| *r)
         .next()
         .expect("the panel's seam rectangle in the first frame");
-    assert!(
-        unit.max.y <= bar_top + 0.01,
-        "first frame: panel {unit:?} under the status bar (top {bar_top})"
-    );
-    // and it is the reserved fit, not a smaller one: flush under the menu
-    let (_, area) = rack_areas(win, true, true, true);
+    // the fit is the no-message fit, byte for byte: nothing reserved
+    let (_, area) = rack_areas(win, true, true, false, false);
     let layout = orb_ui::skin::svg::modern().layout().clone();
     let view = View::fit_size(area, 1.0, layout.size);
     assert_eq!(unit, view.rect(0.0, 0.0, layout.size.x, layout.size.y));
+    // banner + status together still move nothing
+    app.fail("erro de prova");
+    let input = RawInput {
+        screen_rect: Some(win),
+        time: Some(0.032),
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(input, |ui| app.show(ui));
+    out.textures_delta.clear();
+    assert!(
+        app.error_banner_rect().is_some(),
+        "banner flutuante desenhado"
+    );
+    let mut painted = vec![];
+    for clipped in &out.shapes {
+        rects(&clipped.shape, &mut painted);
+    }
+    let unit2 = painted
+        .iter()
+        .filter(|(r, fill)| *fill == orb_ui::backdrop::SEAM && r.height() > 600.0)
+        .map(|(r, _)| *r)
+        .next()
+        .expect("seam with banner+status");
+    assert_eq!(unit2, unit, "banner+status moveram a skin");
 }

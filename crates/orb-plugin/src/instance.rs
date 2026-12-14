@@ -269,6 +269,10 @@ pub struct Doc {
     /// song opened lives only here — the state saves it and `send_studio` sends it, so the
     /// sample survives a state save and restore and an editor reopen.
     pub samples: [Option<orb_ui::model::SampleRef>; 11],
+    /// The sampler's alternate samples (BD2/SD2/RS2/CP2), as the panel
+    /// holds them: saved and sent like `samples`, so the ALT steps
+    /// keep their sound across a state restore and an editor reopen.
+    pub alt_samples: [Option<orb_ui::model::SampleRef>; 4],
     /// Options > Output Routing (task-300): what goes to Mix-L/R and to the drum machines'
     /// buses; everything by default.
     pub routing: OutputRouting,
@@ -314,6 +318,7 @@ impl Default for Doc {
             mode: Mode::default(),
             preview: None,
             samples: Default::default(),
+            alt_samples: Default::default(),
             routing: OutputRouting::default(),
             live: LiveSettings::default(),
             learn: Vec::new(),
@@ -833,6 +838,10 @@ struct Saved {
     /// sample or nothing); absent in a state of the released build.
     #[serde(default)]
     samples: Vec<Option<SavedSample>>,
+    /// The sampler's alternate samples; absent in a state from before
+    /// them, and not written while all empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    alt_samples: Vec<Option<SavedSample>>,
     /// Options > Output Routing (task-300), each box by its key
     /// ([`crate::routing::ROUTING_IDS`]); absent (a state of the released build), or a key
     /// absent: checked.
@@ -924,6 +933,20 @@ impl Doc {
                     })
                 })
                 .collect(),
+            alt_samples: if self.alt_samples.iter().all(|s| s.is_none()) {
+                Vec::new()
+            } else {
+                self.alt_samples
+                    .iter()
+                    .map(|s| {
+                        s.as_ref().map(|s| SavedSample {
+                            name: s.name.clone(),
+                            format: s.format.clone(),
+                            data: B64.encode(s.bytes.as_slice()),
+                        })
+                    })
+                    .collect()
+            },
             routing: routing::to_saved(&self.routing),
             live: self.live.sanitized(),
             learn: self.learn.clone(),
@@ -1006,6 +1029,23 @@ impl Doc {
                 }),
             };
         }
+        if s.alt_samples.len() != 4 && !s.alt_samples.is_empty() {
+            return Err(format!(
+                "{} sampler alternate samples, not 4",
+                s.alt_samples.len()
+            ));
+        }
+        let mut alt_samples: [Option<orb_ui::model::SampleRef>; 4] = Default::default();
+        for (i, s) in s.alt_samples.iter().enumerate() {
+            alt_samples[i] = match s {
+                None => None,
+                Some(s) => Some(orb_ui::model::SampleRef {
+                    name: s.name.clone(),
+                    format: s.format.clone(),
+                    bytes: std::sync::Arc::new(bytes(&s.data)?),
+                }),
+            };
+        }
         Ok(Doc {
             song: s.song.as_deref().map(bytes).transpose()?,
             patterns,
@@ -1018,6 +1058,7 @@ impl Doc {
             mode: s.mode,
             preview: s.preview,
             samples,
+            alt_samples,
             routing: routing::from_saved(&s.routing),
             live: s.live.sanitized(),
             learn: s.learn,
@@ -1133,7 +1174,7 @@ fn open_key(path: &Path) -> Result<KeySource, String> {
 /// so the user need not run `orb mod recrypt` first.
 pub fn load_kit(bytes: Vec<u8>) -> Result<(Kit, Arc<SampleSet>), String> {
     let sha256 = sha256_hex(&bytes);
-    let rbm = rbm::Rbm::parse(bytes.clone()).map_err(|e| format!("not a mod: {e}"))?;
+    let rbm = rbm::Rbm::parse(bytes.clone()).map_err(|e| format!("não é um mod: {e}"))?;
     if rbm.is_standard() {
         return Ok((Kit::Standard, rbm::standard::builtin_samples()));
     }
@@ -1141,9 +1182,9 @@ pub fn load_kit(bytes: Vec<u8>) -> Result<(Kit, Arc<SampleSet>), String> {
         Some(t) => t,
         None => {
             let dat_path = find_dat().ok_or(
-                "the mod is not recrypted (run `orb mod recrypt` on it once), and no \
-                 RB20FUL.DAT or CD image was found (set ORB_RB20FUL or put it next to \
-                 the mods)",
+                "o mod não está recifrado (rode `orb mod recrypt` nele uma vez), e nenhum \
+                 RB20FUL.DAT ou imagem de CD foi encontrado (defina ORB_RB20FUL ou ponha-o \
+                 junto dos mods)",
             )?;
             let mut key = open_key(&dat_path)?;
             rbm::KeyTable::read(&rbm, &mut key).map_err(|e| match e {
@@ -1234,6 +1275,15 @@ fn studio_of_doc(
                         waves.push((lane as u8, wave));
                     }
                 }
+                // the alternate samples ride slots 11..=14
+                for (slot, sample) in smpl.alt.iter().enumerate() {
+                    let Some(sample) = sample else {
+                        continue;
+                    };
+                    if let Ok(wave) = Wave::decode(&sample.bytes) {
+                        waves.push((11 + slot as u8, wave));
+                    }
+                }
             }
             // the samples loaded in the editor after the song opened (a LOAD replaces a
             // lane): they ride after the file's waves, so the lane's wave is the loaded
@@ -1247,6 +1297,17 @@ fn studio_of_doc(
                 };
                 if let Ok(wave) = Wave::decode(&sample.bytes) {
                     waves.push((lane as u8, wave));
+                }
+            }
+            for (slot, sample) in doc.alt_samples.iter().enumerate() {
+                if !sampler {
+                    break;
+                }
+                let Some(sample) = sample else {
+                    continue;
+                };
+                if let Ok(wave) = Wave::decode(&sample.bytes) {
+                    waves.push((11 + slot as u8, wave));
                 }
             }
             settings.dedicated = dedicated_specs(&song);
@@ -1671,6 +1732,7 @@ impl Main {
             live: self.doc.live,
             controller: self.doc.controller.clone(),
             samples: Default::default(),
+            alt_samples: Default::default(),
             learn: self.doc.learn.clone(),
             single_instance: self.instance,
         };
@@ -2834,6 +2896,7 @@ mod tests {
             ext: std::array::from_fn(|_| rbs::SmplPatternExt::default()),
             song: Vec::new(),
             kit: String::new(),
+            alt: Default::default(),
         });
         let doc = Doc {
             song: Some(song.write().expect("the song writes")),
@@ -2946,7 +3009,9 @@ mod tests {
         let o = v.as_object_mut().unwrap();
         o.remove("live");
         o.remove("remote_enabled");
+        o.remove("alt_samples");
         let back = Doc::from_json(&v.to_string()).unwrap();
+        assert!(back.alt_samples.iter().all(|s| s.is_none()));
         assert!(!back.remote_enabled, "absent remote stays off");
         assert_eq!(back.mode, Mode::Song);
         assert_eq!(back.live, LiveSettings::default());
@@ -2959,7 +3024,14 @@ mod tests {
             mod_target: LiveTarget::Resonance,
             aftertouch_target: LiveTarget::Accent,
         };
+        // the alternate samples round-trip in the state too
+        doc.alt_samples[0] = Some(orb_ui::model::SampleRef {
+            name: "BD2.aif".into(),
+            format: "aif".into(),
+            bytes: std::sync::Arc::new(vec![1, 2, 3]),
+        });
         let back = Doc::from_json(&doc.to_json()).unwrap();
         assert_eq!(back.live, doc.live);
+        assert_eq!(back.alt_samples, doc.alt_samples);
     }
 }

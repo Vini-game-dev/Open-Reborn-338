@@ -31,7 +31,7 @@ pub mod drum_editor;
 pub mod drum_kits;
 pub mod editor_frame;
 pub mod embed;
-pub mod error_box;
+pub mod error_banner;
 pub mod generate;
 pub mod info;
 pub mod key_help;
@@ -77,6 +77,7 @@ pub mod shortcuts;
 pub mod skin;
 pub mod studio;
 pub mod template;
+pub mod value_format;
 pub mod version;
 #[cfg(target_arch = "wasm32")]
 pub mod web;

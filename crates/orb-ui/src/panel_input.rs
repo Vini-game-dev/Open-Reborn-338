@@ -151,13 +151,20 @@ fn kit_rows_click(
         close_kit_rows(panel, drum);
         return true;
     }
-    // a press elsewhere closes the list and takes nothing else this frame
-    let pressed_outside = ui.input(|i| {
-        i.pointer.button_pressed(egui::PointerButton::Primary)
-            && i.pointer.press_origin().is_some_and(|p| {
-                !rect.contains(p) && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
-            })
+    // a press elsewhere closes the list and takes nothing else this
+    // frame; the layer check stays outside `ui.input`: that closure
+    // holds the Context's write lock, and `layer_id_at` takes a read
+    // lock of the same parking_lot RwLock — reentrant, it parks, and
+    // wasm cannot park ("Parking not supported on this platform",
+    // the web crash of 13/12)
+    let press = ui.input(|i| {
+        i.pointer
+            .button_pressed(egui::PointerButton::Primary)
+            .then(|| i.pointer.press_origin())
+            .flatten()
     });
+    let pressed_outside =
+        press.is_some_and(|p| !rect.contains(p) && ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
     if pressed_outside {
         close_kit_rows(panel, drum);
         return true;
@@ -553,7 +560,13 @@ fn hit(ui: &mut Ui, p: Placed, view: &View) -> Response {
 fn first_press(ui: &Ui, p: Placed, r: &Response) -> bool {
     let (id, mut g) = gesture(ui, p);
     let down = r.is_pointer_button_down_on();
-    let first = down && !g.down;
+    // a quick touch tap can press and release inside one frame (the web
+    // page queues both between animation frames): `down` is already
+    // false, so the press would be lost and the button would seem stuck
+    // (the kit list's V, Elton 14/12) — the click still counts, once:
+    // a normal press already fired on its down frame (`g.down`), so its
+    // release click must not fire again
+    let first = (down || r.clicked()) && !g.down;
     g.down = down;
     ui.data_mut(|d| d.insert_temp(id, g));
     first

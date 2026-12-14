@@ -979,7 +979,7 @@ fn save_without_a_file_asks_for_one_and_a_failed_write_is_shown() {
     let bad = dir.path().join("no/such/dir/x.rbs");
     h.app.chosen(Mode::SaveSong, bad);
     let n = h.app.errors.pop_front().unwrap();
-    assert!(n.contains("cannot write"), "{n}");
+    assert!(n.contains("não consegui escrever"), "{n}");
     assert!(h.app.doc.path.is_none());
 
     // a new song saves too, and re-opens as the panel showed it
@@ -1168,7 +1168,7 @@ fn export_is_not_offered_in_pattern_mode_and_its_errors_are_shown() {
     let mut h = Harness::new();
     h.app.command(Cmd::Export);
     assert!(!h.app.browsing());
-    assert!(h.app.error().unwrap().contains("song mode"));
+    assert!(h.app.error().unwrap().contains("modo música"));
     h.app.dismiss_error();
 
     let src = root().join("tests/songs/diag/songs/303_saw_lowcut.rbs");
@@ -1182,7 +1182,7 @@ fn export_is_not_offered_in_pattern_mode_and_its_errors_are_shown() {
     h.app.chosen(Mode::Export, dir.path().join("no/dir/x.wav"));
     h.finish_export();
     let n = h.app.error().unwrap();
-    assert!(n.contains("cannot write"), "{n}");
+    assert!(n.contains("A exportação falhou"), "{n}");
 }
 
 #[test]
@@ -1480,8 +1480,8 @@ fn the_clipboard_events_and_the_duplicate_key_run_the_pattern_commands() {
     h.frame(vec![Event::Paste("OpenRB-338 pattern: 808 A1".into())]);
     assert!(link::is_empty_pattern(2, &pattern(&h, 2, 4)));
     assert_eq!(
-        h.app.status.as_deref(),
-        Some("The clipboard holds no pattern")
+        h.app.error(),
+        Some("A área de transferência não tem nenhum pattern")
     );
     h.frame(vec![Event::Paste(marker)]);
     assert_eq!(pattern(&h, 2, 4), bytes);
@@ -2011,7 +2011,7 @@ fn refresh_list_reads_the_mods_folder_again() {
 }
 
 /// task-118: Mods > Refresh List reports on the status line what it read (the count, the folder
-/// and what changed), and a folder that cannot be read in the message box (task-130).
+/// and what changed), and a folder that cannot be read in the error banner (task-130).
 #[test]
 fn refresh_list_reports_its_result() {
     let dir = tempfile::tempdir().unwrap();
@@ -2042,7 +2042,7 @@ fn refresh_list_reports_its_result() {
         assert_eq!(h.app.status.as_deref(), Some(want.as_str()));
     }
 
-    // a folder that cannot be read: the error box, no success line
+    // a folder that cannot be read: the error banner, no success line
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -2176,7 +2176,7 @@ fn a_song_the_node_pool_refuses_is_not_opened() {
     h.app.open_song(&big_path);
     assert_eq!(
         h.app.error(),
-        Some("There is not enough memory for opening the Song.")
+        Some("Não há memória suficiente para abrir a música.")
     );
     assert_eq!(h.app.panel.transport.tempo, 77);
     h.calls(2);
@@ -2274,7 +2274,7 @@ fn opening_a_song_while_playing_stops_it_and_a_refused_open_does_not() {
 }
 
 /// task-089: the Options menu's "Play Mod Startup Sound" flips the preference and saves the
-/// settings file at once; a save error goes to the message box.
+/// settings file at once; a save error goes to the error banner.
 #[test]
 fn the_startup_sound_checkbox_flips_the_preference_and_saves_it() {
     let dir = std::env::temp_dir().join(format!("orb-ui-startup-{}", std::process::id()));
@@ -2292,7 +2292,7 @@ fn the_startup_sound_checkbox_flips_the_preference_and_saves_it() {
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.contains("startup_sound = true\n"), "{text}");
     assert!(!h.app.error_open());
-    // a file that cannot be written: the error is in the message box
+    // a file that cannot be written: the error is in the error banner
     h.app.settings.file = Some(file.join("x"));
     h.app.command(Cmd::ToggleStartupSound);
     assert!(h.app.error_open());

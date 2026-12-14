@@ -140,7 +140,7 @@ fn fetch_index(tx: Sender<Msg>, epoch: u64) -> bool {
         .name("mod-download-index".into())
         .spawn(move || {
             let r = crate::radio::fetch(crate::radio::INDEX_URL).and_then(|b| {
-                let t = String::from_utf8(b).map_err(|e| format!("the index is not UTF-8: {e}"))?;
+                let t = String::from_utf8(b).map_err(|e| format!("o índice não é UTF-8: {e}"))?;
                 Index::parse(&t)
             });
             let _ = tx.send(Msg::Index(epoch, r));
@@ -235,14 +235,14 @@ impl crate::app::App {
                         Err(e) => {
                             self.mod_downloads.index = IndexState::Failed;
                             if std::mem::take(&mut self.mod_downloads.style_dialog_pending) {
-                                self.status = Some(format!(
-                                    "The mods by style could not be listed: {e}. Try again from \
-                                     Mods > Download Mods by Style…."
+                                self.fail(format!(
+                                    "Os mods por estilo não puderam ser listados: {e}. Tente de \
+                                     novo em Mods > Download Mods by Style…."
                                 ));
                             } else {
-                                self.status = Some(format!(
-                                    "The standard mods could not be downloaded: {e}. The built-in \
-                                     kit plays; it will be tried again the next time the app opens."
+                                self.fail(format!(
+                                    "Os mods padrão não puderam ser baixados: {e}. O kit embutido \
+                                     toca; será tentado de novo na próxima abertura do app."
                                 ));
                             }
                         }
@@ -366,8 +366,8 @@ impl crate::app::App {
                     );
                     if !ok {
                         self.mod_downloads.song_mods.retain(|n| n != name);
-                        self.status = Some(format!(
-                            "The mod \"{name}\" could not be downloaded: could not start the \
+                        self.fail(format!(
+                            "O mod \"{name}\" não pôde ser baixado: não consegui iniciar o \
                              download."
                         ));
                         return false;
@@ -398,7 +398,7 @@ impl crate::app::App {
             return;
         }
         if reborn_mods_dir().is_none() {
-            self.status = Some("The mods by style could not be listed: no Reborn folder.".into());
+            self.fail("Os mods por estilo não puderam ser listados: sem pasta do Reborn.");
             return;
         }
         if matches!(self.mod_downloads.index, IndexState::Ready(_)) {
@@ -428,7 +428,7 @@ impl crate::app::App {
     /// ([`download_mod_file`]).
     fn start_style_downloads(&mut self, styles: Vec<String>) {
         let Some(dir) = reborn_mods_dir() else {
-            self.status = Some("The mods could not be downloaded: no Reborn folder.".into());
+            self.fail("Os mods não puderam ser baixados: sem pasta do Reborn.");
             return;
         };
         let files = {
@@ -445,7 +445,7 @@ impl crate::app::App {
             files
         };
         if files.is_empty() {
-            self.status = Some("No mods of those styles are in the collection.".into());
+            self.fail("Nenhum mod desses estilos está na coleção.");
             return;
         }
         self.mod_downloads.style_total = files.len();
@@ -465,7 +465,7 @@ impl crate::app::App {
                 false,
             );
             if !ok {
-                self.adopt_style_done(&name, Err("could not start the download".into()));
+                self.adopt_style_done(&name, Err("não consegui iniciar o download".into()));
             }
         }
     }
@@ -508,8 +508,7 @@ impl crate::app::App {
         self.mod_downloads.index = IndexState::Loading;
         if !fetch_index(self.mod_downloads.tx.clone(), epoch) {
             self.mod_downloads.index = IndexState::Failed;
-            self.status =
-                Some("The collection is not available: could not start the download.".into());
+            self.fail("A coleção não está disponível: não consegui iniciar o download.");
         }
     }
 
@@ -522,7 +521,7 @@ impl crate::app::App {
         };
         // the files to download, resolved while the index is borrowed; the
         // borrow ends before the threads start
-        let (standard, queued) = {
+        let (standard, queued, missing) = {
             let IndexState::Ready(index) = &self.mod_downloads.index else {
                 return;
             };
@@ -537,19 +536,20 @@ impl crate::app::App {
             }
             let names = std::mem::take(&mut self.mod_downloads.song_mods_queued);
             let mut queued = Vec::new();
+            let mut missing = Vec::new();
             for name in names {
                 match index.find_mod(&name) {
                     Some(m) => queued.push((name, m.file.clone())),
-                    None => {
-                        self.status = Some(format!(
-                            "The mod \"{name}\" is not in the collection; the built-in kit \
-                             plays."
-                        ));
-                    }
+                    None => missing.push(name),
                 }
             }
-            (standard, queued)
+            (standard, queued, missing)
         };
+        for name in missing {
+            self.fail(format!(
+                "O mod \"{name}\" não está na coleção; o kit embutido toca."
+            ));
+        }
         if !standard.is_empty() {
             self.mod_downloads.standard_total = standard.len();
             self.mod_downloads.standard_pending = standard.iter().map(|(n, _)| n.clone()).collect();
@@ -566,17 +566,16 @@ impl crate::app::App {
                     true,
                 );
                 if !ok {
-                    self.adopt_standard_done(&name, Err("could not start the download".into()));
+                    self.adopt_standard_done(&name, Err("não consegui iniciar o download".into()));
                 }
             }
         } else if self.mod_downloads.standard_failed && !marker_path().is_some_and(|m| m.is_file())
         {
             // none of the standard mods is in the collection: no marker, so the
             // next opening tries again
-            self.status = Some(
-                "The standard mods are not in the collection; they will be tried again the \
-                 next time the app opens."
-                    .into(),
+            self.fail(
+                "Os mods padrão não estão na coleção; serão tentados de novo na próxima \
+                 abertura do app.",
             );
         }
         for (name, file) in queued {
@@ -590,8 +589,8 @@ impl crate::app::App {
             );
             if !ok {
                 self.mod_downloads.song_mods.retain(|n| *n != name);
-                self.status = Some(format!(
-                    "The mod \"{name}\" could not be downloaded: could not start the download."
+                self.fail(format!(
+                    "O mod \"{name}\" não pôde ser baixado: não consegui iniciar o download."
                 ));
             }
         }
@@ -640,8 +639,8 @@ impl crate::app::App {
                     } else {
                         // use_kit failed (and said why); the file stays in the
                         // Reborn folder, but it is not the song's kit
-                        self.status = Some(format!(
-                            "The mod \"{}\" was downloaded but could not be used.",
+                        self.fail(format!(
+                            "O mod \"{}\" foi baixado, mas não pôde ser usado.",
                             done.name
                         ));
                     }
@@ -650,8 +649,8 @@ impl crate::app::App {
                 }
             }
             Err(e) => {
-                self.status = Some(format!(
-                    "The mod \"{}\" could not be downloaded: {e}; the built-in kit plays.",
+                self.fail(format!(
+                    "O mod \"{}\" não pôde ser baixado: {e}; o kit embutido toca.",
                     done.name
                 ));
             }
@@ -673,7 +672,7 @@ impl crate::app::App {
         }
         if let Err(e) = result {
             self.mod_downloads.style_failed = true;
-            self.status = Some(format!("The mod \"{name}\" could not be downloaded: {e}"));
+            self.fail(format!("O mod \"{name}\" não pôde ser baixado: {e}"));
         }
         if !self.mod_downloads.style_pending.is_empty() {
             let done = self.mod_downloads.style_total - self.mod_downloads.style_pending.len();
@@ -683,10 +682,9 @@ impl crate::app::App {
         }
         self.refresh_mods();
         if self.mod_downloads.style_failed {
-            self.status = Some(
-                "Some mods could not be downloaded; the built-in kit plays. Try again from \
-                 Mods > Download Mods by Style…."
-                    .into(),
+            self.fail(
+                "Alguns mods não puderam ser baixados; o kit embutido toca. Tente de novo \
+                 em Mods > Download Mods by Style….",
             );
             return;
         }
@@ -699,9 +697,7 @@ impl crate::app::App {
         self.mod_downloads.standard_pending.retain(|n| n != name);
         if let Err(e) = result {
             self.mod_downloads.standard_failed = true;
-            self.status = Some(format!(
-                "The standard mod \"{name}\" could not be downloaded: {e}"
-            ));
+            self.fail(format!("O mod padrão \"{name}\" não pôde ser baixado: {e}"));
         }
         if !self.mod_downloads.standard_pending.is_empty() {
             let done =
@@ -720,10 +716,9 @@ impl crate::app::App {
     fn finish_standard_downloads(&mut self) {
         self.refresh_mods();
         if self.mod_downloads.standard_failed {
-            self.status = Some(
-                "Some standard mods could not be downloaded; the built-in kit plays. They \
-                 will be tried again the next time the app opens."
-                    .into(),
+            self.fail(
+                "Alguns mods padrão não puderam ser baixados; o kit embutido toca. Serão \
+                 tentados de novo na próxima abertura do app.",
             );
             return;
         }

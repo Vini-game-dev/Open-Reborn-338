@@ -36,6 +36,10 @@ def main():
             "sha256": hashlib.sha256(data).hexdigest(),
             "controls": len(m["controls"]),
             "confidence": m["source"]["confidence"],
+            # Shown in the library list without downloading the map.
+            "source_name": m["source"]["name"],
+            "license": m["source"]["license"],
+            "credit": m["source"]["credit"],
         })
     maps.sort(key=lambda m: (m["manufacturer"].lower(), m["name"].lower()))
     index = {"format": "reborn-controller-index", "version": 1, "maps": maps}

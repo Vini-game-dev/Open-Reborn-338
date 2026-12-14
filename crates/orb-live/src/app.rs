@@ -29,6 +29,7 @@ use orb_live_pa::rec::Recorder;
 #[cfg(not(target_arch = "wasm32"))]
 use orb_player::live::{Destination, SourceConfig, SourceRole};
 use orb_player::live::{LiveInstrument, LiveMode, LiveSettings};
+use orb_ui::value_format::{bpm as bpm_text, percent, selectable, selectable_value_row};
 use rbm::standard::builtin_samples;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -188,6 +189,10 @@ pub struct LiveApp {
     phone: bool,
     tap: orb_player::live::TapTempo,
     status: Option<String>,
+    /// Erros no banner único (o mesmo desenho do standalone/web/plugin,
+    /// `orb_ui::error_banner`): o primeiro visível, o resto na fila.
+    /// Status é só informação; erro não se esconde na linha de status.
+    errors: std::collections::VecDeque<String>,
     frames: u64,
     #[cfg(not(target_arch = "wasm32"))]
     demo_loaded: bool,
@@ -217,6 +222,8 @@ impl LiveApp {
         perf.enable_kit_library();
         #[allow(unused_mut)]
         let mut status = None;
+        #[allow(unused_mut)]
+        let mut errors: std::collections::VecDeque<String> = Default::default();
         let base = data_dir();
         #[cfg(not(target_arch = "wasm32"))]
         let config_path = base.join("learn.json");
@@ -234,10 +241,10 @@ impl LiveApp {
             perf.rig.focus_instance = config.focus.min(1);
             perf.set_master(InstanceId::from_index(config.master.min(1)));
             if let Err(e) = perf.enter(Some(builtin_samples())) {
-                status = Some(e);
+                errors.push_back(e);
             }
-            if status.is_none() {
-                status = perf.enter_warning.take();
+            if let Some(w) = perf.enter_warning.take() {
+                errors.push_back(w);
             }
         }
         let (load_tx, load_rx) = channel();
@@ -285,6 +292,7 @@ impl LiveApp {
             phone_focus: initial_phone_focus(),
             phone: false,
             tap: orb_player::live::TapTempo::default(),
+            errors,
             status,
             frames: 0,
             #[cfg(not(target_arch = "wasm32"))]
@@ -310,10 +318,19 @@ impl LiveApp {
         self.perf
             .enter_web_transports(transport_a, transport_b, Some(builtin_samples()))?;
         self.perf.adopt_output(output);
-        self.status = self.perf.enter_warning.take().or_else(|| {
-            Some("Live PA web: duas instâncias sincronizadas (sem MIDI/Rec no navegador)".into())
-        });
+        if let Some(w) = self.perf.enter_warning.take() {
+            self.fail(w);
+        }
+        self.status =
+            Some("Live PA web: duas instâncias sincronizadas (sem MIDI/Rec no navegador)".into());
         Ok(())
+    }
+
+    /// Erro no banner único, sem duplicar o que já está visível ou na fila.
+    fn fail(&mut self, message: String) {
+        if !self.errors.contains(&message) {
+            self.errors.push_back(message);
+        }
     }
 
     fn drain_catalog(&mut self) {
@@ -334,10 +351,14 @@ impl LiveApp {
                     );
                     self.catalog = Some(Arc::new(cat));
                 }
-                Ok(Err(e)) => self.catalog_error = Some(e),
+                Ok(Err(e)) => {
+                    self.fail(format!("Catálogo: {e}"));
+                    self.catalog_error = Some(e);
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => self.catalog_rx = Some(rx),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.catalog_error = Some("a busca do catálogo morreu".into())
+                    self.fail("Catálogo: a busca do catálogo morreu".into());
+                    self.catalog_error = Some("a busca do catálogo morreu".into());
                 }
             }
         }
@@ -424,9 +445,11 @@ impl LiveApp {
                     let path = done.song.path.clone();
                     match self.perf.load_instance(done.id, loaded, title, Some(path)) {
                         Ok(warning) => {
-                            self.status = warning.or_else(|| {
-                                Some(format!("Instância {}: {}", done.id.name(), done.song.path))
-                            });
+                            if let Some(w) = warning {
+                                self.fail(w);
+                            }
+                            self.status =
+                                Some(format!("Instância {}: {}", done.id.name(), done.song.path));
                             #[cfg(not(target_arch = "wasm32"))]
                             if std::env::var_os("LIVE_PA_DEMO").is_some()
                                 && self.perf.state.a.is_loaded()
@@ -436,10 +459,10 @@ impl LiveApp {
                                 let _ = self.perf.play(InstanceId::A);
                             }
                         }
-                        Err(e) => self.status = Some(e),
+                        Err(e) => self.fail(e),
                     }
                 }
-                Err(e) => self.status = Some(e),
+                Err(e) => self.fail(e),
             }
         }
     }
@@ -462,7 +485,7 @@ impl LiveApp {
             clock_enabled: self.perf.rig.clock_enabled,
         };
         if let Err(e) = config.save(&self.config_path) {
-            self.status = Some(e);
+            self.fail(e);
         }
     }
 
@@ -532,7 +555,7 @@ impl LiveApp {
             self.status = Some(s);
         }
         if let Some(e) = self.midi.error.take() {
-            self.status = Some(e);
+            self.fail(e);
         }
         // BCD LEDs only to BCD outputs
         let bcd_names: Vec<String> = self
@@ -552,19 +575,21 @@ impl LiveApp {
     fn toggle_rec(&mut self) {
         if let Some(rec) = self.rec.take() {
             let stats = rec.stop();
-            self.status = Some(match stats.error {
-                Some(e) => format!("Rec: {e}"),
-                None => format!(
-                    "Rec salvo: {} ({} frames, {} clips)",
-                    stats.path.display(),
-                    stats.frames,
-                    stats.clipped
-                ),
-            });
+            match stats.error {
+                Some(e) => self.fail(format!("Rec: {e}")),
+                None => {
+                    self.status = Some(format!(
+                        "Rec salvo: {} ({} frames, {} clips)",
+                        stats.path.display(),
+                        stats.frames,
+                        stats.clipped
+                    ));
+                }
+            }
             return;
         }
         let Some(slot) = self.perf.audio.as_ref().and_then(|a| a.slot()) else {
-            self.status = Some("Rec: áudio não está ligado".into());
+            self.fail("Rec: áudio não está ligado".into());
             return;
         };
         match Recorder::start(&self.recordings_dir, &slot) {
@@ -572,7 +597,7 @@ impl LiveApp {
                 self.status = Some(format!("Gravando {}", rec.path().display()));
                 self.rec = Some(rec);
             }
-            Err(e) => self.status = Some(format!("Rec: {e}")),
+            Err(e) => self.fail(format!("Rec: {e}")),
         }
     }
 
@@ -645,9 +670,6 @@ impl LiveApp {
                 }
             }
         });
-        if let Some(status) = &self.status {
-            ui.label(RichText::new(status.clone()).size(12.0));
-        }
         #[cfg(target_arch = "wasm32")]
         ui.label("Web: sem MIDI/Rec no navegador — app nativo tem.");
     }
@@ -720,9 +742,7 @@ impl LiveApp {
             let master = self.perf.master();
             ui.label(format!("Mestre {}", master.name()));
             for id in [InstanceId::A, InstanceId::B] {
-                if ui
-                    .selectable_label(master == id, format!("Mestre {}", id.name()))
-                    .clicked()
+                if selectable(ui, master == id, format!("Mestre {}", id.name())).clicked()
                     && master != id
                 {
                     self.perf.set_master(id);
@@ -734,7 +754,11 @@ impl LiveApp {
             let clock = self.perf.rig.clock_following();
             ui.add_enabled_ui(!clock && bpm > 0.0, |ui| {
                 if ui
-                    .add(egui::Slider::new(&mut bpm, 40.0..=240.0).text("BPM master"))
+                    .add(
+                        egui::Slider::new(&mut bpm, 40.0..=240.0)
+                            .text("Tempo master")
+                            .custom_formatter(|v, _| bpm_text(v)),
+                    )
                     .changed()
                 {
                     self.perf.set_master_tempo((bpm * 1000.0).round() as u32);
@@ -767,7 +791,11 @@ impl LiveApp {
             ui.label(format!("Razão {:.1}×", self.perf.state.ratio));
             let mut master_gain = self.perf.state.master_gain;
             if ui
-                .add(egui::Slider::new(&mut master_gain, 0.0..=1.0).text("Master"))
+                .add(
+                    egui::Slider::new(&mut master_gain, 0.0..=1.0)
+                        .text("Master")
+                        .custom_formatter(|v, _| percent(v)),
+                )
                 .changed()
             {
                 self.perf.state.master_gain = master_gain;
@@ -801,16 +829,10 @@ impl LiveApp {
             if self.zoom > 1.0 && ui.button("Enquadrar").clicked() {
                 self.zoom = 1.0;
             }
-            if ui
-                .selectable_label(self.show_midi, "MIDI / Learn")
-                .clicked()
-            {
+            if selectable(ui, self.show_midi, "MIDI / Learn").clicked() {
                 self.show_midi = !self.show_midi;
             }
         });
-        if let Some(status) = &self.status {
-            ui.label(status.clone());
-        }
         #[cfg(target_arch = "wasm32")]
         ui.label("Web: sem Web MIDI e sem Rec no navegador — MIDI/Learn/Rec são do app nativo.");
     }
@@ -846,7 +868,7 @@ impl LiveApp {
                 ui.heading(format!("Instância {}", id.name()));
                 ui.label(if is_master { "MESTRE" } else { "ESCRAVA" });
             }
-            if ui.selectable_label(focused, "Foco MIDI").clicked() {
+            if selectable(ui, focused, "Foco MIDI").clicked() {
                 let instrument = self.perf.rig.instances[idx].focus;
                 let mut effects = Vec::new();
                 self.perf.rig.set_focus(idx, instrument, &mut effects);
@@ -901,7 +923,11 @@ impl LiveApp {
             if !self.phone {
                 let mut gain = self.perf.state.instance(id).gain;
                 if ui
-                    .add(egui::Slider::new(&mut gain, 0.0..=1.0).text("Volume"))
+                    .add(
+                        egui::Slider::new(&mut gain, 0.0..=1.0)
+                            .text("Volume")
+                            .custom_formatter(|v, _| percent(v)),
+                    )
                     .changed()
                 {
                     self.perf.state.instance_mut(id).gain = gain;
@@ -1096,12 +1122,10 @@ impl LiveApp {
                                         lane + 1
                                     ))
                                 }
-                                Err(e) => self.status = Some(e),
+                                Err(e) => self.fail(e),
                             }
                         }
-                        Err(e) => {
-                            self.status = Some(format!("Não consegui ler {}: {e}", path.display()))
-                        }
+                        Err(e) => self.fail(format!("Não consegui ler {}: {e}", path.display())),
                     }
                 }
             }
@@ -1172,9 +1196,9 @@ impl LiveApp {
                         lane + 1
                     ))
                 }
-                Err(e) => self.status = Some(e),
+                Err(e) => self.fail(e),
             },
-            Err(e) => self.status = Some(format!("{}: {e}", path.display())),
+            Err(e) => self.fail(format!("{}: {e}", path.display())),
         }
     }
 
@@ -1206,19 +1230,16 @@ impl LiveApp {
                 });
                 let styles = self.catalog_styles.clone();
                 ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .selectable_label(self.style_filter[idx].is_none(), "Todos")
-                        .clicked()
-                    {
+                    if selectable(ui, self.style_filter[idx].is_none(), "Todos").clicked() {
                         self.style_filter[idx] = None;
                     }
                     for style in &styles {
-                        if ui
-                            .selectable_label(
-                                self.style_filter[idx].as_deref() == Some(style.as_str()),
-                                style,
-                            )
-                            .clicked()
+                        if selectable(
+                            ui,
+                            self.style_filter[idx].as_deref() == Some(style.as_str()),
+                            style,
+                        )
+                        .clicked()
                         {
                             self.style_filter[idx] = Some(style.clone());
                         }
@@ -1259,7 +1280,7 @@ impl LiveApp {
                                     .map(|b| format!(" · {b:.0} BPM"))
                                     .unwrap_or_default()
                             );
-                            if ui.selectable_label(false, label).clicked() {
+                            if selectable(ui, false, label).clicked() {
                                 picked = Some(song.clone());
                             }
                         }
@@ -1318,12 +1339,14 @@ impl LiveApp {
         match result {
             Ok(loaded) => match self.perf.load_instance(id, loaded, title, None) {
                 Ok(warning) => {
-                    self.status =
-                        warning.or_else(|| Some(format!("Instância {}: música aberta", id.name())));
+                    if let Some(w) = warning {
+                        self.fail(w);
+                    }
+                    self.status = Some(format!("Instância {}: música aberta", id.name()));
                 }
-                Err(e) => self.status = Some(e),
+                Err(e) => self.fail(e),
             },
-            Err(e) => self.status = Some(e),
+            Err(e) => self.fail(e),
         }
     }
 
@@ -1361,7 +1384,7 @@ impl LiveApp {
                 ));
                 ui.horizontal_wrapped(|ui| {
                     let testing = self.test_source.as_deref() == Some(name.as_str());
-                    if ui.selectable_label(testing, "Testar mapa").clicked() {
+                    if selectable(ui, testing, "Testar mapa").clicked() {
                         self.test_source = if testing { None } else { Some(name.clone()) };
                         self.status = Some(if testing {
                             "Teste do mapa encerrado".into()
@@ -1419,7 +1442,7 @@ impl LiveApp {
                     bindings.len()
                 ))
             }
-            Err(e) => self.status = Some(format!("Exportar mapa: {e}")),
+            Err(e) => self.fail(format!("Exportar mapa: {e}")),
         }
     }
 
@@ -1441,7 +1464,7 @@ impl LiveApp {
                 self.persist();
                 self.status = Some(format!("Mapa importado: {n} controles salvos na instância"));
             }
-            Err(e) => self.status = Some(format!("Importar mapa: {e}")),
+            Err(e) => self.fail(format!("Importar mapa: {e}")),
         }
     }
 
@@ -1557,8 +1580,7 @@ impl LiveApp {
                         .selected_text(cfg.role.name())
                         .show_ui(ui, |ui| {
                             for role in SourceRole::ALL {
-                                if ui
-                                    .selectable_value(&mut cfg.role, role, role.name())
+                                if selectable_value_row(ui, &mut cfg.role, role, role.name())
                                     .changed()
                                 {
                                     changed = true;
@@ -1574,9 +1596,13 @@ impl LiveApp {
                                 Destination::Instance(1),
                                 Destination::Channels,
                             ] {
-                                if ui
-                                    .selectable_value(&mut cfg.destination, dest, dest.name(2))
-                                    .changed()
+                                if selectable_value_row(
+                                    ui,
+                                    &mut cfg.destination,
+                                    dest,
+                                    dest.name(2),
+                                )
+                                .changed()
                                 {
                                     changed = true;
                                 }
@@ -1609,7 +1635,9 @@ impl LiveApp {
         ui.heading(format!("Tocar ao vivo · instância {}", id.name()));
         ui.horizontal_wrapped(|ui| {
             for mode in LiveMode::ALL {
-                ui.selectable_value(&mut settings.mode, mode, mode.name());
+                if selectable(ui, settings.mode == mode, mode.name()).clicked() {
+                    settings.mode = mode;
+                }
             }
         });
         ui.horizontal_wrapped(|ui| {
@@ -1627,8 +1655,12 @@ impl LiveApp {
                 settings.remote_channel = channel - 1;
             }
             ui.label("Bend:");
-            ui.selectable_value(&mut settings.bend_range, 2, "±2");
-            ui.selectable_value(&mut settings.bend_range, 12, "±12");
+            if selectable(ui, settings.bend_range == 2, "±2 semitons").clicked() {
+                settings.bend_range = 2;
+            }
+            if selectable(ui, settings.bend_range == 12, "±12 semitons").clicked() {
+                settings.bend_range = 12;
+            }
         });
         let targets = [
             (orb_engine::frame::LiveModTarget::Cutoff, "Cutoff"),
@@ -1640,13 +1672,17 @@ impl LiveApp {
         ui.horizontal_wrapped(|ui| {
             ui.label("Mod wheel:");
             for (target, name) in targets {
-                ui.selectable_value(&mut settings.mod_target, target, name);
+                if selectable(ui, settings.mod_target == target, name).clicked() {
+                    settings.mod_target = target;
+                }
             }
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Aftertouch:");
             for (target, name) in targets {
-                ui.selectable_value(&mut settings.aftertouch_target, target, name);
+                if selectable(ui, settings.aftertouch_target == target, name).clicked() {
+                    settings.aftertouch_target = target;
+                }
             }
         });
         if settings != before {
@@ -1774,6 +1810,54 @@ impl eframe::App for LiveApp {
             self.zoom = clamp_zoom(self.zoom * zoom_delta);
         }
         self.phone = is_phone_width(rect.width());
+        // FLUTUANTE (Elton 14/12): overlay sobre as instâncias, sem
+        // reservar faixa — mostrar/fechar nunca move a interface
+        if let Some(message) = self.errors.front().cloned() {
+            let queued = self.errors.len() - 1;
+            let content = ui.ctx().content_rect();
+            let mut outcome = orb_ui::error_banner::BannerOutcome::default();
+            egui::Area::new(egui::Id::unique("live_error_banner"))
+                .order(egui::Order::Middle)
+                .fixed_pos(egui::pos2(content.min.x + 12.0, content.min.y + 8.0))
+                .fade_in(false)
+                .interactable(false)
+                .show(ui.ctx(), |ui| {
+                    ui.set_width((content.width() - 24.0).max(120.0));
+                    outcome = orb_ui::error_banner::draw_banner(ui, &message, queued);
+                });
+            let close = orb_ui::error_banner::banner_click(ui.ctx(), &outcome, &message);
+            if close {
+                self.errors.pop_front();
+            }
+        }
+        // status: pílula flutuante no rodapé, fora das barras (a linha
+        // dentro da barra mudava a altura dela e movia as instâncias)
+        if let Some(status) = self.status.clone() {
+            egui::Area::new(egui::Id::unique("live_status_pill"))
+                .order(egui::Order::Foreground)
+                .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(12.0, -12.0))
+                .fade_in(false)
+                .interactable(false)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::new()
+                        .fill(egui::Color32::from_rgba_unmultiplied(
+                            0x1f, 0x2d, 0x24, 0xe6,
+                        ))
+                        .stroke(egui::Stroke::new(
+                            1.0,
+                            egui::Color32::from_rgb(0x3d, 0x5c, 0x46),
+                        ))
+                        .inner_margin(egui::Margin::symmetric(10, 5))
+                        .corner_radius(11.0)
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(status)
+                                    .size(12.0)
+                                    .color(egui::Color32::from_rgb(0xb8, 0xd8, 0xc0)),
+                            );
+                        });
+                });
+        }
         egui::Panel::top("common")
             .frame(
                 egui::Frame::default()
@@ -1973,5 +2057,30 @@ mod tests {
         assert_eq!(song_dedupe_key(&a), song_dedupe_key(&b));
         let c = song("songs/c.rbs", Some("Acid"), Some(135.0));
         assert_ne!(song_dedupe_key(&a), song_dedupe_key(&c));
+    }
+
+    /// O caminho fatal do Live PA: página com banner Recarregar/Copiar/
+    /// Fechar em PT, panic web mostrando esse banner, e o nativo com
+    /// crash hook + caixa (nunca só stderr/console).
+    #[test]
+    fn live_fatal_path_has_banner_and_box() {
+        let html = include_str!("../live.html");
+        for needle in [
+            "live-error",
+            "live-error-text",
+            "Recarregar",
+            "Copiar",
+            "Fechar",
+            "O Live PA não conseguiu iniciar",
+        ] {
+            assert!(html.contains(needle), "live.html: {needle}");
+        }
+        let web = include_str!("web.rs");
+        assert!(web.contains("live-error-text"), "panic web mostra o banner");
+        assert!(web.contains("parou por um erro interno"), "panic em PT");
+        let main = include_str!("main.rs");
+        assert!(main.contains("crash::install"), "crash hook nativo");
+        assert!(main.contains("crash::fatal_box"), "janela fatal com caixa");
+        assert!(main.contains("não conseguiu abrir a janela"), "fatal em PT");
     }
 }

@@ -17,10 +17,12 @@ pub struct StudioState {
 }
 
 /// What a song load produced for the Studio: samples that were skipped
-/// (over the cap or undecodable) and the decoded lane waves to send.
+/// (over the cap or undecodable) and every slot's decoded wave to send:
+/// lanes 0..=10 and alternate slots 11..=14, `None` for an empty slot —
+/// the previous song's sample must never leak into this one.
 pub struct StudioLoad {
     pub skipped: Vec<String>,
-    pub waves: Vec<(usize, orb_engine::studio::audio_file::Wave)>,
+    pub waves: Vec<(usize, Option<orb_engine::studio::audio_file::Wave>)>,
 }
 
 impl StudioState {
@@ -38,24 +40,31 @@ impl StudioState {
         }
         self.bitcrush = crate::document::bitcrush_of(source.bcsh.as_ref());
         let mut skipped = Vec::new();
-        let mut waves = Vec::new();
         match &source.smpl {
-            Some(smpl) => {
-                skipped.extend(panel.apply_smpl(smpl));
-                let samples: Vec<(usize, String, std::sync::Arc<Vec<u8>>)> = panel
-                    .sampler_samples
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, s)| s.as_ref().map(|s| (i, s.name.clone(), s.bytes.clone())))
-                    .collect();
-                for (lane, name, bytes) in samples {
-                    match orb_engine::studio::audio_file::Wave::decode(&bytes) {
-                        Ok(wave) => waves.push((lane, wave)),
-                        Err(_) => skipped.push(name),
-                    }
-                }
-            }
+            Some(smpl) => skipped.extend(panel.apply_smpl(smpl)),
             None => panel.clear_sampler(),
+        }
+        // every slot, empty ones included: lanes 0..=10, alternates 11..=14
+        let slots: Vec<_> = panel
+            .sampler_samples
+            .iter()
+            .chain(panel.sampler_alt_samples.iter())
+            .enumerate()
+            .map(|(i, s)| (i, s.as_ref().map(|s| (s.name.clone(), s.bytes.clone()))))
+            .collect();
+        let mut waves = Vec::with_capacity(slots.len());
+        for (lane, sample) in slots {
+            let wave = match sample {
+                Some((name, bytes)) => match orb_engine::studio::audio_file::Wave::decode(&bytes) {
+                    Ok(wave) => Some(wave),
+                    Err(_) => {
+                        skipped.push(name);
+                        None
+                    }
+                },
+                None => None,
+            };
+            waves.push((lane, wave));
         }
         StudioLoad { skipped, waves }
     }

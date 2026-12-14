@@ -52,47 +52,53 @@ pub struct View {
 /// stays uniform, so the module never deforms.
 pub const FOCUS_MARGIN: f32 = 16.0;
 
+/// The desk around a single-machine plugin's row (points): much less than
+/// the standalone focus mode's [`FOCUS_MARGIN`], so the single's header
+/// (menu bar, transport strip and desk) is a smaller share of its window
+/// and no empty desk frames the instrument. The editor's window
+/// (`orb_plugin::editor::single_size`) is sized with this margin, so the
+/// row and its transport still fit at 1:1.
+pub const SINGLE_MARGIN: f32 = 6.0;
+
 /// The desk around the whole rack (points): the rack fit
 /// ([`View::fit_size_margined`]) leaves this margin on every side, so the
 /// panel never touches the window's edge — the bottom row (the RBR 707,
 /// its ORG sliders included) used to sit flush with the bottom, and the
 /// origin's snap to whole pixels could push it up to half a point past
 /// the edge, cutting the sliders. The plugin keeps its own margins
-/// (`embed::panel_area`, the host window's exact fit, shrunk by
-/// [`STATUS_H`] while the status line shows) and the focus mode
-/// its larger [`FOCUS_MARGIN`]; both share the no-cut clamp of
+/// (`embed::panel_area`, the host window's exact fit; messages float
+/// over it) and the focus mode its larger [`FOCUS_MARGIN`]; both share
+/// the no-cut clamp of
 /// [`View::fit_size`].
 pub const PANEL_MARGIN: f32 = 8.0;
 
-/// The status line's height (points): while it shows, the rack fits
-/// above it, so it never covers the panel's bottom row.
+/// The floating status pill's height (points): it overlays the skin's
+/// bottom edge and reserves nothing (`rack_areas`).
 pub const STATUS_H: f32 = 22.0;
 
 /// The areas `App::show` fits and paints in, for a window `win`: the
 /// desk area (`avail`, below the menu bar when `menu`) and the panel's
-/// fit area. While the status line shows (`status`), both end
-/// [`STATUS_H`] above the window's bottom, in every product: the
-/// standalone/web/Live PA fit above the bar, and the plugin's exact-fit
-/// area (`embed::panel_area`, flush at the bottom — `MARGIN_Y` is 0, so
-/// there is no desk margin for the bar to overlay) shrinks by the same
-/// strip, so the bar never covers the bottom row (the 707's steps and
-/// buttons). Without a status line the plugin keeps its exact fit.
-pub fn rack_areas(win: Rect, menu: bool, plugin: bool, status: bool) -> (Rect, Rect) {
+/// fit area. Messages are FLOATING overlays (Elton 14/12): the status
+/// pill and the error banner draw over the skin and reserve no strip,
+/// so showing or closing one never moves or resizes the interface —
+/// `status`/`banner` are accepted only so callers/tests state what is
+/// showing; they change nothing.
+pub fn rack_areas(
+    win: Rect,
+    menu: bool,
+    plugin: bool,
+    _status: bool,
+    _banner: bool,
+) -> (Rect, Rect) {
     let mut avail = win;
     if menu {
         avail.min.y += MENU_H;
     }
-    if status {
-        avail.max.y -= STATUS_H;
-    }
-    let mut area = if plugin {
+    let area = if plugin {
         crate::embed::panel_area(win)
     } else {
         avail
     };
-    if plugin && status {
-        area.max.y -= STATUS_H;
-    }
     (avail, area)
 }
 
@@ -271,11 +277,12 @@ pub struct App {
     /// Whether a song has settled yet; until then the "previous kit" of the startup sound's
     /// rule is none and the first song's mod plays (task-099).
     pub(crate) settled: bool,
-    /// The errors not closed yet: the first is in the message box (`App::error_box_ui`, task-130),
-    /// the rest wait for it.
+    /// Os erros não fechados: o primeiro está no banner (`App::error_banner_ui`),
+    /// o resto espera na fila.
     pub errors: std::collections::VecDeque<String>,
-    /// How many times each kind of repeating error was notified (`App::notify`).
-    pub(crate) notified: std::collections::HashMap<String, u32>,
+    /// Por tipo de erro repetido (`App::notify`): quantas vezes veio e o
+    /// texto que está no banner, para atualizar no lugar sem empilhar.
+    pub(crate) notified: std::collections::HashMap<String, (u32, String)>,
     /// The audio stream's health (None: no stream), checked every frame: a lost device or a
     /// stall is reported once (`App::check_audio`), as in `orb-play` (task-139).
     #[cfg(not(target_arch = "wasm32"))]
@@ -289,20 +296,20 @@ pub struct App {
     #[cfg(not(target_arch = "wasm32"))]
     pub midi: Option<crate::midi::MidiRuntime>,
     audio_reported: bool,
-    /// Where the box's OK button was drawn last (`App::error_ok_rect`).
-    pub(crate) error_ok: Option<Rect>,
-    /// The errors of the action running, shown as one box when it ends (`App::action`).
+    /// Os erros da ação em curso, mostrados num banner só no fim (`App::action`).
     pub(crate) batch: Option<Vec<String>>,
-    /// Where its close button was drawn last (`App::error_close_rect`).
+    /// Onde o Fechar do banner foi desenhado por último.
     pub(crate) error_close: Option<Rect>,
-    /// Where the whole box was drawn last (`App::error_box_rect`).
-    pub(crate) error_box: Option<Rect>,
-    /// Where its Copy button was drawn last (`App::error_copy_rect`).
+    /// Onde o banner inteiro foi desenhado por último.
+    pub(crate) error_banner: Option<Rect>,
+    /// Onde o Copiar do banner foi desenhado por último.
     pub(crate) error_copy: Option<Rect>,
-    /// Where its message text was drawn last (`App::error_text_rect`).
+    /// Onde o texto do banner foi desenhado por último.
     pub(crate) error_text: Option<Rect>,
     /// What was done, shown at the bottom of the window ("Saved ...").
     pub status: Option<String>,
+    /// Where the floating status pill was drawn last (tests).
+    pub(crate) status_rect: Option<Rect>,
     /// The live MIDI output's status line as last put on `status` (a plugin's
     /// editor): it returns under the panel's own messages while the output is on,
     /// and leaves with it when it turns off.
@@ -536,6 +543,10 @@ pub struct App {
     pub(crate) kit_applied: String,
     /// A remote 707 kit downloading: (token, name, previous kit name).
     pub(crate) kit_pending: Option<(u64, String, String)>,
+    /// The kit whose restore (a saved song's kit, alternates missing)
+    /// was already tried this session: a failed or alternate-less
+    /// download is not retried every frame.
+    pub(crate) kit_restore_tried: String,
     /// The kit index's failure was already told on the status line.
     pub(crate) kit_index_error_shown: bool,
     /// No background kit index (embedding and tests).
@@ -587,13 +598,13 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             midi: None,
             audio_reported: false,
-            error_ok: None,
             batch: None,
             error_close: None,
-            error_box: None,
+            error_banner: None,
             error_copy: None,
             error_text: None,
             status: None,
+            status_rect: None,
             midi_out_status: None,
             clipboard: crate::clipboard::Clipboard::memory(),
             clip_text: None,
@@ -714,6 +725,7 @@ impl App {
             mod_downloads: Default::default(),
             kit_applied,
             kit_pending: None,
+            kit_restore_tried: String::new(),
             kit_index_error_shown: false,
             kit_library_off: false,
         }
@@ -1082,13 +1094,14 @@ impl App {
     /// The focus mode's double-click: in the rack, a double-click on a row's plate opens
     /// that row alone; in focus, any double-click closes it again (the back button does
     /// too). Only a skin that focuses opens it (the classic's bitmaps cannot split);
-    /// a plugin never focuses, and neither does a frame with a browser, a prompt or
-    /// an error box open. A double-click on a control, a step strip or an instrument
+    /// a plugin never focuses, and neither does a frame with a browser or a prompt
+    /// open (the error banner blocks nothing). A double-click on a control, a step strip or
+    /// an instrument
     /// hit area operates it instead: the 909's steps cycle on rapid clicks, and that
     /// must not yank the row into focus. A double-click is also two clicks: the row
     /// takes the focus and the controls under it act as usual.
     fn focus_toggle(&mut self, ui: &Ui, view: &View, layout: &Layout, skin: &Arc<dyn Skin>) {
-        if self.is_plugin() || self.browser.is_some() || self.asking() || self.error_open() {
+        if self.is_plugin() || self.browser.is_some() || self.asking() {
             return;
         }
         let double = ui.input(|i| {
@@ -1266,7 +1279,7 @@ impl App {
         let mode = b.mode();
         let mods_dir = self.settings.mods_dir.clone();
         let poll = b.show(ctx, &mut self.settings);
-        // a failed settings write (the recent-folder note, "Use as ... folder"): the box
+        // a failed settings write (the recent-folder note, "Use as ... folder"): the banner
         let failures = b.take_failures();
         self.fail_many(failures);
         // the browser's "Use as mods folder" (task-101)
@@ -1295,27 +1308,66 @@ impl App {
         }
     }
 
-    /// The line at the bottom of the window: what was done. Errors are not here, they are in
-    /// the message box (`App::error_box_ui`).
+    /// A mensagem de status: pílula FLUTUANTE sobre a skin (Elton
+    /// 14/12), sem reservar faixa — mostrar/fechar nunca move a
+    /// interface. Erro não fica aqui, fica no banner flutuante
+    /// (`App::error_banner_ui`).
     fn status_bar(&mut self, ui: &Ui) {
-        let Some(text) = &self.status else {
+        let Some(text) = self.status.clone() else {
+            self.status_rect = None;
             return;
         };
         let avail = ui.ctx().content_rect();
-        let bar = Rect::from_min_max(Pos2::new(avail.min.x, avail.max.y - STATUS_H), avail.max);
-        ui.painter()
-            .rect_filled(bar, 0.0, Color32::from_rgb(0x1f, 0x2d, 0x24));
-        ui.painter().text(
-            bar.left_center() + Vec2::new(8.0, 0.0),
-            egui::Align2::LEFT_CENTER,
-            text,
-            egui::FontId::proportional(12.0),
-            Color32::from_rgb(0xb8, 0xd8, 0xc0),
+        let max_w = (avail.width() - 24.0).max(80.0);
+        // quebra manual por palavras, medida na fonte da pílula
+        let font = egui::FontId::proportional(12.0);
+        let measure = |ui: &Ui, t: &str| {
+            ui.ctx()
+                .fonts_mut(|f| f.layout_no_wrap(t.to_owned(), font.clone(), Color32::WHITE))
+                .size()
+                .x
+        };
+        let mut lines: Vec<String> = Vec::new();
+        for word in text.split_whitespace() {
+            match lines.last_mut() {
+                Some(line) if measure(ui, &format!("{line} {word}")) <= max_w - 20.0 => {
+                    line.push(' ');
+                    line.push_str(word);
+                }
+                _ => lines.push(word.to_owned()),
+            }
+        }
+        if lines.is_empty() {
+            lines.push(String::new());
+        }
+        let text_w = lines.iter().map(|l| measure(ui, l)).fold(0.0f32, f32::max);
+        let size = Vec2::new(text_w + 20.0, lines.len() as f32 * 15.0 + 9.0);
+        let pos = Pos2::new(avail.min.x + 12.0, avail.max.y - 12.0 - size.y);
+        // desenhada por último sobre a skin (overlay flutuante, sem
+        // área/camada própria: clique atravessa, nada se move)
+        let r = Rect::from_min_size(pos, size);
+        let painter = ui.painter();
+        painter.rect(
+            r,
+            11.0,
+            Color32::from_rgba_unmultiplied(0x1f, 0x2d, 0x24, 0xe6),
+            egui::Stroke::new(1.0, Color32::from_rgb(0x3d, 0x5c, 0x46)),
+            egui::StrokeKind::Inside,
         );
-        // Clicks in the browser, the prompt or the box over it do not dismiss it.
-        let blocked = self.browser.is_some() || self.asking() || self.error_open();
-        // nor does a click on a window or menu over the bar (task-235): the click's layer
-        // must be the panel's
+        for (i, line) in lines.iter().enumerate() {
+            painter.text(
+                r.min + Vec2::new(10.0, 4.5 + i as f32 * 15.0),
+                egui::Align2::LEFT_TOP,
+                line,
+                font.clone(),
+                Color32::from_rgb(0xb8, 0xd8, 0xc0),
+            );
+        }
+        let rect = Some(r);
+        self.status_rect = rect;
+        // Clique no browser ou no prompt por cima não dispensa; clique no
+        // banner também não (outra camada, checada abaixo).
+        let blocked = self.browser.is_some() || self.asking();
         let clicked = ui.input(|i| i.pointer.any_click().then(|| i.pointer.interact_pos()));
         if !blocked
             && self.export.is_none()
@@ -1323,7 +1375,13 @@ impl App {
             && p.is_none_or(|p| ui.ctx().layer_id_at(p).is_none_or(|l| l == ui.layer_id()))
         {
             self.status = None;
+            self.status_rect = None;
         }
+    }
+
+    /// Onde a pílula de status foi desenhada por último (testes).
+    pub fn status_rect(&self) -> Option<Rect> {
+        self.status_rect
     }
 
     /// Turns the logo's startup animation on (task-114), except with `--screenshot`, which
@@ -1376,9 +1434,8 @@ impl App {
                     .any(|k| k.kind == crate::kit_library::KitKind::Remote)
             {
                 self.kit_index_error_shown = true;
-                self.status = Some(
-                    "Kits online indisponíveis (sem rede?) — os embutidos e o cache funcionam"
-                        .into(),
+                self.fail(
+                    "Kits online indisponíveis (sem rede?) — os embutidos e o cache funcionam",
                 );
             }
         }
@@ -1389,8 +1446,18 @@ impl App {
             && self.panel.sampler_kit_name() != self.kit_applied
         {
             self.kit_applied = self.panel.sampler_kit_name().to_string();
+            self.kit_restore_tried.clear();
+        }
+        // …but a song saved before the alternate samples (or with lanes
+        // skipped over the cap) carries the kit's name without the kit
+        // whole: restore it — embedded at once, remote by download
+        // (the cache first) — so the kit persists whole on the next
+        // save/autosave and the ALT steps play the alternate samples.
+        if kits.is_empty() && self.kit_pending.is_none() && self.menu && !self.kit_library_off {
+            self.kit_restore();
         }
         for kit in kits {
+            self.kit_restore_tried.clear();
             // The embedded kit replaces every lane; "User" keeps the lanes
             // as they are (the name alone changed); a remote kit downloads
             // by itself and applies when it lands.
@@ -1407,7 +1474,7 @@ impl App {
             } else {
                 self.kit_pending = None;
                 self.panel.sampler_kit = self.kit_applied.clone();
-                self.status = Some(format!("Kit {kit} não está na biblioteca de kits"));
+                self.fail(format!("Kit {kit} não está na biblioteca de kits"));
             }
         }
         for (machine, name) in drum_kits {
@@ -1417,11 +1484,70 @@ impl App {
         self.studio_poll();
     }
 
+    /// Restore the panel's named kit when the song did not carry it
+    /// whole (lanes or alternate samples missing): the embedded kit
+    /// loads at once, a remote kit downloads (cache first, verified).
+    /// "User" and a whole kit are left alone; a kit already tried is
+    /// not retried (its download failed, or the index's kit has no
+    /// alternates) until the user chooses a kit by hand.
+    fn kit_restore(&mut self) {
+        // only a kit the song actually names: an empty name is the
+        // inferred default/User, and an old song stays as it was
+        if self.panel.sampler_kit.is_empty() {
+            return;
+        }
+        let name = self.panel.sampler_kit_name().to_string();
+        if name == "User" || name == self.kit_restore_tried {
+            return;
+        }
+        let lanes_whole = self.panel.sampler_samples.iter().all(|s| s.is_some());
+        if let Some(def) = crate::default_kit::kit_by_name(&name) {
+            if lanes_whole && (def.alt.is_empty() || self.panel.sampler_alt_complete()) {
+                return;
+            }
+            self.load_kit(def);
+            self.status = Some(format!("Kit {name} restaurado na 707"));
+            return;
+        }
+        if lanes_whole && self.panel.sampler_alt_complete() {
+            return;
+        }
+        match crate::kit_library::request_kit(&name) {
+            Some(token) => {
+                self.kit_restore_tried = name.clone();
+                self.kit_pending = Some((token, name.clone(), name.clone()));
+                self.status = Some(format!("Baixando kit {name}…"));
+            }
+            None => {
+                // the index may still be downloading: wait for it
+                // before deciding the kit is really absent
+                if crate::kit_library::index_loaded() {
+                    self.kit_restore_tried = name;
+                }
+            }
+        }
+    }
+
+    /// One slot's wave to the player: lane 0..=10, alternate 11..=14,
+    /// `None` empties the slot.
+    pub(crate) fn studio_sample_done(
+        &mut self,
+        lane: usize,
+        wave: Option<orb_engine::studio::audio_file::Wave>,
+    ) {
+        if let Some(link) = &mut self.link {
+            link.send_extension(orb_player::Command::StudioSample {
+                lane: lane as u8,
+                wave: wave.map(Box::new),
+            });
+        }
+    }
+
     /// A lane's LOAD button: the file dialog, then the decode worker (the import's limits
     /// and decode run off the UI thread).
     pub(crate) fn studio_load(&mut self, lane: usize) {
         if self.sampler_decode.is_some() {
-            self.status = Some("A sample is still importing".into());
+            self.fail("Um sample ainda está importando; tente de novo");
             return;
         }
         #[cfg(target_arch = "wasm32")]
@@ -1458,7 +1584,7 @@ impl App {
                     .unwrap_or_default();
                 self.studio_load_bytes(lane, name, format, bytes);
             }
-            Err(e) => self.status = Some(format!("Could not read {}: {e}", path.display())),
+            Err(e) => self.fail(format!("Não consegui ler {}: {e}", path.display())),
         }
     }
 
@@ -1474,7 +1600,7 @@ impl App {
         bytes: Vec<u8>,
     ) {
         if self.sampler_decode.is_some() {
-            self.status = Some("Um sample ainda está importando; tente de novo".into());
+            self.fail("Um sample ainda está importando; tente de novo");
             return;
         }
         let bytes = std::sync::Arc::new(bytes);
@@ -1541,7 +1667,7 @@ impl App {
                     self.panel.sampler_inst = lane + 1;
                     self.studio_load_bytes(lane, name, format, bytes);
                 }
-                Err(e) => self.status = Some(format!("Não consegui ler {}: {e}", path.display())),
+                Err(e) => self.fail(format!("Não consegui ler {}: {e}", path.display())),
             }
         }
     }
@@ -1553,11 +1679,11 @@ impl App {
         };
         match rx.try_recv() {
             Ok(Ok(wave)) => self.studio_wave_done(lane, wave),
-            Ok(Err(e)) => self.status = Some(e),
+            Ok(Err(e)) => self.fail(format!("Não consegui importar o sample: {e}")),
             // Still decoding: take the slot again for the next frame.
             Err(std::sync::mpsc::TryRecvError::Empty) => self.sampler_decode = Some((lane, rx)),
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                self.status = Some("The import worker died".into());
+                self.fail("A importação do sample parou inesperadamente");
             }
         }
     }
@@ -1584,9 +1710,15 @@ impl App {
                     format,
                     bytes,
                 });
+                // the lane is the user's now: its kit alternate goes,
+                // so an ALT step is the strong hit of the user's sample
+                if let Some(slot) = orb_engine::studio::sampler::alt_index(lane) {
+                    self.panel.sampler_alt_samples[slot] = None;
+                    self.studio_sample_done(11 + slot, None);
+                }
             } else {
-                self.status = Some(format!(
-                    "{name}: the song's samples are over the 16 MiB cap; lane {} stays empty",
+                self.fail(format!(
+                    "{name}: os samples da música passam do limite de 16 MiB; a lane {} ficou vazia",
                     lane + 1
                 ));
                 return;
@@ -1610,7 +1742,8 @@ impl App {
         self.load_kit(&crate::default_kit::KITS[0]);
     }
 
-    /// An embedded kit onto the panel: every lane replaced, decoded into
+    /// An embedded kit onto the panel: every lane and alternate
+    /// replaced (a kit with no alternates empties them), decoded into
     /// the player (the kit bar's LOAD of a whole kit).
     pub(crate) fn load_kit(&mut self, def: &crate::default_kit::KitDef) {
         self.panel.sampler_kit = def.name.to_string();
@@ -1620,16 +1753,40 @@ impl App {
         for (lane, sample) in def.samples() {
             self.panel.sampler_samples[lane] = Some(sample);
         }
+        self.panel.sampler_alt_samples = std::array::from_fn(|_| None);
+        for (slot, sample) in def.alt_samples() {
+            self.panel.sampler_alt_samples[slot] = Some(sample);
+        }
         for &(lane, name, bytes) in def.lanes {
             match orb_engine::studio::audio_file::Wave::decode(bytes) {
                 Ok(wave) => self.studio_wave_done(lane, wave),
                 Err(e) => {
                     self.panel.sampler_samples[lane] = None;
-                    self.status = Some(format!(
-                        "the kit's {name} could not be decoded ({e}); its lane stays empty"
+                    self.fail(format!(
+                        "o sample {name} do kit não decodificou ({e}); a lane ficou vazia"
                     ));
                 }
             }
+        }
+        for slot in 0..4 {
+            let wave = def
+                .alt
+                .iter()
+                .find(|(s, _, _)| *s == slot)
+                .and_then(|&(_, name, bytes)| {
+                    match orb_engine::studio::audio_file::Wave::decode(bytes) {
+                        Ok(wave) => Some(wave),
+                        Err(e) => {
+                            self.panel.sampler_alt_samples[slot] = None;
+                            self.status = Some(format!(
+                                "the kit's {name} could not be decoded ({e}); \
+                                 its alternate stays empty"
+                            ));
+                            None
+                        }
+                    }
+                });
+            self.studio_sample_done(11 + slot, wave);
         }
         // post the kit's waves at once, without moving the mark: left in the
         // backlog, the next frame's sync would flush them and delay the first
@@ -1656,7 +1813,7 @@ impl App {
             }
             Err(e) => {
                 self.panel.sampler_kit = previous;
-                self.status = Some(format!(
+                self.fail(format!(
                     "Não consegui baixar o kit {name}: {e}. As lanes ficaram como estavam."
                 ));
                 let settings = self.sampler_settings();
@@ -1667,7 +1824,8 @@ impl App {
         }
     }
 
-    /// A downloaded kit onto the panel: every lane replaced, decoded
+    /// A downloaded kit onto the panel: every lane and alternate
+    /// replaced (a kit with no alternates empties them), decoded
     /// into the player (the remote twin of [`App::load_kit`]).
     fn load_downloaded_kit(&mut self, download: crate::kit_library::KitDownload) {
         self.panel.sampler_kit = download.name.clone();
@@ -1681,9 +1839,27 @@ impl App {
                 Ok(wave) => self.studio_wave_done(lane, wave),
                 Err(e) => {
                     self.panel.sampler_samples[lane] = None;
-                    self.status = Some(format!(
+                    self.fail(format!(
                         "o sample da lane {} não decodificou ({e}); a lane ficou vazia",
                         lane + 1
+                    ));
+                }
+            }
+        }
+        self.panel.sampler_alt_samples = std::array::from_fn(|_| None);
+        for slot in 0..4 {
+            self.studio_sample_done(11 + slot, None);
+        }
+        for (slot, sample) in download.alt_samples {
+            let wave = orb_engine::studio::audio_file::Wave::decode(&sample.bytes);
+            self.panel.sampler_alt_samples[slot] = Some(sample);
+            match wave {
+                Ok(wave) => self.studio_sample_done(11 + slot, Some(wave)),
+                Err(e) => {
+                    self.panel.sampler_alt_samples[slot] = None;
+                    self.status = Some(format!(
+                        "o sample alternado {} não decodificou ({e}); ficou vazio",
+                        slot + 1
                     ));
                 }
             }
@@ -2292,7 +2468,7 @@ impl App {
         }
     }
 
-    /// Reports once, in the message box, that the sound has stopped for good (the rule of
+    /// Reports once, in the error banner, that the sound has stopped for good (the rule of
     /// `orb_player::output::Health`); a transient stream error that the sound survives is only
     /// logged by the stream. It runs on every frame, so a device lost while the UI is idle is
     /// reported on the next frame it repaints.
@@ -2314,12 +2490,12 @@ impl App {
         }
         if let Some(why) = self.audio_health.as_ref().and_then(|h| h.failure()) {
             self.audio_reported = true;
-            self.fail(format!("Audio output: {why}"));
+            self.fail(format!("Saída de áudio: {why}"));
         }
     }
 
     /// The web page's audio (task-172, `docs/web.md`): the worklet's errors (a malformed
-    /// message, a panic of its module) are shown once, in the message box; its output is silent
+    /// message, a panic of its module) are shown once, in the error banner; its output is silent
     /// from then on.
     #[cfg(target_arch = "wasm32")]
     fn check_audio(&mut self, _ctx: &egui::Context) {
@@ -2329,7 +2505,7 @@ impl App {
         let errors = link.player().take_errors();
         if !errors.is_empty() && !self.audio_reported {
             self.audio_reported = true;
-            self.fail(format!("Audio output: {}", errors.join("; ")));
+            self.fail(format!("Saída de áudio: {}", errors.join("; ")));
         }
     }
 
@@ -2356,15 +2532,14 @@ impl App {
         // appears this frame (the first frame included) reserves its strip
         // in this frame's fit, never covering the bottom row for a frame
         self.midi_out_status_refresh();
-        // the panel takes the window below the menu bar, and above the
-        // status line while it shows — the plugin's exact-fit area
-        // shrinks by the same strip (it is flush at the bottom, so the
-        // bar would otherwise cover the 707's bottom row; `rack_areas`)
+        // the panel takes the window below the menu bar; status and
+        // banner float over it and reserve nothing (`rack_areas`)
         let (avail, area) = rack_areas(
             ui.ctx().content_rect(),
             self.menu,
             self.is_plugin(),
             self.status.is_some(),
+            self.error_open(),
         );
         let ppp = ui.ctx().pixels_per_point();
         // the classic theme shows the classic skin
@@ -2418,8 +2593,18 @@ impl App {
                     layout,
                     // the focused module keeps a margin of desk on every side
                     // ([`FOCUS_MARGIN`]), so it fits whole on a phone instead of
-                    // filling the area edge to edge and cutting its right column
-                    View::fit_size(area.shrink(FOCUS_MARGIN), ppp, layout.size),
+                    // filling the area edge to edge and cutting its right column;
+                    // a single-machine plugin keeps only [`SINGLE_MARGIN`], its
+                    // window being sized for exactly that desk
+                    View::fit_size(
+                        area.shrink(if self.single_transport() {
+                            SINGLE_MARGIN
+                        } else {
+                            FOCUS_MARGIN
+                        }),
+                        ppp,
+                        layout.size,
+                    ),
                 )
             }
             None => (skin.clone(), layout, view),
@@ -2430,15 +2615,16 @@ impl App {
         crate::backdrop::paint(ui, avail, &view, layout.size);
         self.panel.held = None;
 
-        // While the file browser, the prompt or the error box is open the panel takes no keys
+        // Com o browser ou o prompt abertos o painel não recebe tecla nem
+        // clique; o banner de erro não bloqueia nada
         // and no clicks of its own.
         if self.is_plugin() {
             // a plugin's editor has no keyboard at all (task-201): the host keeps its keys
             self.holds.clear();
-            if self.browser.is_none() && !self.asking() && !self.error_open() {
+            if self.browser.is_none() && !self.asking() {
                 self.focus_click(ui, &view, layout);
             }
-        } else if self.browser.is_none() && !self.asking() && !self.error_open() {
+        } else if self.browser.is_none() && !self.asking() {
             // a shortcut does what its menu item does (the web's File > Open is the browser's
             // picker, task-172)
             if shortcuts::consume(ui, &shortcuts::NEW) {
@@ -2493,6 +2679,13 @@ impl App {
         // The 3-M4T1C row: its events (the link hands them back), the decode worker's
         // answer, then the settings box the row's state builds.
         self.studio_frame();
+        // a kit downloading in the background lands between frames:
+        // keep drawing until it applies, or stopped the status stays
+        // "Baixando kit…" and the kit never switches (Elton 13/12)
+        if self.kit_pending.is_some() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
         // the skin draws the state (task-266).
         // the rack menu's hit areas (Module 5, Passo 2): the background and the module
         // bands go UNDER the controls, so a right-click on a control opens no menu
@@ -2503,7 +2696,7 @@ impl App {
         #[cfg(feature = "rack-modular")]
         self.rack_menu_hits.clear();
         #[cfg(feature = "rack-modular")]
-        if self.focus.is_none() && self.browser.is_none() && !self.asking() && !self.error_open() {
+        if self.focus.is_none() && self.browser.is_none() && !self.asking() {
             self.rack_background_input(ui, &view, layout);
         }
         // While the MIDI Clock is followed, the tempo knob is locked (D8): the clock owns
@@ -2677,8 +2870,8 @@ impl App {
         self.embed_focused_section();
         self.status_bar(ui);
         let ctx = ui.ctx().clone();
-        // before everything that takes keys, which it takes away (the box is drawn above all)
-        self.error_box_ui(&ctx);
+        // o banner de erro: não-modal, não bloqueia nada fora dele
+        self.error_banner_ui(&ctx);
         if self.menu {
             self.menu_bar(ui);
         }

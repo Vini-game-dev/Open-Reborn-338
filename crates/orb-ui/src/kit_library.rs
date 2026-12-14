@@ -2,7 +2,9 @@
 //! in the kit bar and downloaded by themselves when chosen. The index is
 //! `kits/index.json` of the `reborn-338-samples` repository
 //! (`{"format":"reborn-707-kit-index","version":1,"kits":[...]}`); each kit
-//! carries its 11 lanes (BD SD LT MT HT RS CP CH OH CC RC) with the file
+//! carries its 11 lanes (BD SD LT MT HT RS CP CH OH CC RC) and its four
+//! alternate samples (`alt`: BD/SD/RS/CP -> BD2/SD2/RS2/CP2, the ALT
+//! step's sound) with the file
 //! (relative to the repository root), its SHA-256 and size, and optionally
 //! the style, BPM, root note and Camelot code (`"camelot":"8A"`, Elton
 //! 13/12 16:50 — per kit and per tuned sample; both optional, an index
@@ -14,7 +16,8 @@
 //! embedded kits, then the remote ones, then "User". The index downloads
 //! in the background at the first frame ([`ensure_index`]); the cached copy
 //! lists first, so offline the cached kits and the embedded ones work.
-//! Choosing a remote kit downloads its 11 lanes ([`request_kit`]), each
+//! Choosing a remote kit downloads its 11 lanes and 4 alternates
+//! ([`request_kit`]), each
 //! verified by SHA-256 (and size, and decodable) before it is cached or
 //! applied; the caller polls [`poll_kit`] and applies the samples only on
 //! success, so a network error leaves the lanes as they are. The kit name
@@ -44,6 +47,10 @@ pub const LANE_CODES: [&str; 11] = [
     "BD", "SD", "LT", "MT", "HT", "RS", "CP", "CH", "OH", "CC", "RC",
 ];
 
+/// The alternate samples' index keys, in alt order: the `alt` object's
+/// BD/SD/RS/CP entries hold the BD2/SD2/RS2/CP2 files.
+pub const ALT_CODES: [&str; 4] = ["BD", "SD", "RS", "CP"];
+
 /// One lane file of a remote kit, as the index names it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LaneFile {
@@ -72,6 +79,9 @@ pub struct RemoteKit {
     pub camelot: Option<String>,
     /// The 11 lanes, in panel order.
     pub lanes: Vec<LaneFile>,
+    /// The 4 alternate samples, in alt order; empty for a kit of an
+    /// index from before the alternates (its ALT steps stay strong).
+    pub alt: Vec<LaneFile>,
 }
 
 impl RemoteKit {
@@ -106,7 +116,11 @@ impl RemoteKit {
     }
 
     fn total_size(&self) -> u64 {
-        self.lanes.iter().map(|l| l.size).sum()
+        self.lanes
+            .iter()
+            .chain(self.alt.iter())
+            .map(|l| l.size)
+            .sum()
     }
 }
 
@@ -126,10 +140,12 @@ pub struct KitEntry {
     pub kind: KitKind,
 }
 
-/// A downloaded kit, ready to apply: (lane, sample) for the 11 lanes.
+/// A downloaded kit, ready to apply: (lane, sample) for the 11 lanes
+/// and (alt slot, sample) for the alternate samples.
 pub struct KitDownload {
     pub name: String,
     pub samples: Vec<(usize, SampleRef)>,
+    pub alt_samples: Vec<(usize, SampleRef)>,
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -167,12 +183,39 @@ fn str_field(v: &serde_json::Value, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// One lane entry of the index, checked: a safe path, a SHA-256, a size.
+fn lane_file(l: &serde_json::Value, lane: usize, code: &str) -> Option<LaneFile> {
+    let (file, sha256, size) = (
+        str_field(l, "file")?,
+        str_field(l, "sha256")?,
+        l.get("size").and_then(|s| s.as_u64())?,
+    );
+    if !safe_rel_path(&file)
+        || sha256.len() != 64
+        || !sha256.chars().all(|c| c.is_ascii_hexdigit())
+        || size == 0
+    {
+        return None;
+    }
+    Some(LaneFile {
+        lane,
+        code: code.to_string(),
+        file,
+        sha256: sha256.to_ascii_lowercase(),
+        size,
+        note: str_field(l, "note"),
+        camelot: str_field(l, "camelot"),
+    })
+}
+
 /// Parse the index. Tolerant: unknown fields (the per-lane tuning, the
-/// credits, `alt`, ...) are ignored and every metadata field is optional;
+/// credits, ...) are ignored and every metadata field is optional;
 /// a kit is listed only whole — all 11 lanes, each with a safe path, a
 /// SHA-256 and a size, the kit inside the SMPL cap — and never under a
 /// name the embedded kits or "User" already own (the name is the kit's
-/// identity in the song).
+/// identity in the song). The `alt` alternates are whole or absent: an
+/// index from before them lists the kit with no alternates, an `alt`
+/// that is present but incomplete or unsafe drops the kit.
 pub fn parse_index(text: &str) -> Result<Vec<RemoteKit>, String> {
     let root: serde_json::Value =
         serde_json::from_str(text).map_err(|e| format!("índice de kits inválido: {e}"))?;
@@ -202,33 +245,33 @@ pub fn parse_index(text: &str) -> Result<Vec<RemoteKit>, String> {
         };
         let mut files: Vec<LaneFile> = Vec::with_capacity(11);
         for (lane, code) in LANE_CODES.iter().enumerate() {
-            let Some(l) = lanes.get(*code) else { break };
-            let (Some(file), Some(sha256), Some(size)) = (
-                str_field(l, "file"),
-                str_field(l, "sha256"),
-                l.get("size").and_then(|s| s.as_u64()),
-            ) else {
+            let Some(f) = lanes.get(*code).and_then(|l| lane_file(l, lane, code)) else {
                 break;
             };
-            if !safe_rel_path(&file)
-                || sha256.len() != 64
-                || !sha256.chars().all(|c| c.is_ascii_hexdigit())
-                || size == 0
-            {
-                break;
-            }
-            files.push(LaneFile {
-                lane,
-                code: (*code).to_string(),
-                file,
-                sha256: sha256.to_ascii_lowercase(),
-                size,
-                note: str_field(l, "note"),
-                camelot: str_field(l, "camelot"),
-            });
+            files.push(f);
         }
         if files.len() != 11 {
             continue;
+        }
+        // the alternates: absent (an old index) is a kit with none;
+        // present must be the whole four, checked like the lanes
+        let mut alt: Vec<LaneFile> = Vec::with_capacity(4);
+        if let Some(alt_obj) = k.get("alt") {
+            let Some(alt_obj) = alt_obj.as_object() else {
+                continue;
+            };
+            for (slot, code) in ALT_CODES.iter().enumerate() {
+                let Some(f) = alt_obj
+                    .get(*code)
+                    .and_then(|l| lane_file(l, slot, &format!("{code}2")))
+                else {
+                    break;
+                };
+                alt.push(f);
+            }
+            if alt.len() != 4 {
+                continue;
+            }
         }
         let kit = RemoteKit {
             id,
@@ -238,6 +281,7 @@ pub fn parse_index(text: &str) -> Result<Vec<RemoteKit>, String> {
             root_note: str_field(k, "root_note"),
             camelot: str_field(k, "camelot"),
             lanes: files,
+            alt,
         };
         if kit.total_size() <= SAMPLE_TOTAL_CAP as u64 {
             out.push(kit);
@@ -328,6 +372,9 @@ fn lane_sample(lane: &LaneFile, bytes: Vec<u8>) -> (usize, SampleRef) {
 struct State {
     remote: Vec<RemoteKit>,
     index_started: bool,
+    /// The index answered (a list, or an error): a kit name the catalog
+    /// does not hold is then really absent, not still downloading.
+    index_loaded: bool,
     index_error: Option<String>,
     next_token: u64,
     results: HashMap<u64, Result<KitDownload, String>>,
@@ -415,11 +462,19 @@ fn publish_index(remote: Vec<RemoteKit>) {
     write_state(|s| {
         s.remote = remote;
         s.index_error = None;
+        s.index_loaded = true;
     });
+}
+
+/// Whether the kit index has answered (list or error): the restore of a
+/// saved kit waits for it before giving up on a name.
+pub fn index_loaded() -> bool {
+    read_state(|s| s.index_loaded)
 }
 
 fn publish_index_error(error: String) {
     write_state(|s| {
+        s.index_loaded = true;
         // a cached list stays; the error only explains a short catalog
         if s.remote.is_empty() {
             s.index_error = Some(error);
@@ -564,9 +619,15 @@ mod native {
             let bytes = load_lane(cache, base, kit, lane)?;
             samples.push(lane_sample(lane, bytes));
         }
+        let mut alt_samples = Vec::with_capacity(kit.alt.len());
+        for lane in &kit.alt {
+            let bytes = load_lane(cache, base, kit, lane)?;
+            alt_samples.push(lane_sample(lane, bytes));
+        }
         Ok(KitDownload {
             name: kit.name.clone(),
             samples,
+            alt_samples,
         })
     }
 
@@ -715,6 +776,7 @@ mod web {
         wasm_bindgen_futures::spawn_local(async move {
             let base = base_of(&index_url);
             let mut samples = Vec::with_capacity(11);
+            let mut alt_samples = Vec::with_capacity(kit.alt.len());
             let mut result = Ok(());
             for lane in &kit.lanes {
                 match load_lane(&base, lane).await {
@@ -725,11 +787,23 @@ mod web {
                     }
                 }
             }
+            if result.is_ok() {
+                for lane in &kit.alt {
+                    match load_lane(&base, lane).await {
+                        Ok(bytes) => alt_samples.push(lane_sample(lane, bytes)),
+                        Err(e) => {
+                            result = Err(e);
+                            break;
+                        }
+                    }
+                }
+            }
             publish_result(
                 token,
                 result.map(|()| KitDownload {
                     name: kit.name.clone(),
                     samples,
+                    alt_samples,
                 }),
             );
         });
@@ -778,6 +852,48 @@ mod tests {
             r#"{{"id":"{id}","name":"{name}"{extra},"lanes":{{{}}}}}"#,
             lanes.join(",")
         )
+    }
+
+    /// The `alt` object of a kit, as an `extra` fragment: BD2/SD2/RS2/CP2.
+    fn alt_json(id: &str) -> String {
+        let alt: Vec<String> = ALT_CODES
+            .iter()
+            .map(|code| {
+                format!(
+                    r#""{}":{{"file":"kits/{}/{}2.aif","sha256":"{}","size":{}}}"#,
+                    code,
+                    id,
+                    code,
+                    sha256_hex(wav()),
+                    wav().len()
+                )
+            })
+            .collect();
+        format!(r#","alt":{{{}}}"#, alt.join(","))
+    }
+
+    #[test]
+    fn parse_reads_the_alt_samples_whole_or_not_at_all() {
+        let with_alt = kit_json(
+            "techno-1a-01",
+            "Techno 1A 01",
+            &alt_json("techno-1a-01"),
+            "",
+        );
+        let without = kit_json("velho-01", "Velho 01", "", "");
+        // an alt present but incomplete drops the kit whole
+        let mut broken = kit_json("quebrado-01", "Quebrado 01", &alt_json("quebrado-01"), "");
+        broken = broken.replace(
+            r#","CP":{"file":"kits/quebrado-01/CP2.aif""#,
+            r#","XX":{"file":"kits/quebrado-01/CP2.aif""#,
+        );
+        let remote = parse_index(&index_json(&format!("{with_alt},{without},{broken}"))).unwrap();
+        assert_eq!(remote.len(), 2, "{remote:?}");
+        assert_eq!(remote[0].alt.len(), 4);
+        assert_eq!(remote[0].alt[0].code, "BD2");
+        assert_eq!(remote[0].alt[0].file, "kits/techno-1a-01/BD2.aif");
+        assert_eq!(remote[0].alt[3].lane, 3);
+        assert!(remote[1].alt.is_empty(), "an old index: no alternates");
     }
 
     #[test]
@@ -838,10 +954,11 @@ mod tests {
         use std::io::{Read, Write};
         use std::net::TcpListener;
 
+        let extra = format!(r#","camelot":"8A"{}"#, alt_json("teste-8a-01"));
         let kit = parse_index(&index_json(&kit_json(
             "teste-8a-01",
             "Teste 8A 01",
-            r#","camelot":"8A""#,
+            &extra,
             "",
         )))
         .unwrap()
@@ -850,8 +967,8 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let body = wav().to_vec();
         std::thread::spawn(move || {
-            // 11 lanes, then the server is gone (offline below)
-            for _ in 0..11 {
+            // 11 lanes + 4 alternates, then the server is gone
+            for _ in 0..15 {
                 let Ok((mut sock, _)) = listener.accept() else {
                     return;
                 };
@@ -874,10 +991,16 @@ mod tests {
         assert_eq!(got.samples.len(), 11);
         assert_eq!(got.samples[0].1.name, "BD.aif");
         assert_eq!(got.samples[0].1.format, "aif");
+        assert_eq!(got.alt_samples.len(), 4);
+        assert_eq!(got.alt_samples[0].0, 0);
+        assert_eq!(got.alt_samples[0].1.name, "BD2.aif");
+        assert_eq!(got.alt_samples[3].1.name, "CP2.aif");
         assert!(cache.join("teste-8a-01/BD.aif").exists());
-        // offline: a dead base still serves the verified cache
+        assert!(cache.join("teste-8a-01/BD2.aif").exists());
+        // offline: a dead base still serves the verified cache, alt too
         let got = native::fetch_kit(&cache, "http://127.0.0.1:1", &kit).unwrap();
         assert_eq!(got.samples.len(), 11);
+        assert_eq!(got.alt_samples.len(), 4);
         // a corrupted cache file is not applied: it re-downloads, and
         // offline that fails instead of applying bad bytes
         std::fs::write(cache.join("teste-8a-01/BD.aif"), b"lixo").unwrap();

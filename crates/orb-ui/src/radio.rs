@@ -226,7 +226,7 @@ fn fetch_index(tx: Sender<Msg>, epoch: u64) -> bool {
         .name("radio-index".into())
         .spawn(move || {
             let r = fetch(INDEX_URL).and_then(|b| {
-                let t = String::from_utf8(b).map_err(|e| format!("the index is not UTF-8: {e}"))?;
+                let t = String::from_utf8(b).map_err(|e| format!("o índice não é UTF-8: {e}"))?;
                 Index::parse(&t)
             });
             let _ = tx.send(Msg::Index(epoch, r));
@@ -287,10 +287,9 @@ impl crate::app::App {
             return;
         }
         if self.asks_to_save() {
-            self.status = Some(
-                "Radio Mode cannot start: the song is modified. Save it, or discard the \
-                 changes, first."
-                    .into(),
+            self.fail(
+                "Modo Rádio não pôde começar: a música foi modificada. Salve ou descarte \
+                 as mudanças primeiro.",
             );
             return;
         }
@@ -312,7 +311,7 @@ impl crate::app::App {
                 if !fetch_index(self.radio.tx.clone(), epoch) {
                     self.radio.index = IndexState::Failed;
                     self.radio.on = false;
-                    self.fail("Radio Mode cannot start: could not start the download.");
+                    self.fail("Modo Rádio não pôde começar: não consegui iniciar o download.");
                 }
             }
         }
@@ -344,10 +343,9 @@ impl crate::app::App {
             return;
         }
         if self.asks_to_save() {
-            self.status = Some(
-                "Radio Mode keeps this song: it is modified. Save it, or turn Radio Mode off \
-                 and on, for the next one"
-                    .into(),
+            self.fail(
+                "Modo Rádio manteve esta música: ela foi modificada. Salve, ou desligue e \
+                 ligue o Modo Rádio, para a próxima",
             );
             return;
         }
@@ -381,7 +379,7 @@ impl crate::app::App {
                 self.status = Some("Loading the collection…".into());
                 if !fetch_index(self.radio.tx.clone(), epoch) {
                     self.radio.index = IndexState::Failed;
-                    self.fail("The collection is not available: could not start the download.");
+                    self.fail("A coleção não está disponível: não consegui iniciar o download.");
                 }
                 false
             }
@@ -418,9 +416,9 @@ impl crate::app::App {
                 // offering only playable styles, a pick fails only when no song
                 // of the style can open (its mod does not resolve)
                 let style = self.radio.style;
-                self.status = Some(match style {
-                    collection::Style::All => "No song of the collection can be opened".into(),
-                    s => format!("No {} song of the collection can be opened", s.name()),
+                self.fail(match style {
+                    collection::Style::All => "Nenhuma música da coleção pode ser aberta".into(),
+                    s => format!("Nenhuma música {} da coleção pode ser aberta", s.name()),
                 });
                 return false;
             };
@@ -444,7 +442,7 @@ impl crate::app::App {
         if !fetch_song(self.radio.tx.clone(), song, mod_file, pick) {
             self.radio.picked = None;
             self.radio.play_due = false;
-            self.fail("Radio Mode cannot start: could not start the download.");
+            self.fail("Modo Rádio não pôde começar: não consegui iniciar o download.");
             return false;
         }
         true
@@ -475,9 +473,9 @@ impl crate::app::App {
                             if !self.radio.available_styles.contains(&self.radio.style) {
                                 let name = self.radio.style.name();
                                 self.radio.style = collection::Style::All;
-                                self.status = Some(format!(
-                                    "No {name} song in the collection: Radio Style \
-                                     reset to All styles"
+                                self.fail(format!(
+                                    "Nenhuma música {name} na coleção: o estilo do Modo Rádio \
+                                     voltou para todos os estilos"
                                 ));
                             }
                             self.radio.index = IndexState::Ready(index);
@@ -490,11 +488,11 @@ impl crate::app::App {
                             if self.radio.on {
                                 self.radio.on = false;
                                 self.fail(format!(
-                                    "Radio Mode cannot start, the collection is not \
-                                     available: {e}"
+                                    "Modo Rádio não pôde começar, a coleção não está \
+                                     disponível: {e}"
                                 ));
                             } else {
-                                self.status = Some(format!("The collection is not available: {e}"));
+                                self.fail(format!("A coleção não está disponível: {e}"));
                             }
                         }
                     }
@@ -511,7 +509,7 @@ impl crate::app::App {
                     }
                     self.radio.picked = None;
                     self.radio.play_due = false;
-                    self.status = Some(format!("Radio Mode: {e}"));
+                    self.fail(format!("Modo Rádio: {e}"));
                 }
             }
         }
@@ -587,10 +585,9 @@ impl crate::app::App {
             return;
         }
         if self.asks_to_save() {
-            self.status = Some(
-                "Radio Mode keeps this song: it is modified. Save it, or turn Radio Mode off \
-                 and on, for the next one"
-                    .into(),
+            self.fail(
+                "Modo Rádio manteve esta música: ela foi modificada. Salve, ou desligue e \
+                 ligue o Modo Rádio, para a próxima",
             );
         } else {
             self.radio_pick();
@@ -800,11 +797,9 @@ mod tests {
             vec![collection::Style::All, collection::Style::Techno]
         );
         assert!(
-            app.status
-                .as_deref()
-                .is_some_and(|s| s.contains("Acid Techno")),
-            "the status names the style: {:?}",
-            app.status
+            app.errors.iter().any(|s| s.contains("Acid Techno")),
+            "the banner names the style: {:?}",
+            app.errors
         );
     }
 

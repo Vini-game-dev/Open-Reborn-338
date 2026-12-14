@@ -1,5 +1,16 @@
 //! Web autosave record + GitHub save/contribution plan (pure, native-tested).
-//! The page glue lives in `crate::web` (wasm32): localStorage + fetch.
+//! The page glue lives in `crate::web` (wasm32): IndexedDB + fetch.
+//!
+//! Cause of "Autosave falhou (armazenamento cheio?)" on every sample
+//! change (Elton 14/12): the composed `.rbs` carries the 707 kit's
+//! samples in its SMPL chunk (cap 16 MiB), base64-inflated into
+//! `localStorage` (~5 MB quota) — any real kit overflowed it. Fix, two
+//! belts: the record lives in IndexedDB (quota orders of magnitude
+//! larger; full song, exact restore), and only the no-IndexedDB
+//! fallback stores a named library kit BY REFERENCE (kit name only,
+//! [`strip_kit_samples`]; restore re-downloads/loads it via
+//! `App::kit_restore`) in localStorage. The legacy localStorage
+//! record is migrated on read and deleted, freeing the quota it ate.
 
 use serde::{Deserialize, Serialize};
 
@@ -47,16 +58,34 @@ pub fn should_restore(has_link: bool, radio: bool) -> bool {
 /// the current edits. An unmodified document never overwrites the record
 /// (opening a link must not erase work in progress), except the
 /// modified->saved transition, which writes the saved state once.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct AutosaveClock {
     pub last_write: f64,
     pub last_hash: u64,
     pub was_modified: bool,
     pub ok: bool,
+    /// Hash of the write in flight (IndexedDB is async); 0 = none.
+    pub pending_hash: u64,
+    /// Hash whose write already failed: not retried (and not re-reported)
+    /// until the bytes change.
+    pub failed_hash: u64,
+}
+impl Default for AutosaveClock {
+    fn default() -> Self {
+        // first edit writes at once; the cadence only throttles later writes
+        AutosaveClock {
+            last_write: -10.0,
+            last_hash: 0,
+            was_modified: false,
+            ok: false,
+            pending_hash: 0,
+            failed_hash: 0,
+        }
+    }
 }
 impl AutosaveClock {
     pub fn due(&self, modified: bool, now: f64) -> bool {
-        (modified || self.was_modified) && now - self.last_write >= 5.0
+        (modified || self.was_modified) && now - self.last_write >= 2.0
     }
 }
 pub fn hash(bytes: &[u8]) -> u64 {
@@ -65,6 +94,28 @@ pub fn hash(bytes: &[u8]) -> u64 {
         (h ^ u64::from(*b)).wrapping_mul(0x100000001b3)
     })
 }
+
+/// Store a named library kit BY REFERENCE in the autosave: drop the
+/// SMPL lane/alternate sample bytes, keep patterns/params/song and the
+/// kit NAME — restore re-loads the kit by name (`App::kit_restore`:
+/// embedded at once, remote by verified download/cache). "User"
+/// (imported samples, no library entry) and an unnamed sampler keep
+/// their bytes; IndexedDB holds them. Returns bytes dropped. The
+/// user's own Save is untouched: this only shapes the autosave copy.
+pub fn strip_kit_samples(song: &mut rbs::Song) -> usize {
+    let Some(smpl) = &mut song.smpl else { return 0 };
+    if smpl.kit.is_empty() || smpl.kit == "User" {
+        return 0;
+    }
+    let mut dropped = 0;
+    for lane in smpl.lanes.iter_mut().chain(smpl.alt.iter_mut()) {
+        if let Some(l) = lane.take() {
+            dropped += l.bytes.len();
+        }
+    }
+    dropped
+}
+
 // ---- GitHub -----------------------------------------------------------------
 
 /// What the user typed in the dialog; the token is theirs, kept only in their
@@ -111,6 +162,7 @@ pub fn valid_repo(s: &str) -> bool {
     let mut it = s.trim().split('/');
     matches!((it.next(), it.next(), it.next()),
         (Some(o), Some(n), None) if !o.is_empty() && !n.is_empty()
+            && o != "." && o != ".." && n != "." && n != ".."
             && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c)))
 }
 pub fn valid_path(s: &str) -> bool {
@@ -240,6 +292,7 @@ mod tests {
         };
         assert!(!c.due(false, 20.0)); // unmodified never overwrites
         assert!(c.due(true, 20.0));
+        assert!(AutosaveClock::default().due(true, 0.5)); // first edit writes at once
         assert!(!c.due(true, 11.0));
         let saved = AutosaveClock {
             was_modified: true,
@@ -252,6 +305,51 @@ mod tests {
             encode_path("songs/Minha Música.rbs"),
             "songs/Minha%20M%C3%BAsica.rbs"
         );
+    }
+    fn empty_smpl() -> rbs::Smpl {
+        rbs::Smpl {
+            patterns: [0; rbs::SMPL_PATTERNS_LEN],
+            params: [0; rbs::SMPL_PARAMS_LEN],
+            lanes: std::array::from_fn(|_| None),
+            ext: std::array::from_fn(|_| rbs::SmplPatternExt::default()),
+            song: Vec::new(),
+            kit: String::new(),
+            alt: std::array::from_fn(|_| None),
+        }
+    }
+    #[test]
+    fn named_kit_is_stored_by_reference_user_samples_keep_bytes() {
+        let lane = |n: &str| {
+            Some(rbs::SmplLane {
+                name: n.into(),
+                format: "wav".into(),
+                bytes: vec![7u8; 100_000],
+            })
+        };
+        let mut song = rbs::Song::empty();
+        let mut smpl = empty_smpl();
+        smpl.kit = "Techno 1A 01".into();
+        smpl.lanes[0] = lane("BD");
+        smpl.alt[0] = lane("BD2");
+        song.smpl = Some(smpl);
+        let full = song.write().unwrap().len();
+        assert_eq!(strip_kit_samples(&mut song), 200_000);
+        let smpl = song.smpl.as_ref().unwrap();
+        assert_eq!(smpl.kit, "Techno 1A 01"); // the reference survives
+        assert!(smpl.lanes.iter().all(|l| l.is_none()));
+        assert!(
+            song.write().unwrap().len() < full / 4,
+            "sem os bytes do kit"
+        );
+        assert!(Autosave::encode("x.rbs", true, &song.write().unwrap()).len() < 100_000);
+        // "User": imported samples exist nowhere else — bytes stay
+        let mut song = rbs::Song::empty();
+        let mut smpl = empty_smpl();
+        smpl.kit = "User".into();
+        smpl.lanes[0] = lane("mine");
+        song.smpl = Some(smpl);
+        assert_eq!(strip_kit_samples(&mut song), 0);
+        assert!(song.smpl.unwrap().lanes[0].is_some());
     }
     #[test]
     fn github_plans() {
