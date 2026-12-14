@@ -73,6 +73,9 @@ struct Args {
     audio: bool,
     /// `--kit-list`: start with the 707 kit list open (screenshots).
     kit_list: bool,
+    /// `--707-page N`: start on the 707's page N (0 ORG, 1 PANEL 1,
+    /// 2 PANEL 2; screenshots).
+    page707: Option<u8>,
     /// `--play`: press Play once the song is open (CPU measurements, task-153).
     play: bool,
     size: [f32; 2],
@@ -113,6 +116,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, Exit> {
         controller_window: false,
         audio: false,
         kit_list: false,
+        page707: None,
         play: false,
         size: [PANEL_W, PANEL_H],
         sized: false,
@@ -132,6 +136,14 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, Exit> {
             "--info" => r.info = true,
             "--audio" => r.audio = true,
             "--kit-list" => r.kit_list = true,
+            "--707-page" => {
+                r.page707 = Some(match args.next().as_deref() {
+                    Some("0") => 0,
+                    Some("1") => 1,
+                    Some("2") => 2,
+                    _ => return Err(Exit::Bad),
+                })
+            }
             "--play" => r.play = true,
             "--debug-panic" => r.debug_panic = Some(DebugPanic::Start),
             "--debug-panic-window" => r.debug_panic = Some(DebugPanic::Window),
@@ -231,6 +243,7 @@ fn main() -> eframe::Result {
         controller_window,
         audio,
         kit_list,
+        page707,
         play,
         size,
         sized,
@@ -381,6 +394,9 @@ fn main() -> eframe::Result {
             }
             if kit_list {
                 app.panel.sampler_kit_list = true;
+            }
+            if let Some(page) = page707 {
+                app.panel.sampler_page = page;
             }
             if play {
                 app.panel.press("transport.play", 0.0);
@@ -712,6 +728,8 @@ mod tests {
             &["--ppp", "x"],
             &["--screenshot"],
             &["--browse", "other"],
+            &["--707-page"],
+            &["--707-page", "3"],
             &["a.rbs", "b.rbs"],
         ] {
             assert_eq!(parse(bad), Err(Exit::Bad), "{bad:?}");
@@ -734,9 +752,12 @@ mod tests {
             "--screenshot",
             "out.png",
             "--play",
+            "--707-page",
+            "2",
         ])
         .unwrap();
         assert!(a.demo && a.about && a.info && a.audio && a.sized && a.play);
+        assert_eq!(a.page707, Some(2));
         assert_eq!(a.size, [300.0, 200.0]);
         assert_eq!(a.ppp, Some(2.0));
         assert_eq!(a.browse, Some(Mode::Export));

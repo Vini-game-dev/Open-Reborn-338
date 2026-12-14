@@ -474,6 +474,21 @@ fn a_per_lane_scale_stretches_that_lane_only() {
 }
 
 #[test]
+fn a_common_scale_stretches_every_lane() {
+    // BD on steps 0 and 1: common scale 0 is 96 ticks per step, so at
+    // tick 48 the row is still on step 0 and step 1 lands at tick 96
+    // (the default common scale 2 would step at tick 48).
+    let steps = [row(&[(tr909::BD, 1)]), row(&[(tr909::BD, 1)])];
+    let (mut sampler, mut settings) = setup(&steps);
+    settings.sampler_ext[0].scale_common = 0;
+    block(&mut sampler, &settings, 0.0, true);
+    block(&mut sampler, &settings, 48.0, true);
+    assert_eq!(sampler.log, vec![(0, 0.8)]);
+    block(&mut sampler, &settings, 96.0, true);
+    assert_eq!(sampler.log, vec![(0, 0.8), (0, 0.8)]);
+}
+
+#[test]
 fn a_lane_with_zero_shuffle_steps_on_the_raw_tick() {
     // A shuffled pattern (shuffle flag set) with the shuffled tick one step
     // ahead: the lane with shuffle 0 plays step 0 on the raw tick, the lane

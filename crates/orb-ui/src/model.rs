@@ -805,6 +805,12 @@ impl Panel {
                 // the row's own delay plate's feedback knob at the art's demo value
                 ("s3m_delay", "feedback") => 420,
                 // the 3-M4T1C's LEVEL/TUNE/DECAY knobs: the 909's parameter defaults
+                // the PANEL 2 knobs' seeded positions are the extension's
+                // defaults (last step 15, scale inherits, shuffle global,
+                // common scale 2), so no reader sees a stale demo value
+                ("ondamoler", "last_step" | "shuffle_lane") => 1000,
+                ("ondamoler", "scale_lane") => 0,
+                ("ondamoler", "scale_common") => 666,
                 ("ondamoler", name) => sampler_knob_byte(name)
                     .map(sampler_knob_default)
                     .unwrap_or(500),
@@ -1105,6 +1111,14 @@ impl Panel {
         {
             return Some(self.solo[r] as u8);
         }
+        // the 707's PANEL 2 knobs live in the pattern extension, not the
+        // knobs map (which only holds their seeded demo positions)
+        if matches!(
+            id,
+            SAMPLER_LAST_STEP | SAMPLER_SCALE_LANE | SAMPLER_SHUFFLE_LANE | SAMPLER_SCALE_COMMON
+        ) {
+            return Some(behavior::knob_send(self.knob(id)) as u8);
+        }
         if let Some(&p) = self.knobs.get(id) {
             return Some(behavior::knob_send(p) as u8);
         }
@@ -1188,6 +1202,33 @@ impl Panel {
             .is_some_and(|(sec, _)| is_mix_section(sec))
         {
             self.knobs.insert(id.into(), p);
+            return;
+        }
+        // the 707's PANEL 2 sequencer knobs (F2): the drag writes the
+        // selected lane's value back (the AC row maps to lane 0, like the
+        // sub-step). This must precede the generic `ondamoler.` arm below:
+        // that arm stores into the knobs map, which `knob()` ignores for
+        // these ids (it reads the pattern extension), so the knobs turned
+        // and nothing happened (Elton, 14/12/2026). Rounded, so the
+        // position `knob()` reports for a value writes that same value
+        // back instead of drifting one step down.
+        if id == SAMPLER_LAST_STEP {
+            let lane = self.sampler_inst.saturating_sub(1);
+            self.set_sampler_last_step(lane, ((p * 15 + 500) / 1000) as u8);
+            return;
+        }
+        if id == SAMPLER_SCALE_LANE {
+            let lane = self.sampler_inst.saturating_sub(1);
+            self.set_sampler_scale_lane(lane, ((p * 4 + 500) / 1000) as u8);
+            return;
+        }
+        if id == SAMPLER_SHUFFLE_LANE {
+            let lane = self.sampler_inst.saturating_sub(1);
+            self.set_sampler_shuffle_lane(lane, ((p * 255 + 500) / 1000) as u8);
+            return;
+        }
+        if id == SAMPLER_SCALE_COMMON {
+            self.set_sampler_scale_common(((p * 3 + 500) / 1000) as u8);
             return;
         }
         if id.starts_with("ondamoler.") {
@@ -1282,27 +1323,6 @@ impl Panel {
         if id == SELECTOR_808 {
             let v = behavior::knob_send(p);
             self.inst808 = ((11 * v + 63) / 127).clamp(0, 11) as usize;
-            return;
-        }
-        // the 707's sequencer knobs (F2): the drag writes the selected lane's
-        // value back (the AC row maps to lane 0, like the sub-step)
-        if id == SAMPLER_LAST_STEP {
-            let lane = self.sampler_inst.saturating_sub(1);
-            self.set_sampler_last_step(lane, (p * 15 / 1000) as u8);
-            return;
-        }
-        if id == SAMPLER_SCALE_LANE {
-            let lane = self.sampler_inst.saturating_sub(1);
-            self.set_sampler_scale_lane(lane, (p * 4 / 1000) as u8);
-            return;
-        }
-        if id == SAMPLER_SHUFFLE_LANE {
-            let lane = self.sampler_inst.saturating_sub(1);
-            self.set_sampler_shuffle_lane(lane, (p * 255 / 1000) as u8);
-            return;
-        }
-        if id == SAMPLER_SCALE_COMMON {
-            self.set_sampler_scale_common((p * 3 / 1000) as u8);
             return;
         }
         let old = self.knobs.insert(id.into(), p).unwrap_or(-1);
@@ -3191,6 +3211,126 @@ mod tests {
         p.set_knob("ondamoler.oh_level", 700);
         assert_eq!(p.knob("ondamoler.hh_level"), 700);
         assert_eq!(p.knob("ondamoler.oh_level"), 700);
+    }
+
+    /// PANEL 2 (Elton 14/12/2026: "girar não acontece nada"): each knob
+    /// writes the selected lane's / pattern's extension value, the knob
+    /// reads it back, an Edit reaches the engine settings, and other
+    /// lanes/patterns are untouched. Every value round-trips through the
+    /// 0..1000 position `knob()` reports (no one-step drift).
+    #[test]
+    fn panel2_knobs_write_the_selected_lane_and_pattern() {
+        let mut p = Panel::new();
+        p.press("ondamoler.page_panel2", 0.0);
+        p.sampler_inst = 2; // SD, lane 1
+        // LAST STEP 0..=15
+        for v in 0..=15u8 {
+            p.set_sampler_last_step(1, v);
+            let pos = p.knob(SAMPLER_LAST_STEP);
+            p.set_knob(SAMPLER_LAST_STEP, pos);
+            assert_eq!(p.sampler_last_step(1), v, "last_step {v} via {pos}");
+        }
+        p.events.clear();
+        p.set_knob(SAMPLER_LAST_STEP, 0);
+        assert_eq!(p.sampler_last_step(1), 0);
+        assert_eq!(p.knob(SAMPLER_LAST_STEP), 0);
+        assert!(
+            p.events
+                .iter()
+                .any(|e| matches!(e, Event::Studio(StudioUiEvent::Edit)))
+        );
+        assert_eq!(p.sampler_ext[0].last_step[0], 15, "other lane untouched");
+        assert_eq!(p.sampler_ext[1].last_step[1], 15, "other pattern untouched");
+        p.set_knob(SAMPLER_LAST_STEP, 1000);
+        assert_eq!(p.sampler_last_step(1), 15);
+        // SCALE (lane) 0..=4, 0 inherits the common
+        for v in 0..=4u8 {
+            p.set_sampler_scale_lane(1, v);
+            let pos = p.knob(SAMPLER_SCALE_LANE);
+            p.set_knob(SAMPLER_SCALE_LANE, pos);
+            assert_eq!(p.sampler_scale_lane(1), v, "scale_lane {v} via {pos}");
+        }
+        p.set_knob(SAMPLER_SCALE_LANE, 1000);
+        assert_eq!(p.sampler_scale_lane(1), 4);
+        assert_eq!(p.sampler_ext[0].scale_lane[0], 0, "other lane untouched");
+        // SHUFFLE (lane) 0..=255, 255 is the global shuffle
+        for v in [0u8, 1, 64, 127, 128, 200, 254, 255] {
+            p.set_sampler_shuffle_lane(1, v);
+            let pos = p.knob(SAMPLER_SHUFFLE_LANE);
+            p.set_knob(SAMPLER_SHUFFLE_LANE, pos);
+            assert_eq!(p.sampler_shuffle_lane(1), v, "shuffle {v} via {pos}");
+        }
+        p.set_knob(SAMPLER_SHUFFLE_LANE, 0);
+        assert_eq!(p.sampler_shuffle_lane(1), 0);
+        assert_eq!(p.sampler_ext[0].shuffle[0], 255, "other lane untouched");
+        // SCALE (common) 0..=3, the whole pattern
+        for v in 0..=3u8 {
+            p.set_sampler_scale_common(v);
+            let pos = p.knob(SAMPLER_SCALE_COMMON);
+            p.set_knob(SAMPLER_SCALE_COMMON, pos);
+            assert_eq!(p.sampler_scale_common(), v, "scale_common {v} via {pos}");
+        }
+        p.set_knob(SAMPLER_SCALE_COMMON, 0);
+        assert_eq!(p.sampler_scale_common(), 0);
+        assert_eq!(p.sampler_ext[1].scale_common, 2, "other pattern untouched");
+        // the AC pad maps to lane 0, like the sub-step
+        p.sampler_inst = 0;
+        p.set_knob(SAMPLER_LAST_STEP, 0);
+        assert_eq!(p.sampler_ext[0].last_step[0], 0);
+        // value() reports the extension, never a stale seeded position
+        p.sampler_inst = 2;
+        p.set_knob(SAMPLER_LAST_STEP, 1000);
+        assert_eq!(p.value(SAMPLER_LAST_STEP), Some(127));
+        p.set_knob(SAMPLER_LAST_STEP, 0);
+        assert_eq!(p.value(SAMPLER_LAST_STEP), Some(0));
+    }
+
+    /// Audit of the other 707 pages (declared = wired): every ORG slider
+    /// and PANEL 1 knob drives its 909 parameter byte in
+    /// `sampler_params` (what the settings box sends the engine), the OH
+    /// slider aliases the HH byte, and ALT flips the step value.
+    #[test]
+    fn org_panel1_and_alt_controls_are_wired() {
+        let mut p = Panel::new();
+        // ORG (page 0): accent + one level per lane column
+        for name in [
+            "accent", "bd_level", "sd_level", "lt_level", "mt_level", "ht_level", "rs_level",
+            "cp_level", "hh_level", "cc_level", "rc_level",
+        ] {
+            let byte = sampler_knob_byte(name).unwrap();
+            p.set_knob(&format!("ondamoler.{name}"), 0);
+            assert_eq!(p.sampler_params()[byte], 0, "ORG {name} at 0");
+            p.set_knob(&format!("ondamoler.{name}"), 1000);
+            assert_eq!(p.sampler_params()[byte], 127, "ORG {name} at max");
+        }
+        // OH shares the HH byte (the 909 has one HH level)
+        p.set_knob("ondamoler.oh_level", 0);
+        assert_eq!(
+            p.sampler_params()[sampler_knob_byte("hh_level").unwrap()],
+            0
+        );
+        // PANEL 1 (page 1): flam + tune/decay
+        p.press("ondamoler.page_panel1", 0.0);
+        for name in [
+            "flam", "bd_tune", "bd_decay", "sd_tune", "lt_tune", "lt_decay", "mt_tune", "mt_decay",
+            "ht_tune", "ht_decay", "ch_decay", "oh_decay", "cc_tune", "rc_tune",
+        ] {
+            let byte = sampler_knob_byte(name).unwrap();
+            p.set_knob(&format!("ondamoler.{name}"), 0);
+            assert_eq!(p.sampler_params()[byte], 0, "PANEL 1 {name} at 0");
+            p.set_knob(&format!("ondamoler.{name}"), 1000);
+            assert_eq!(p.sampler_params()[byte], 127, "PANEL 1 {name} at max");
+        }
+        // ALT: plain hit -> alternate (2) -> off, only while ALT is on
+        p.sampler_inst = 1;
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 1);
+        p.press("ondamoler.alt_mode", 0.0);
+        assert!(p.toggle_on("ondamoler.alt_mode"));
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 2);
+        p.set_step_sampler(0, 2);
+        assert_eq!(p.step_sampler_new_value(0, Mods::default()), 0);
+        p.press("ondamoler.alt_mode", 0.0);
+        assert!(!p.toggle_on("ondamoler.alt_mode"));
     }
 
     /// A module band's controls never rewrite a fixed row's state (Module 5, Passo 1):
