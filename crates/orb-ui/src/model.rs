@@ -478,8 +478,8 @@ pub struct Panel {
     pub sampler_samples: [Option<SampleRef>; 11],
     /// The alternate samples (the kits' BD2/SD2/RS2/CP2), in
     /// `rbs::SMPL_ALT_LANES` order: an ALT step on BD/SD/RS/CP plays
-    /// these. Empty on a kit with no alternates (the default kit, a
-    /// user lane): the ALT step is then the strong hit it always was.
+    /// these. Empty on a kit with no alternates (a user lane, an old
+    /// song): the ALT step is then the strong hit it always was.
     pub sampler_alt_samples: [Option<SampleRef>; 4],
     /// The kit bar's kit name (SMPL v4); empty on a song saved before the
     /// kit bar, shown as "User" when lanes carry samples.

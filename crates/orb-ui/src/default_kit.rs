@@ -12,9 +12,19 @@
 //! Faktum, open hat Lampah, crash Pret, ride Lettuce); LT/MT/HT are
 //! kortex-tom-004/008/001 and RS is rimshot-004, all from the
 //! reborn-338-samples repo — the toms were chosen by duration (longest =
-//! lowest), not by listening, as recorded in KIT.md. All stereo 24-bit
-//! 44.1 kHz, ~4.3 MB in total — well under the 16 MiB SMPL cap, so a new song
-//! saves byte-identically to a song whose samples were LOADed by hand.
+//! lowest), not by listening, as recorded in KIT.md. All stereo
+//! 44.1 kHz — the eleven lanes 24-bit, the alternates below
+//! 24/16/24/16-bit in BD2/SD2/RS2/CP2 order — ~4.8 MiB in total, well
+//! under the 16 MiB SMPL cap, so a new song saves byte-identically to a
+//! song whose samples were LOADed by hand.
+//!
+//! The alternate samples (BD2/SD2/RS2/CP2, the ALT step's sound) are
+//! kortex-punch-kick-006, kortex-snare-007, kortex-percussion-079 and
+//! kortex-clap-032 from the same reborn-338-samples hard-techno pool,
+//! copied byte for byte: the kortex family of the toms, peaks ~0.89 like
+//! the lanes they alternate with, and no source any embedded kit already
+//! uses. A fresh song's ALT is a different sound, not a louder hit, on
+//! the default kit too.
 //!
 //! The kit is embedded like the standard mod (`assets/Standard.rbm` via
 //! `include_bytes!` in `crates/rbm/src/standard.rs`) and loaded in
@@ -100,10 +110,33 @@ pub struct KitDef {
     pub name: &'static str,
     pub lanes: &'static [(usize, &'static str, &'static [u8])],
     /// The alternate samples (BD2/SD2/RS2/CP2), (alt slot, name, bytes)
-    /// in `rbs::SMPL_ALT_LANES` order; empty for the default kit, whose
-    /// ALT steps stay the strong hit.
+    /// in `rbs::SMPL_ALT_LANES` order; every embedded kit carries all
+    /// four, so its ALT steps play the alternate, not a strong hit.
     pub alt: &'static [(usize, &'static str, &'static [u8])],
 }
+
+const DEFAULT_KIT_ALT: [(usize, &str, &[u8]); 4] = [
+    (
+        0,
+        "BD2.wav",
+        include_bytes!("../../../assets/samples/default-kit/BD2.wav"),
+    ),
+    (
+        1,
+        "SD2.wav",
+        include_bytes!("../../../assets/samples/default-kit/SD2.wav"),
+    ),
+    (
+        2,
+        "RS2.wav",
+        include_bytes!("../../../assets/samples/default-kit/RS2.wav"),
+    ),
+    (
+        3,
+        "CP2.wav",
+        include_bytes!("../../../assets/samples/default-kit/CP2.wav"),
+    ),
+];
 
 const TECHNO_01: [(usize, &str, &[u8]); 11] = [
     (
@@ -435,7 +468,7 @@ pub const KITS: &[KitDef] = &[
     KitDef {
         name: "Kit Padrão 01",
         lanes: &KIT,
-        alt: &[],
+        alt: &DEFAULT_KIT_ALT,
     },
     KitDef {
         name: "Techno 01",
@@ -575,15 +608,18 @@ mod tests {
                 assert!(!wave.frames.is_empty(), "{} {name}", kit.name);
                 total += bytes.len();
             }
-            // the alternate samples: the style kits carry BD2/SD2/RS2/CP2
-            // whole (the ALT step's sound), the default kit none
-            if kit.name == "Kit Padrão 01" {
-                assert!(kit.alt.is_empty(), "{}", kit.name);
-            } else {
-                assert_eq!(kit.alt.len(), 4, "{}", kit.name);
-            }
+            // the alternate samples: every embedded kit, the default
+            // included, carries BD2/SD2/RS2/CP2 whole (the ALT step's
+            // sound), each a distinct source from every lane and alt
+            assert_eq!(kit.alt.len(), 4, "{}", kit.name);
             for (i, (slot, name, bytes)) in kit.alt.iter().enumerate() {
                 assert_eq!(*slot, i, "{} {name}", kit.name);
+                assert_eq!(
+                    name.split('.').next(),
+                    Some(["BD2", "SD2", "RS2", "CP2"][i]),
+                    "{} {name}",
+                    kit.name
+                );
                 assert!(
                     seen.insert(bytes),
                     "{} {name} duplicates another lane",
