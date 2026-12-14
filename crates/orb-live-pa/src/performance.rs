@@ -1371,12 +1371,13 @@ mod tests {
     fn loaded(bytes: &[u8]) -> LoadedSong {
         let source = rbs::Song::parse(bytes).expect("diag song parses");
         let song = orb_engine::load::convert(&source).expect("diag song converts");
+        let kit_names = orb_ui::document::kit_names_of(&source);
         LoadedSong {
             source,
             song,
             samples: Some(builtin_samples()),
             warning: None,
-            kit_names: orb_ui::document::kit_names_of(&source),
+            kit_names,
             kit_samples: [Some(builtin_samples()), Some(builtin_samples())],
         }
     }

@@ -19,7 +19,7 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn app() -> App {
+fn make_app() -> App {
     static DIR: OnceLock<tempfile::TempDir> = OnceLock::new();
     let dir = DIR.get_or_init(|| tempfile::tempdir().unwrap());
     // SAFETY: set once; the Reborn mods folder is the empty temp dir,
@@ -52,7 +52,7 @@ fn shipped() -> Vec<u8> {
 /// Standard, never the previous one.
 #[test]
 fn kit_choice_persists_reopens_and_never_inherits() {
-    let mut app = app();
+    let mut app = make_app();
     open(&mut app, &shipped());
     assert_eq!(app.doc.kit_names, [STANDARD, STANDARD]);
     // choose a kit per machine (mods not installed here: Standard
@@ -94,7 +94,7 @@ fn kit_choice_persists_reopens_and_never_inherits() {
     assert_eq!(saved.smpl.as_ref().unwrap().kit, "Techno 8A 01");
 
     // reopen in a fresh app: the kits restore from the song
-    let mut app2 = app();
+    let mut app2 = make_app();
     open(&mut app2, &bytes);
     assert_eq!(app2.doc.kit_names, ["Hard Techno 8A", "DnB 12B"]);
     assert_eq!(app2.panel.drum_kit, ["Hard Techno 8A", "DnB 12B"]);
@@ -123,7 +123,7 @@ fn kit_choice_persists_reopens_and_never_inherits() {
 /// tracks and every device block are byte-identical before and after.
 #[test]
 fn kit_change_preserves_patterns_mix_and_effects_exactly() {
-    let mut app = app();
+    let mut app = make_app();
     open(&mut app, &shipped());
     // some state worth preserving: a knob, the mixer, a pattern step
     app.panel.press("tr808.kit_next", 0.0);

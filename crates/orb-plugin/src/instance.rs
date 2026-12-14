@@ -801,10 +801,6 @@ struct SavedKit909 {
     standard: bool,
     #[serde(rename = "mod")]
     kit: Option<SavedMod>,
-    /// The 909's divergent kit (Elton, 14/12); absent in an old state
-    /// (the single kit plays both machines, exactly as saved).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    mod909: Option<SavedKit909>,
 }
 
 /// One sampler lane's loaded sample, as the panel holds it.
@@ -858,6 +854,10 @@ struct Saved {
     /// state, which loads with no pick, exactly as before.
     #[serde(default)]
     single_instance: Option<String>,
+    /// The 909's divergent kit (Elton, 14/12); absent in an old state
+    /// (the single kit plays both machines, exactly as saved).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mod909: Option<SavedKit909>,
 }
 
 impl Doc {
@@ -1661,6 +1661,7 @@ impl Main {
             song,
             vintage: None,
             kit: self.doc.kit.clone(),
+            kit909: self.doc.kit909.clone(),
             editor_size: self.doc.editor_size,
             remote_enabled: self.doc.remote_enabled,
             remote_channel: self.doc.remote_channel,

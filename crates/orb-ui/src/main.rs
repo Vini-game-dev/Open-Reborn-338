@@ -73,6 +73,8 @@ struct Args {
     audio: bool,
     /// `--kit-list`: start with the 707 kit list open (screenshots).
     kit_list: bool,
+    /// `--kit-list-808`/`--kit-list-909`: that row's kit list open.
+    drum_kit_list: Option<usize>,
     /// `--play`: press Play once the song is open (CPU measurements, task-153).
     play: bool,
     size: [f32; 2],
@@ -113,6 +115,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, Exit> {
         controller_window: false,
         audio: false,
         kit_list: false,
+        drum_kit_list: None,
         play: false,
         size: [PANEL_W, PANEL_H],
         sized: false,
@@ -132,6 +135,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, Exit> {
             "--info" => r.info = true,
             "--audio" => r.audio = true,
             "--kit-list" => r.kit_list = true,
+            "--kit-list-808" => r.drum_kit_list = Some(0),
+            "--kit-list-909" => r.drum_kit_list = Some(1),
             "--play" => r.play = true,
             "--debug-panic" => r.debug_panic = Some(DebugPanic::Start),
             "--debug-panic-window" => r.debug_panic = Some(DebugPanic::Window),
@@ -231,6 +236,7 @@ fn main() -> eframe::Result {
         controller_window,
         audio,
         kit_list,
+        drum_kit_list,
         play,
         size,
         sized,
@@ -381,6 +387,9 @@ fn main() -> eframe::Result {
             }
             if kit_list {
                 app.panel.sampler_kit_list = true;
+            }
+            if let Some(machine) = drum_kit_list {
+                app.panel.drum_kit_list = Some(machine);
             }
             if play {
                 app.panel.press("transport.play", 0.0);

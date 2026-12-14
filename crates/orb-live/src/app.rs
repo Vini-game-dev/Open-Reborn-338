@@ -361,12 +361,13 @@ impl LiveApp {
                 if let Ok(source) = rbs::Song::parse(bytes)
                     && let Ok(song) = orb_engine::load::convert(&source)
                 {
+                    let kit_names = orb_ui::document::kit_names_of(&source);
                     let loaded = LoadedSong {
                         source,
                         song,
                         samples: Some(builtin_samples()),
                         warning: None,
-                        kit_names: orb_ui::document::kit_names_of(&source),
+                        kit_names,
                         kit_samples: [Some(builtin_samples()), Some(builtin_samples())],
                     };
                     let _ = self.perf.load_instance(id, loaded, title.into(), None);
@@ -1296,22 +1297,21 @@ impl LiveApp {
                 let source = rbs::Song::parse(&bytes).map_err(|e| format!("{title}: {e}"))?;
                 let song =
                     orb_engine::load::convert(&source).map_err(|e| format!("{title}: {e}"))?;
+                let kit_names = orb_ui::document::kit_names_of(&source);
+                let warning = kit_names
+                    .iter()
+                    .find(|n| n.as_str() != rbm::standard::NAME)
+                    .map(|n| {
+                        format!(
+                            "O kit \"{n}\" da música não foi resolvido do arquivo local; toca o kit Standard."
+                        )
+                    });
                 Ok(LoadedSong {
                     source,
                     song,
                     samples: Some(builtin_samples()),
-                    warning: {
-                        let names = orb_ui::document::kit_names_of(&source);
-                        names
-                            .iter()
-                            .find(|n| *n != orb_cli::mods::STANDARD)
-                            .map(|n| {
-                                format!(
-                                    "O kit \"{n}\" da música não foi resolvido do arquivo local; toca o kit Standard."
-                                )
-                            })
-                    },
-                    kit_names: orb_ui::document::kit_names_of(&source),
+                    warning,
+                    kit_names,
                     kit_samples: [Some(builtin_samples()), Some(builtin_samples())],
                 })
             });
