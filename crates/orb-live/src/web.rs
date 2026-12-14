@@ -3,8 +3,9 @@
 //! The page (`live.html`, wired by the Pages integration) calls
 //! `start_live(canvas, worklet_url)`: the worklet starts the audio, the app
 //! runs in the canvas. The audio context stays suspended until the first
-//! user gesture, as the main app's does; LOAD before that gesture does
-//! nothing until the audio is up.
+//! user gesture, as the main app's does; the performance frame names a
+//! suspended/interrupted context in the status line and rebuilds a broken
+//! one on the next gesture, reloading both instances (task-329 parity).
 //!
 //! The web route itself (the `/live/` page on the site, the worklet URL
 //! it passes) is Pages integration work, not this crate's: this file is
@@ -37,8 +38,20 @@ pub async fn start_live(
     let mut output = orb_player::web::WebOutput::start(&worklet_url)
         .await
         .map_err(|e| JsValue::from_str(&format!("audio output: {e:?}")))?;
+    // iOS/iPadOS WebKit stops the song when the page is hidden, as the
+    // main web app does (task-329); the next gesture rebuilds it.
+    let ios = web_sys::window().is_some_and(|w| {
+        let n = w.navigator();
+        orb_player::recovery::ios_webkit(&n.user_agent().unwrap_or_default(), n.max_touch_points())
+    });
+    output.set_stop_on_hidden(ios);
+    // The performance mix at a fixed center, both instances audible:
+    // `DjMix::default()` is the DJ start (xfade 0, instance B silent).
     output
-        .dj_enter(&DjMix::default())
+        .dj_enter(&DjMix {
+            xfade: 0.5,
+            ..DjMix::default()
+        })
         .map_err(|e| JsValue::from_str(&format!("audio output: {e:?}")))?;
     let transport_a = Box::new(output.transport()) as Box<dyn orb_player::remote::Transport>;
     let transport_b = output
