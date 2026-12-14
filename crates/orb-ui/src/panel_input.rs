@@ -106,9 +106,8 @@ pub fn kit_list_click(ui: &mut Ui, view: &View, layout: &Layout, panel: &mut Pan
             .then(|| i.pointer.press_origin())
             .flatten()
     });
-    let pressed_outside = press.is_some_and(|p| {
-        !rect.contains(p) && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
-    });
+    let pressed_outside =
+        press.is_some_and(|p| !rect.contains(p) && ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
     if pressed_outside {
         panel.sampler_kit_list = false;
         return true;

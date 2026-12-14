@@ -1369,9 +1369,7 @@ impl crate::app::App {
         set_title(&self.page_title_text());
         // an autosave restore whose mod downloaded async: once its
         // song is the document, its name/modified flag come back
-        if let Some((path, name, modified, _, started)) =
-            self.web_nav.pending_autosave.clone()
-        {
+        if let Some((path, name, modified, _, started)) = self.web_nav.pending_autosave.clone() {
             if self.doc.path.as_deref() == Some(path.as_path()) {
                 self.web_nav.pending_autosave = None;
                 self.doc.modified = modified;
@@ -2231,8 +2229,7 @@ impl crate::app::App {
         // first through the normal open path; without the collection
         // it still opens, on the built-in kit with the usual warning
         if self.web_nav.initial.is_none()
-            && let Some((path, name, modified, serial, _)) =
-                self.web_nav.pending_autosave.clone()
+            && let Some((path, name, modified, serial, _)) = self.web_nav.pending_autosave.clone()
         {
             if self.doc_serial != serial || self.doc.modified {
                 // the user already touched the start document: never
