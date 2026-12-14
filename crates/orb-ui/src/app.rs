@@ -1390,9 +1390,8 @@ impl App {
                     .any(|k| k.kind == crate::kit_library::KitKind::Remote)
             {
                 self.kit_index_error_shown = true;
-                self.status = Some(
-                    "Kits online indisponíveis (sem rede?) — os embutidos e o cache funcionam"
-                        .into(),
+                self.fail(
+                    "Kits online indisponíveis (sem rede?) — os embutidos e o cache funcionam",
                 );
             }
         }
@@ -1421,7 +1420,7 @@ impl App {
             } else {
                 self.kit_pending = None;
                 self.panel.sampler_kit = self.kit_applied.clone();
-                self.status = Some(format!("Kit {kit} não está na biblioteca de kits"));
+                self.fail(format!("Kit {kit} não está na biblioteca de kits"));
             }
         }
         self.kit_poll();
@@ -1432,7 +1431,7 @@ impl App {
     /// and decode run off the UI thread).
     pub(crate) fn studio_load(&mut self, lane: usize) {
         if self.sampler_decode.is_some() {
-            self.status = Some("A sample is still importing".into());
+            self.fail("Um sample ainda está importando; tente de novo");
             return;
         }
         #[cfg(target_arch = "wasm32")]
@@ -1469,7 +1468,7 @@ impl App {
                     .unwrap_or_default();
                 self.studio_load_bytes(lane, name, format, bytes);
             }
-            Err(e) => self.status = Some(format!("Could not read {}: {e}", path.display())),
+            Err(e) => self.fail(format!("Não consegui ler {}: {e}", path.display())),
         }
     }
 
@@ -1485,7 +1484,7 @@ impl App {
         bytes: Vec<u8>,
     ) {
         if self.sampler_decode.is_some() {
-            self.status = Some("Um sample ainda está importando; tente de novo".into());
+            self.fail("Um sample ainda está importando; tente de novo");
             return;
         }
         let bytes = std::sync::Arc::new(bytes);
@@ -1552,7 +1551,7 @@ impl App {
                     self.panel.sampler_inst = lane + 1;
                     self.studio_load_bytes(lane, name, format, bytes);
                 }
-                Err(e) => self.status = Some(format!("Não consegui ler {}: {e}", path.display())),
+                Err(e) => self.fail(format!("Não consegui ler {}: {e}", path.display())),
             }
         }
     }
@@ -1564,11 +1563,11 @@ impl App {
         };
         match rx.try_recv() {
             Ok(Ok(wave)) => self.studio_wave_done(lane, wave),
-            Ok(Err(e)) => self.status = Some(e),
+            Ok(Err(e)) => self.fail(format!("Não consegui importar o sample: {e}")),
             // Still decoding: take the slot again for the next frame.
             Err(std::sync::mpsc::TryRecvError::Empty) => self.sampler_decode = Some((lane, rx)),
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                self.status = Some("The import worker died".into());
+                self.fail("A importação do sample parou inesperadamente");
             }
         }
     }
@@ -1596,8 +1595,8 @@ impl App {
                     bytes,
                 });
             } else {
-                self.status = Some(format!(
-                    "{name}: the song's samples are over the 16 MiB cap; lane {} stays empty",
+                self.fail(format!(
+                    "{name}: os samples da música passam do limite de 16 MiB; a lane {} ficou vazia",
                     lane + 1
                 ));
                 return;
@@ -1636,8 +1635,8 @@ impl App {
                 Ok(wave) => self.studio_wave_done(lane, wave),
                 Err(e) => {
                     self.panel.sampler_samples[lane] = None;
-                    self.status = Some(format!(
-                        "the kit's {name} could not be decoded ({e}); its lane stays empty"
+                    self.fail(format!(
+                        "o sample {name} do kit não decodificou ({e}); a lane ficou vazia"
                     ));
                 }
             }
@@ -1667,7 +1666,7 @@ impl App {
             }
             Err(e) => {
                 self.panel.sampler_kit = previous;
-                self.status = Some(format!(
+                self.fail(format!(
                     "Não consegui baixar o kit {name}: {e}. As lanes ficaram como estavam."
                 ));
                 let settings = self.sampler_settings();
@@ -1692,7 +1691,7 @@ impl App {
                 Ok(wave) => self.studio_wave_done(lane, wave),
                 Err(e) => {
                     self.panel.sampler_samples[lane] = None;
-                    self.status = Some(format!(
+                    self.fail(format!(
                         "o sample da lane {} não decodificou ({e}); a lane ficou vazia",
                         lane + 1
                     ));
@@ -2325,7 +2324,7 @@ impl App {
         }
         if let Some(why) = self.audio_health.as_ref().and_then(|h| h.failure()) {
             self.audio_reported = true;
-            self.fail(format!("Audio output: {why}"));
+            self.fail(format!("Saída de áudio: {why}"));
         }
     }
 
@@ -2340,7 +2339,7 @@ impl App {
         let errors = link.player().take_errors();
         if !errors.is_empty() && !self.audio_reported {
             self.audio_reported = true;
-            self.fail(format!("Audio output: {}", errors.join("; ")));
+            self.fail(format!("Saída de áudio: {}", errors.join("; ")));
         }
     }
 

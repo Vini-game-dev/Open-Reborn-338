@@ -203,6 +203,22 @@ pub fn box_text(message: &str, location: Option<&str>, log: &Result<PathBuf, Str
     )
 }
 
+/// A fatal error with no frame for the banner (a window that cannot open):
+/// stderr plus the native box, in Portuguese, with the action to take.
+/// `ORB_UI_NO_CRASH_DIALOG` turns the box off (tests, no desktop).
+pub fn fatal_box(title: &str, text: &str) {
+    eprintln!("{title}: {text}");
+    #[cfg(not(target_arch = "wasm32"))]
+    if !no_dialog() {
+        let _ = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title(title)
+            .set_description(text)
+            .set_buttons(rfd::MessageButtons::Ok)
+            .show();
+    }
+}
+
 /// Whether the box is turned off (`ORB_UI_NO_CRASH_DIALOG` set and not empty or `0`): for
 /// tests, and for a machine with no desktop.
 pub fn no_dialog() -> bool {

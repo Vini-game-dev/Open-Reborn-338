@@ -810,6 +810,20 @@ impl App {
     /// its strip reserved by that same frame's fit instead of the bar
     /// covering the panel's bottom row for one frame.
     pub(crate) fn midi_out_status_refresh(&mut self) {
+        // um fault contido do plugin é erro: banner único, uma vez por
+        // texto (a contagem muda a cada fault novo), nunca a linha de
+        // status nem o header do single
+        let fault = self
+            .plugin
+            .as_ref()
+            .and_then(|p| p.embed.midi_out_status())
+            .filter(|s| s.starts_with("Erro interno contido"));
+        if let Some(f) = fault
+            && self.midi_out_status.as_deref() != Some(f.as_str())
+        {
+            self.notify("plugin-fault", f.clone());
+            self.midi_out_status = Some(f);
+        }
         // a single shows the line permanently in its header plate
         // (`single_header`), so the status bar under its row stays for
         // the panel's own messages and never shrinks the single's fit
@@ -817,11 +831,20 @@ impl App {
             if self.status.is_some() && self.status == self.midi_out_status {
                 self.status = None;
             }
-            self.midi_out_status = None;
+            // o texto do fault fica guardado: é a trava do notify acima
+            if !self
+                .midi_out_status
+                .as_deref()
+                .is_some_and(|s| s.starts_with("Erro interno contido"))
+            {
+                self.midi_out_status = None;
+            }
             return;
         }
         let hint = self.plugin.as_ref().and_then(|p| p.embed.live_hint());
-        let live = hint.or_else(|| self.plugin.as_ref().and_then(|p| p.embed.midi_out_status()));
+        let live = hint
+            .or_else(|| self.plugin.as_ref().and_then(|p| p.embed.midi_out_status()))
+            .filter(|s| !s.starts_with("Erro interno contido"));
         if self.status.is_none() || self.status == self.midi_out_status {
             self.status = live.clone();
         }
@@ -915,7 +938,9 @@ impl App {
         if let Some(row) = single_row {
             let status = single_header_status(
                 p.embed.live_hint(),
-                p.embed.midi_out_status(),
+                p.embed
+                    .midi_out_status()
+                    .filter(|s| !s.starts_with("Erro interno contido")),
                 p.embed.midi_out(),
             );
             single_header(ui, view, row, &status);

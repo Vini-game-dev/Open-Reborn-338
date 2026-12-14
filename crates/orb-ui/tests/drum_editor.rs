@@ -529,8 +529,8 @@ fn shift_clear_copy_paste_length_shuffle_and_their_undo() {
     assert_eq!(h.app.undo_name(), None, "nothing pasted");
     assert_eq!(h.bytes(), base);
     assert_eq!(
-        h.app.status.as_deref(),
-        Some("The clipboard holds a 303 pattern")
+        h.app.error(),
+        Some("A área de transferência tem um pattern 303")
     );
 }
 

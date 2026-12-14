@@ -204,10 +204,7 @@ fn a_failed_open_shows_the_banner_with_the_message() {
     // without a player there is nothing to open the song in: the same box
     let mut h = Harness::new();
     h.app.open_song(&missing);
-    assert_eq!(
-        h.app.error(),
-        Some("There is no player to open the song in.")
-    );
+    assert_eq!(h.app.error(), Some("Não há player para abrir a música."));
 }
 
 #[test]
@@ -392,11 +389,23 @@ fn every_failure_of_the_menu_commands_goes_to_the_banner() {
     // Save As to a folder that is not there
     h.app
         .chosen(Mode::SaveSong, dir.path().join("no/such/dir/x.rbs"));
-    assert!(h.app.error().unwrap().contains("cannot write"));
+    assert!(h.app.error().unwrap().contains("não consegui escrever"));
+    h.app.dismiss_error();
+    // Export with a wrong extension: PT in the banner, nothing on the status line
+    h.app.chosen(Mode::Export, "/tmp/x.mp3".into());
+    assert!(
+        h.app
+            .error()
+            .unwrap()
+            .contains("a extensão da exportação precisa ser .wav, .flac ou .ogg"),
+        "{:?}",
+        h.app.error()
+    );
+    assert!(h.app.status.is_none(), "{:?}", h.app.status);
     h.app.dismiss_error();
     // Export in pattern mode
     h.app.command(Cmd::Export);
-    assert!(h.app.error().unwrap().contains("song mode"));
+    assert!(h.app.error().unwrap().contains("modo música"));
     h.app.dismiss_error();
     // a mod that is not there
     h.app
@@ -534,7 +543,7 @@ fn one_open_with_two_failures_is_one_banner() {
     assert_eq!(h.app.errors.len(), 1, "{:?}", h.app.errors);
     let m = h.app.error().unwrap();
     assert!(m.contains("No Such Mod"), "{m}");
-    assert!(m.contains("not enough memory"), "{m}");
+    assert!(m.contains("memória suficiente"), "{m}");
     assert_eq!(m.lines().count(), 2, "{m}");
     h.settle();
     h.click_close();
@@ -652,4 +661,52 @@ fn pattern_commands_reach_the_panel_with_the_banner_open() {
     assert!(h.app.clipboard.read().is_some(), "o Cut cortou o pattern");
     assert_eq!(h.app.undo_name(), Some("Cut Pattern"));
     assert!(h.app.error_open(), "o banner continua visível");
+}
+
+/// O dropdown do menu fica ACIMA do banner onde os dois se sobrepõem
+/// (banner em Order::Middle, popup em Foreground): o banner não cobre
+/// dropdown nem janela levantada pelo usuário.
+#[test]
+fn the_menu_dropdown_is_above_the_banner() {
+    let mut h = Harness::new();
+    open_banner(&mut h);
+    h.settle();
+    let banner = h.app.error_banner_rect().expect("banner desenhado");
+    h.click(Pos2::new(14.0, MENU_H / 2.0));
+    assert!(egui::Popup::is_any_open(&h.ctx), "menu aberto");
+    h.frame(vec![]);
+    let overlap = Pos2::new(30.0, banner.min.y + 10.0);
+    let top = h.ctx.layer_id_at(overlap).expect("camada no ponto");
+    assert_eq!(
+        top.order,
+        egui::Order::Foreground,
+        "o dropdown está acima do banner"
+    );
+    assert!(h.app.error_open(), "o banner continua aberto atrás");
+}
+
+/// A página web: banner fatal com Recarregar/Copiar/Fechar em PT, e o
+/// timer da skin só esconde o próprio texto (nunca um crash posterior).
+#[test]
+fn the_web_page_fatal_banner_and_skin_timer() {
+    let html = include_str!("../../orb-web/index.html");
+    for needle in [
+        "orb-error",
+        "orb-error-text",
+        "Recarregar",
+        "Copiar",
+        "Fechar",
+        "O Reborn 338 não conseguiu iniciar",
+    ] {
+        assert!(html.contains(needle), "index.html: {needle}");
+    }
+    let web = include_str!("../src/web.rs");
+    assert!(
+        web.contains("hide_error_banner_if(&skin_error)"),
+        "timer com trava"
+    );
+    assert!(
+        !web.contains("Closure::once_into_js(hide_error_banner)"),
+        "sem esconder incondicional"
+    );
 }

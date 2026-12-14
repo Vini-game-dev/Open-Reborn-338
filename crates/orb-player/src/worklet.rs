@@ -69,7 +69,7 @@ impl Host {
             failed: false,
         };
         if rate != RATE && h.resample.is_none() {
-            h.fail(format!("no resampler from 44100 Hz to {rate} Hz"));
+            h.fail(format!("sem resampler de 44100 Hz para {rate} Hz"));
         }
         h.outgoing.push_back(FromWorklet::Ready { rate }.encode());
         h
@@ -113,7 +113,7 @@ impl Host {
             ToWorklet::Command(c) => self.backlog.push_back(c),
             ToWorklet::Load(l) => {
                 let Some((p, _)) = &self.player else {
-                    return self.fail("a load before the player's start".into());
+                    return self.fail("uma carga antes da partida do player".into());
                 };
                 let kit = l.kit.and_then(|k| self.kits.get(&k).cloned());
                 let built = match &l.image {
@@ -123,7 +123,7 @@ impl Host {
                 let mut e = match built {
                     Ok(e) => e,
                     // the UI built the same song and does not send a refused one
-                    Err(r) => return self.fail(format!("a load refused in the worklet: {r:?}")),
+                    Err(r) => return self.fail(format!("uma carga recusada no worklet: {r:?}")),
                 };
                 for (c, d) in PATTERN_DEVICES.into_iter().enumerate() {
                     let edits: Vec<(u8, Vec<u8>)> = match e.frame.devices.channels[c].patterns_mut()
@@ -143,13 +143,13 @@ impl Host {
                 Some(s) => self
                     .backlog
                     .push_back(Command::Mod(Box::new(crate::ModSwap::new(s.clone())))),
-                None => return self.fail(format!("an unknown kit {id}")),
+                None => return self.fail(format!("um kit desconhecido {id}")),
             },
             ToWorklet::PreviewKit { kit, slot } => match self.kits.get(&kit) {
                 Some(s) => self
                     .backlog
                     .push_back(Command::Preview(Box::new(Preview::new(s.shared(slot))))),
-                None => return self.fail(format!("an unknown kit {kit}")),
+                None => return self.fail(format!("um kit desconhecido {kit}")),
             },
         }
         self.flush();

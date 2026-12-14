@@ -336,7 +336,9 @@ impl Health {
     pub fn failure_at(&self, now: u64) -> Option<String> {
         let last = self.last_error();
         if self.0.fatal.load(Ordering::Relaxed) {
-            return Some(format!("the audio device is gone or unusable: {last}"));
+            return Some(format!(
+                "o dispositivo de áudio sumiu ou não pode ser usado: {last}"
+            ));
         }
         // the flag first (Acquire), then the time it was set against
         if self.0.pending.load(Ordering::Acquire) {
@@ -1030,7 +1032,7 @@ fn choose(
         return Ok((c.config(), c.sample_format(), *r.buffer_size()));
     }
     if rate.is_some() {
-        return Err(Error(format!("the device does not offer {want} Hz")));
+        return Err(Error(format!("o dispositivo não oferece {want} Hz")));
     }
     let c = device
         .default_output_config()
@@ -1136,7 +1138,10 @@ pub fn open(audio: Audio, request: &Request) -> Result<Stream, Box<Refused>> {
     };
     let Some(device) = found else {
         let e = match &request.device {
-            Some(d) => Error(format!("the audio device {} is not available", d.name)),
+            Some(d) => Error(format!(
+                "o dispositivo de áudio {} não está disponível",
+                d.name
+            )),
             None => Error("no default output device".into()),
         };
         return Err(refuse(e, &mut audio));

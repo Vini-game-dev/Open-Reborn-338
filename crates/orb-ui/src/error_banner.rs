@@ -215,7 +215,8 @@ impl App {
     }
 
     /// Desenha o banner no topo (abaixo da barra de menu, quando há),
-    /// acima das janelas mas sem bloquear nada fora dele: sem backdrop,
+    /// acima do painel mas abaixo de dropdowns (Foreground) e sem cobrir
+    /// janelas (Middle: a janela sobe ao interagir); sem backdrop,
     /// sem roubar foco, sem engolir tecla. Fecha só no Fechar.
     pub fn error_banner_ui(&mut self, ctx: &Context) {
         let Some(message) = self.error().map(str::to_owned) else {
@@ -227,7 +228,7 @@ impl App {
         let top = content.min.y + if self.menu { MENU_H } else { 0.0 } + 8.0;
         let width = (content.width() - 24.0).max(120.0);
         let area = egui::Area::new(Id::unique("orb_error_banner"))
-            .order(Order::Tooltip)
+            .order(Order::Middle)
             .fixed_pos(egui::pos2(content.min.x + 12.0, top))
             .interactable(true);
         let mut outcome = BannerOutcome::default();

@@ -23,8 +23,8 @@ pub struct Opened {
 
 /// Reads and converts an `.rbs` song, keeping the file's `rbs` song.
 pub fn open_song(path: &Path) -> Result<Opened, String> {
-    let data =
-        orb_cli::fs::read(path).map_err(|e| format!("{}: cannot read: {e}", path.display()))?;
+    let data = orb_cli::fs::read(path)
+        .map_err(|e| format!("{}: não consegui ler: {e}", path.display()))?;
     open_bytes(&data, &path.display().to_string())
 }
 
@@ -32,9 +32,9 @@ pub fn open_song(path: &Path) -> Result<Opened, String> {
 pub fn open_bytes(data: &[u8], label: &str) -> Result<Opened, String> {
     if rbs::rb1x::is_1x(data) {
         let parsed = rbs::rb1x::Song1x::parse(data)
-            .map_err(|e| format!("{label}: not a valid ReBirth 1.x song: {e}"))?;
+            .map_err(|e| format!("{label}: não é uma música ReBirth 1.x válida: {e}"))?;
         let engine = orb_engine::load::convert_1x(&parsed)
-            .map_err(|e| format!("{label}: cannot load the song: {e}"))?;
+            .map_err(|e| format!("{label}: não consegui carregar a música: {e}"))?;
         let source = crate::document::source_of_1x(&engine, &parsed);
         let facts_1x = Some(SongFacts::of_1x(&parsed, &engine));
         return Ok(Opened {
@@ -44,10 +44,10 @@ pub fn open_bytes(data: &[u8], label: &str) -> Result<Opened, String> {
             file: data.to_vec(),
         });
     }
-    let source =
-        rbs::Song::parse(data).map_err(|e| format!("{label}: not a valid .rbs song: {e}"))?;
+    let source = rbs::Song::parse(data)
+        .map_err(|e| format!("{label}: não é uma música .rbs válida: {e}"))?;
     let engine = orb_engine::load::convert(&source)
-        .map_err(|e| format!("{label}: cannot load the song: {e:?}"))?;
+        .map_err(|e| format!("{label}: não consegui carregar a música: {e:?}"))?;
     Ok(Opened {
         engine,
         source,
@@ -79,17 +79,18 @@ pub const SPLASH: &str = "splash.jpg";
 /// The bytes of the embedded file `name` (case-insensitive, the first) of a recrypted mod. An
 /// error says why there are none (no such file, not a mod, not recrypted).
 pub fn mod_file(path: &Path, name: &str) -> Result<Vec<u8>, String> {
-    let bytes =
-        orb_cli::fs::read(path).map_err(|e| format!("{}: cannot read: {e}", path.display()))?;
-    let rbm = rbm::Rbm::parse(bytes).map_err(|e| format!("{}: not a mod: {e}", path.display()))?;
+    let bytes = orb_cli::fs::read(path)
+        .map_err(|e| format!("{}: não consegui ler: {e}", path.display()))?;
+    let rbm =
+        rbm::Rbm::parse(bytes).map_err(|e| format!("{}: não é um mod: {e}", path.display()))?;
     if rbm.find(name).is_none() {
-        return Err(format!("{}: the mod has no {name}", path.display()));
+        return Err(format!("{}: o mod não tem {name}", path.display()));
     }
     let table = rbm::KeyTable::embedded(&rbm)
         .filter(|t| rbm.slots_covered(t))
         .ok_or_else(|| {
             format!(
-                "{}: the mod is not recrypted for orb (`orb mod recrypt`); its {name} cannot be read",
+                "{}: o mod não está recifrado para o orb (`orb mod recrypt`); o {name} dele não pode ser lido",
                 path.display()
             )
         })?;
@@ -106,14 +107,15 @@ pub fn load_song(path: &Path) -> Result<Song, String> {
 pub fn mod_info(path: &Path) -> Result<rbm::Info, String> {
     // a mod of the web's picked folder not read yet: its INFO was read alone
     if let Some(info) = orb_cli::fs::lazy_info(path) {
-        return info.ok_or_else(|| format!("{}: not a mod with an INFO chunk", path.display()));
+        return info.ok_or_else(|| format!("{}: não é um mod com chunk INFO", path.display()));
     }
-    let bytes =
-        orb_cli::fs::read(path).map_err(|e| format!("{}: cannot read: {e}", path.display()))?;
-    let rbm = rbm::Rbm::parse(bytes).map_err(|e| format!("{}: not a mod: {e}", path.display()))?;
+    let bytes = orb_cli::fs::read(path)
+        .map_err(|e| format!("{}: não consegui ler: {e}", path.display()))?;
+    let rbm =
+        rbm::Rbm::parse(bytes).map_err(|e| format!("{}: não é um mod: {e}", path.display()))?;
     rbm.info()
         .cloned()
-        .ok_or_else(|| format!("{}: not a mod: it has no INFO chunk", path.display()))
+        .ok_or_else(|| format!("{}: não é um mod: não tem chunk INFO", path.display()))
 }
 
 /// The splash picture of the kit that plays, decoded (`App::mod_view`, Mods > Info); None when
@@ -158,7 +160,7 @@ impl ModDetails {
             ),
             orb_cli::mods::Kit::Mod(p) => {
                 let bytes = orb_cli::fs::read(p)
-                    .map_err(|e| format!("{}: cannot read: {e}", p.display()))?;
+                    .map_err(|e| format!("{}: não consegui ler: {e}", p.display()))?;
                 let name = p.file_name().map_or_else(
                     || p.display().to_string(),
                     |n| n.to_string_lossy().into_owned(),
@@ -176,11 +178,11 @@ impl ModDetails {
         folder: Option<String>,
     ) -> Result<Self, String> {
         let size = bytes.len() as u64;
-        let rbm = rbm::Rbm::parse(bytes).map_err(|e| format!("{file_name}: not a mod: {e}"))?;
+        let rbm = rbm::Rbm::parse(bytes).map_err(|e| format!("{file_name}: não é um mod: {e}"))?;
         let info = rbm
             .info()
             .cloned()
-            .ok_or_else(|| format!("{file_name}: not a mod: it has no INFO chunk"))?;
+            .ok_or_else(|| format!("{file_name}: não é um mod: não tem chunk INFO"))?;
         Ok(Self {
             name: info.name,
             version: info.version,
@@ -205,6 +207,6 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .and_then(|()| orb_cli::fs::rename(&tmp, path))
         .map_err(|e| {
             let _ = orb_cli::fs::remove_file(&tmp);
-            format!("{}: cannot write: {e}", path.display())
+            format!("{}: não consegui escrever: {e}", path.display())
         })
 }

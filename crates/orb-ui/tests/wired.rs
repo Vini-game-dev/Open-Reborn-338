@@ -1615,9 +1615,10 @@ fn a_paste_of_another_kind_or_of_no_pattern_changes_nothing() {
     h.app.command(Cmd::PastePattern);
     assert_eq!(h.take_log(), vec![]);
     assert_eq!(
-        h.app.status.as_deref(),
-        Some("The clipboard holds no pattern")
+        h.app.error(),
+        Some("A área de transferência não tem nenhum pattern")
     );
+    h.app.dismiss_error();
     // a 303 pattern does not paste into the 808 or the 909
     set_pattern(&mut h, 0, 0, &full_pattern(0, 1));
     select(&mut h, 0, 0);
@@ -1632,9 +1633,10 @@ fn a_paste_of_another_kind_or_of_no_pattern_changes_nothing() {
         let link = h.app.link.as_ref().unwrap();
         assert!(orb_ui::link::is_empty_pattern(r, link.pattern(r, 1)));
         assert_eq!(
-            h.app.status.as_deref(),
-            Some("The clipboard holds a 303 pattern")
+            h.app.error(),
+            Some("A área de transferência tem um pattern 303")
         );
+        h.app.dismiss_error();
     }
     // nor an 808 pattern into the 909
     select(&mut h, 2, 1);
@@ -1760,7 +1762,10 @@ fn duplicate_with_no_empty_pattern_left_sends_nothing() {
     assert_eq!(h.take_log(), vec![]);
     assert!(!h.app.doc.modified);
     assert_eq!(h.app.panel.rows[2].pattern, 3);
-    assert_eq!(h.app.status.as_deref(), Some("808: no empty pattern left"));
+    assert_eq!(
+        h.app.errors.front().map(String::as_str),
+        Some("808: nenhum pattern vazio restante")
+    );
     // the clipboard is Copy's only
     assert_eq!(h.app.clipboard.read(), None);
 }

@@ -2289,8 +2289,9 @@ had the guard first (`editor::guard`, task-201); the process side has it now:
   panic interrupted is no longer trusted. The host reactivating the instance
   (`OrbPlugin::activate_guarded`, itself guarded: a panic building the process side fails the
   activation instead of aborting) clears the latch with a fresh engine.
-- The editor's status line shows the fault ("Erro interno contido … desative e reative o
-  plugin na DAW") with or without the live MIDI output on, instead of unexplained silence.
+- The editor's single error banner shows the fault ("Erro interno contido … desative e
+  reative o plugin na DAW", once per fault count) with or without the live MIDI output on,
+  instead of unexplained silence; it is never the status line or the single's header.
 - The state's save and restore (`serialize_fields`/`deserialize_fields`) and `filter_state`
   are guarded the same way: a malformed saved state keeps the plugin safe and the editor shows
   the error, rather than aborting the DAW on project load.

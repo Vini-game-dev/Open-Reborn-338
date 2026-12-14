@@ -1074,7 +1074,7 @@ fn open_key(path: &Path) -> Result<KeySource, String> {
 /// so the user need not run `orb mod recrypt` first.
 pub fn load_kit(bytes: Vec<u8>) -> Result<(Kit, Arc<SampleSet>), String> {
     let sha256 = sha256_hex(&bytes);
-    let rbm = rbm::Rbm::parse(bytes.clone()).map_err(|e| format!("not a mod: {e}"))?;
+    let rbm = rbm::Rbm::parse(bytes.clone()).map_err(|e| format!("não é um mod: {e}"))?;
     if rbm.is_standard() {
         return Ok((Kit::Standard, rbm::standard::builtin_samples()));
     }
@@ -1082,9 +1082,9 @@ pub fn load_kit(bytes: Vec<u8>) -> Result<(Kit, Arc<SampleSet>), String> {
         Some(t) => t,
         None => {
             let dat_path = find_dat().ok_or(
-                "the mod is not recrypted (run `orb mod recrypt` on it once), and no \
-                 RB20FUL.DAT or CD image was found (set ORB_RB20FUL or put it next to \
-                 the mods)",
+                "o mod não está recifrado (rode `orb mod recrypt` nele uma vez), e nenhum \
+                 RB20FUL.DAT ou imagem de CD foi encontrado (defina ORB_RB20FUL ou ponha-o \
+                 junto dos mods)",
             )?;
             let mut key = open_key(&dat_path)?;
             rbm::KeyTable::read(&rbm, &mut key).map_err(|e| match e {

@@ -406,7 +406,7 @@ standalone app and the plugin; `crates/orb-ui/src/portable.rs`, `settings.rs`):
   a local `OpenRB-338.toml` exists (it is ignored, not deleted);
 - the crash logs, the plugin's log and its switch file `plugin.log` are in `logs\` there;
 - a folder that cannot be written (Program Files): the settings as read are used, the status
-  line says once `Settings cannot be saved in <folder>: <reason>`, and nothing goes per-user;
+  line says once `As configurações não podem ser salvas em <folder>: <reason>`, and nothing goes per-user;
 - every save goes through a temporary file and a rename, so the file is never half written;
 - upgrade: unzip the new zip over the folder; the settings in `OpenRB-338.toml` stay;
 - off: delete `OpenRB-338.portable`, and move `OpenRB-338.toml` to

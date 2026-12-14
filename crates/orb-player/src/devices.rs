@@ -119,11 +119,11 @@ pub fn host(driver: Option<&str>) -> Result<cpal::Host, Error> {
     let id = cpal::available_hosts()
         .into_iter()
         .find(|h| h.name() == name)
-        .ok_or_else(|| Error(format!("the audio driver {name} is not available")))?;
+        .ok_or_else(|| Error(format!("o driver de áudio {name} não está disponível")))?;
     if is_asio(Some(name)) {
         ASIO_USED.store(true, Ordering::SeqCst);
     }
-    cpal::host_from_id(id).map_err(|e| Error(format!("the audio driver {name}: {e}")))
+    cpal::host_from_id(id).map_err(|e| Error(format!("o driver de áudio {name}: {e}")))
 }
 
 /// A device's text id.
@@ -179,7 +179,7 @@ pub fn all_devices(host: &cpal::Host) -> Result<Vec<cpal::Device>, Error> {
     }
     let v: Vec<cpal::Device> = host
         .output_devices()
-        .map_err(|e| Error(format!("the output devices: {e}")))?
+        .map_err(|e| Error(format!("os dispositivos de saída: {e}")))?
         .collect();
     if asio {
         ASIO_DEVICES.with_borrow_mut(|c| *c = v.clone());
@@ -263,7 +263,7 @@ pub fn caps(driver: Option<&str>, device: Option<&str>) -> Result<Caps, Error> {
     };
     let configs: Vec<SupportedStreamConfigRange> = d
         .supported_output_configs()
-        .map_err(|e| Error(format!("the output configurations: {e}")))?
+        .map_err(|e| Error(format!("as configurações de saída: {e}")))?
         .collect();
     let spans: Vec<(u32, u32)> = configs
         .iter()

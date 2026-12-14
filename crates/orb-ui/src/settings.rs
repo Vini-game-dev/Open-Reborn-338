@@ -915,14 +915,17 @@ impl Settings {
                     s.portable = true;
                     return s;
                 }
-                Err(e) => format!("is damaged: {}", e.message().trim_end()),
+                Err(e) => format!("está danificado: {}", e.message().trim_end()),
             },
-            Err(e) => format!("cannot be read: {e}"),
+            Err(e) => format!("não pode ser lido: {e}"),
         };
         // Portable mode never falls back to the per-user file: defaults, and the file stays as
         // it is until a save.
         Self {
-            load_error: Some(format!("The settings file {} {problem}", file.display())),
+            load_error: Some(format!(
+                "O arquivo de configurações {} {problem}",
+                file.display()
+            )),
             file: Some(file),
             portable: true,
             ..Self::default()
@@ -1352,7 +1355,7 @@ impl Settings {
                     self.warned = true;
                     let dir = file.parent().unwrap_or(Path::new("."));
                     self.notice = Some(format!(
-                        "Settings cannot be saved in {}: {reason}",
+                        "As configurações não podem ser salvas em {}: {reason}",
                         dir.display()
                     ));
                 }
@@ -1363,7 +1366,9 @@ impl Settings {
     }
 
     fn save_to(&mut self, file: &Path) -> Result<(), String> {
-        let m = self.merged(file).map_err(|e| format!("cannot read: {e}"))?;
+        let m = self
+            .merged(file)
+            .map_err(|e| format!("não consegui ler: {e}"))?;
         let text = toml::to_string(&Stored {
             songs_dir: m.songs_dir.as_deref().and_then(storable),
             mods_dir: m.mods_dir.as_deref().and_then(storable),
@@ -1388,13 +1393,13 @@ impl Settings {
                 .collect(),
             midi: &m.midi,
         })
-        .map_err(|e| format!("cannot encode: {e}"))?;
+        .map_err(|e| format!("não consegui codificar: {e}"))?;
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)
-                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+                .map_err(|e| format!("não consegui criar {}: {e}", dir.display()))?;
         }
-        write_atomic(file, text.as_bytes()).map_err(|e| format!("cannot write: {e}"))?;
+        write_atomic(file, text.as_bytes()).map_err(|e| format!("não consegui escrever: {e}"))?;
         self.startup_sound = m.startup_sound;
         self.songs_dir = m.songs_dir.clone();
         self.mods_dir = m.mods_dir.clone();

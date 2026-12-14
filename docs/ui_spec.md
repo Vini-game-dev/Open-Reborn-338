@@ -1145,7 +1145,7 @@ read, and what it leaves out.
     egui-baseview both write it to the system clipboard), from the pattern's bytes as the
     link holds them (`Link::pattern`: 98 bytes for a 303, 194 for an 808 or a 909). A 303 tone
     no note name stands for (above 24, or above 12 with "up"; only a crafted file holds one)
-    is not copied: the status line says "303-1: A1 cannot be copied: step N: ...".
+    is not copied: the error banner says "303-1: A1 não pode ser copiado: step N: ...".
   - **Paste** gets the text from egui's Paste event (Ctrl/Cmd+V, the standalone's Edit menu), or
     reads the system clipboard directly (`Clipboard::System`, arboard) where egui gives no
     event: the plugin's Edit menu (egui-baseview reads the clipboard on a paste key only, which
@@ -1154,12 +1154,12 @@ read, and what it leaves out.
     until the standalone binary (`main.rs`) and the plugin's editor (`EditorApp`) switch it to
     the system's, so no test touches the real clipboard; two apps of a test share one memory
     clipboard (`tests/pattern_clipboard.rs`).
-  - **Refusals**: nothing is written, and the status line says "The clipboard holds no
-    pattern" (no JSON, or JSON that is neither a pattern document nor a bare pattern object:
+  - **Refusals**: nothing is written, and the error banner says "A área de transferência
+    não tem nenhum pattern" (no JSON, or JSON that is neither a pattern document nor a bare pattern object:
     the clipboard holds something else; the version 1 text of task-287 is such, the user's
-    decision of 2026-11-30: no compatibility), "The clipboard holds a 909 pattern" (a valid
+    decision of 2026-11-30: no compatibility), "A área de transferência tem um pattern 909" (a valid
     pattern of another device: a 303 pattern pastes into either 303 row, an 808 or a 909 only
-    into its own), or "The clipboard's pattern is not valid: <path>: <reason>" (another
+    into its own), or "O pattern da área de transferência não é válido: <path>: <reason>" (another
     schema version, a wrong device, an unknown key, a key written twice, a value out of range,
     not 16 steps). The check covers every value before the one `write_pattern` (with Undo, as
     before), so there is never a partial pattern.
@@ -1490,9 +1490,10 @@ is one more entry.
   - A pattern selected after a Duplicate (a click, in any row) makes its Undo leave the
     selection alone: it puts back only the copy's bytes.
   - The status line reports each command with the row and the pattern names: "909: A1
-    duplicated to A2", "909: pasted into A2", "909: no empty pattern left", "The
-    clipboard holds a 303 pattern", "The clipboard holds no pattern", "The clipboard's pattern
-    is not valid: <reason>" (section 16).
+    duplicated to A2", "909: pasted into A2". A clipboard refusal is an error, in the banner
+    in Portuguese (section 18.0): "A área de transferência tem um pattern 303", "A área de
+    transferência não tem nenhum pattern", "O pattern da área de transferência não é válido:
+    <reason>" (section 16).
 
 - **Initialize Song's question** (task-306, `App::init_song_ui`): a modal box like the
   unsaved-changes prompt, with the title line "Initialize Song from Pattern Mode", the original's
@@ -1784,6 +1785,9 @@ banner with `orb_ui::error_banner::draw_banner`).
   "Copiar" (the whole message to the clipboard; the banner stays) and
   "Fechar" (the next queued error then shows). It never dismisses itself
   and hides no cause.
+  - It sits above the panel (whose fit reserves its strip) but below
+    dropdowns and never over a window the user raises: its layer is
+    `Order::Middle`, popups are Foreground.
   - It is not modal: no backdrop, no focus steal, no swallowed key. The
     panel, the menu bar, the shortcuts and every other window keep working
     while it is open; a click outside, Escape, Enter and Space do not close
@@ -1808,8 +1812,22 @@ banner with `orb_ui::error_banner::draw_banner`).
   in the Mods folder, not recrypted or unreadable (including a demo that
   cannot be read), a Mods folder that cannot be read (Refresh List), an
   export that is refused or fails or stops, a settings file that cannot be
-  written, the audio output failures (launch and later), and in Live PA the
-  catalog fetch and MIDI port errors. Information (status line): Saved,
+  written (or, in portable mode, damaged or unreadable at load), samples
+  skipped on a song load (over the 16 MiB cap or undecodable), a Duplicate
+  with no empty pattern left, a web drop of the wrong kind or of a sample
+  with no instrument lane selected, the audio output failures (launch and
+  later), a mod or kit
+  download that fails, Radio Mode refusals (a style with no song, a pick
+  that opens nothing, the modified song kept at the loop end) and a
+  collection that cannot be read, a sample import that fails, clipboard
+  pattern refusals, an export with a wrong extension, a mod that is not
+  recrypted or has no demo song, the web autosave and GitHub-save
+  failures, the plugin's contained fault, and in Live PA the catalog
+  fetch, a song or sample that does not load, the mod-fallback warning,
+  MIDI port, map export/import, config-save and Rec errors and the enter
+  warning. The banner's own text is Portuguese;
+  an underlying cause from the OS, the network or the engine follows it as
+  detail. Information (status line): Saved,
   Exporting, Exported, Mod list refreshed, Live PA's status.
   Left as they are: the file browser's own error line, for what is wrong
   with the dialog's input, and the Mods > Info window's text about the mod
@@ -1820,7 +1838,10 @@ banner with `orb_ui::error_banner::draw_banner`).
   Recarregar/Copiar/Fechar (the autosave restore note included); a window
   that cannot open and a page that cannot start say so the same way. An
   unknown `?skin=` shows the page banner and dismisses itself after 5 s,
-  Modern loading underneath.
+  Modern loading underneath — its timer only hides its own text, never a
+  crash banner that replaced it. In Live PA a panic and a window that
+  cannot open take the same fatal path (crash log and native box natively,
+  the page banner on the web), never stderr or the console alone.
 
 #### 18.0.1 A panic: the crash log and the native box (task-157)
 
@@ -2854,8 +2875,8 @@ the keyboard are the standalone app's. What differs:
     opens, and if it is cancelled the item stays checked.
   - **The download dialog** shows the file's name, a progress bar and "N of M", with Cancel
     (and Esc). A failure stays in the dialog until Close (or Esc or Enter): no connection ("the
-    download failed (the browser is offline)"), a file the server has not got ("HTTP 404 ...
-    reload the page"), or a file that is not the index's (its size or SHA-256 differs; it is not
+    download falhou (o navegador está offline)"), a file the server has not got ("HTTP 404 ...
+    recarregue a página"), or a file that is not the index's (its size or SHA-256 differs; it is not
     used). A cancel closes the dialog and says so in the status line. In every case nothing
     changes: the song that plays plays on.
   - **The cache.** A downloaded file is kept in the browser's cache, keyed by its SHA-256, and

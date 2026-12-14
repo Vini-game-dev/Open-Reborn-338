@@ -1733,6 +1733,27 @@ fn the_mode_selector_takes_hits_under_the_error_banner_but_not_the_browser() {
     assert_eq!(h.params.mode(), Mode::Note, "the browser is open");
 }
 
+/// Item 3: o fault contido do plugin vai para o banner único (uma vez
+/// por contagem), nunca para a linha de status.
+#[test]
+fn a_contained_fault_goes_to_the_error_banner_once() {
+    let mut h = Harness::new(with("303_accent0"));
+    h.params.shared().set_process_faulted(true);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert_eq!(h.app.errors.len(), 1, "{:?}", h.app.errors);
+    let m = h.app.error().unwrap();
+    assert!(m.contains("Erro interno contido"), "{m}");
+    assert!(
+        !h.app
+            .status
+            .as_deref()
+            .is_some_and(|s| s.contains("Erro interno")),
+        "fora da linha de status: {:?}",
+        h.app.status
+    );
+}
+
 /// task-279: the plugin editor shows the About window with the copy-version button, and a click
 /// on it puts the version on the clipboard (`CopyText`, which egui-baseview writes).
 #[test]

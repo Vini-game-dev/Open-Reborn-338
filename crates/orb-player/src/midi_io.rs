@@ -71,7 +71,7 @@ impl MidiInputPort {
                     .ports()
                     .into_iter()
                     .find(|p| input.port_name(p).ok().as_deref() == Some(wanted))
-                    .ok_or_else(|| format!("MIDI input port {wanted:?} not found"))?;
+                    .ok_or_else(|| format!("porta de entrada MIDI {wanted:?} não encontrada"))?;
                 input
                     .connect(&port, virtual_name, mk_cb(tx), ())
                     .map_err(|e| e.to_string())?
@@ -121,8 +121,9 @@ fn open_virtual_input(
     _tx: Sender<MidiPacket>,
 ) -> Result<MidiInputConnection<()>, String> {
     Err(
-        "virtual MIDI input ports are not supported on this platform (on Windows install a \
-         loopback driver such as loopMIDI and set Options > MIDI > Input Port to its name)"
+        "portas virtuais de entrada MIDI não são suportadas nesta plataforma (no Windows \
+         instale um driver loopback como o loopMIDI e defina Options > MIDI > Input Port \
+         com o nome dele)"
             .to_string(),
     )
 }
@@ -154,7 +155,7 @@ impl MidiOutputPort {
                     .ports()
                     .into_iter()
                     .find(|p| output.port_name(p).ok().as_deref() == Some(wanted))
-                    .ok_or_else(|| format!("MIDI output port {wanted:?} not found"))?;
+                    .ok_or_else(|| format!("porta de saída MIDI {wanted:?} não encontrada"))?;
                 output
                     .connect(&port, virtual_name)
                     .map_err(|e| e.to_string())?
@@ -188,8 +189,9 @@ fn open_virtual_output(
     _virtual_name: &str,
 ) -> Result<MidiOutputConnection, String> {
     Err(
-        "virtual MIDI output ports are not supported on this platform (on Windows install a \
-         loopback driver such as loopMIDI and set Options > MIDI > Output Port to its name)"
+        "portas virtuais de saída MIDI não são suportadas nesta plataforma (no Windows \
+         instale um driver loopback como o loopMIDI e defina Options > MIDI > Output Port \
+         com o nome dele)"
             .to_string(),
     )
 }

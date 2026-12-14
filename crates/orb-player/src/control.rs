@@ -136,7 +136,7 @@ impl Controller {
         };
         if let Some(why) = s.failure() {
             if s.health().device_gone() {
-                let note = format!("Audio device {} was lost", s.device);
+                let note = format!("Dispositivo de áudio {} foi perdido", s.device);
                 self.release();
                 let mut ev = vec![Event::Note(note)];
                 ev.extend(self.open_chain(self.request.on_system_default()));
@@ -144,7 +144,7 @@ impl Controller {
             }
             if !self.stall_reported {
                 self.stall_reported = true;
-                return vec![Event::Error(format!("Audio output: {why}"))];
+                return vec![Event::Error(format!("Saída de áudio: {why}"))];
             }
             return Vec::new();
         }
@@ -215,7 +215,7 @@ impl Controller {
                 .is_some();
             if !there {
                 events.push(Event::Note(format!(
-                    "Audio device {} is not available; using System default",
+                    "Dispositivo de áudio {} não está disponível; usando o padrão do sistema",
                     d.name
                 )));
                 request = request.on_system_default();
@@ -227,7 +227,7 @@ impl Controller {
         };
         if request.is_default() {
             events.push(Event::Error(format!(
-                "Audio output: {first}; the panel runs without sound"
+                "Saída de áudio: {first}; o painel roda sem som"
             )));
             self.checked = Instant::now();
             return events;
@@ -235,10 +235,10 @@ impl Controller {
         self.request = Request::default();
         match self.try_open(&Request::default()) {
             Ok(()) => events.push(Event::Error(format!(
-                "Audio output: {first}; using the System default with the default settings"
+                "Saída de áudio: {first}; usando o padrão do sistema com as configurações padrão"
             ))),
             Err(e) => events.push(Event::Error(format!(
-                "Audio output: {first}; the default failed too ({e}); the panel runs without sound"
+                "Saída de áudio: {first}; o padrão também falhou ({e}); o painel roda sem som"
             ))),
         }
         self.checked = Instant::now();

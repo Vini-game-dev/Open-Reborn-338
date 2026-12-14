@@ -1030,8 +1030,8 @@ A local build with an index of rb-songs and rb-mods (5830 songs, 326 mods), serv
   random song (pushed an entry); Back opened the first song again, Forward the second.
   With the second song modified, Back showed the unsaved prompt; Cancel left the song open and
   the address back on its link.
-- `?song=songs%2Fnope.rbs`: the error banner "The link names a song that is not in the
-  collection: songs/nope.rbs", the link removed.
+- `?song=songs%2Fnope.rbs`: the error banner (in Portuguese since item 3: "O link nomeia
+  uma música que não está na coleção: songs/nope.rbs"), the link removed.
 - `?mod-demo=mods%2F030microdot.rbm` (round 0, now `?mod=`) opened its Demo.rbs (kit `030microdot.rbm`, Untitled).
 - The icons: the page's tags are the three above (the extension's tab group replaces the favicon
   with its own marker, so the tab itself could not be compared; the files are served and are the
@@ -1134,8 +1134,9 @@ does not have it.
   lists only the styles with at least one radio-ok song (`Index::radio_styles`, `All`
   always first, data-driven — a style appears when a song of it shows up). If the index
   lands and the current style has no playable song, the style falls back to `All styles`
-  with a status naming the style ("No {style} song in the collection: Radio Style reset
-  to All styles"); a pick failure likewise names the style. The current song keeps
+  with an error banner naming the style ("Nenhuma música {style} na coleção: o estilo do
+  Modo Rádio voltou para todos os estilos"); a pick failure likewise names the style, in
+  the banner. The current song keeps
   playing on a failed pick.
 - **Style counts** (index of 2026-12-11: 11508 songs, playable in the radio after the v3
   cataloging, unique songs by SHA-256, Elton Matic out): All styles 3786, Techno family
@@ -1144,8 +1145,8 @@ does not have it.
   Hip-Hop 7; Acid Techno and Other have no song and are not offered. The "Sem Estilo"
   residue is 6043 index rows (4032 playable rows) with no defensible signal left.
 - **A song edited while radio mode is on** is not replaced unasked: at its loop end the status
-  line says "Radio Mode keeps this song: it is modified. Save it, or turn Radio Mode off and on,
-  for the next one", and the song loops on. Once it is saved (not modified), the next loop end
+  error banner says "Modo Rádio manteve esta música: ela foi modificada. Salve, ou desligue
+  e ligue o Modo Rádio, para a próxima", and the song loops on. Once it is saved (not modified), the next loop end
   picks. This is the supervisor's default, which the user can change at review.
 - **Every open plays** (the user's review of 2026-11-30): while radio mode is on, any song that
   becomes the open document (Open..., Open from Collection..., Open Random from Collection, a
