@@ -536,6 +536,10 @@ pub struct App {
     pub(crate) kit_applied: String,
     /// A remote 707 kit downloading: (token, name, previous kit name).
     pub(crate) kit_pending: Option<(u64, String, String)>,
+    /// The kit whose restore (a saved song's kit, alternates missing)
+    /// was already tried this session: a failed or alternate-less
+    /// download is not retried every frame.
+    pub(crate) kit_restore_tried: String,
     /// The kit index's failure was already told on the status line.
     pub(crate) kit_index_error_shown: bool,
     /// No background kit index (embedding and tests).
@@ -714,6 +718,7 @@ impl App {
             mod_downloads: Default::default(),
             kit_applied,
             kit_pending: None,
+            kit_restore_tried: String::new(),
             kit_index_error_shown: false,
             kit_library_off: false,
         }
@@ -1388,8 +1393,18 @@ impl App {
             && self.panel.sampler_kit_name() != self.kit_applied
         {
             self.kit_applied = self.panel.sampler_kit_name().to_string();
+            self.kit_restore_tried.clear();
+        }
+        // …but a song saved before the alternate samples (or with lanes
+        // skipped over the cap) carries the kit's name without the kit
+        // whole: restore it — embedded at once, remote by download
+        // (the cache first) — so the kit persists whole on the next
+        // save/autosave and the ALT steps play the alternate samples.
+        if kits.is_empty() && self.kit_pending.is_none() && self.menu && !self.kit_library_off {
+            self.kit_restore();
         }
         for kit in kits {
+            self.kit_restore_tried.clear();
             // The embedded kit replaces every lane; "User" keeps the lanes
             // as they are (the name alone changed); a remote kit downloads
             // by itself and applies when it lands.
@@ -1411,6 +1426,65 @@ impl App {
         }
         self.kit_poll();
         self.studio_poll();
+    }
+
+    /// Restore the panel's named kit when the song did not carry it
+    /// whole (lanes or alternate samples missing): the embedded kit
+    /// loads at once, a remote kit downloads (cache first, verified).
+    /// "User" and a whole kit are left alone; a kit already tried is
+    /// not retried (its download failed, or the index's kit has no
+    /// alternates) until the user chooses a kit by hand.
+    fn kit_restore(&mut self) {
+        // only a kit the song actually names: an empty name is the
+        // inferred default/User, and an old song stays as it was
+        if self.panel.sampler_kit.is_empty() {
+            return;
+        }
+        let name = self.panel.sampler_kit_name().to_string();
+        if name == "User" || name == self.kit_restore_tried {
+            return;
+        }
+        let lanes_whole = self.panel.sampler_samples.iter().all(|s| s.is_some());
+        if let Some(def) = crate::default_kit::kit_by_name(&name) {
+            if lanes_whole && (def.alt.is_empty() || self.panel.sampler_alt_complete()) {
+                return;
+            }
+            self.load_kit(def);
+            self.status = Some(format!("Kit {name} restaurado na 707"));
+            return;
+        }
+        if lanes_whole && self.panel.sampler_alt_complete() {
+            return;
+        }
+        match crate::kit_library::request_kit(&name) {
+            Some(token) => {
+                self.kit_restore_tried = name.clone();
+                self.kit_pending = Some((token, name.clone(), name.clone()));
+                self.status = Some(format!("Baixando kit {name}…"));
+            }
+            None => {
+                // the index may still be downloading: wait for it
+                // before deciding the kit is really absent
+                if crate::kit_library::index_loaded() {
+                    self.kit_restore_tried = name;
+                }
+            }
+        }
+    }
+
+    /// One slot's wave to the player: lane 0..=10, alternate 11..=14,
+    /// `None` empties the slot.
+    pub(crate) fn studio_sample_done(
+        &mut self,
+        lane: usize,
+        wave: Option<orb_engine::studio::audio_file::Wave>,
+    ) {
+        if let Some(link) = &mut self.link {
+            link.send_extension(orb_player::Command::StudioSample {
+                lane: lane as u8,
+                wave: wave.map(Box::new),
+            });
+        }
     }
 
     /// A lane's LOAD button: the file dialog, then the decode worker (the import's limits
@@ -1580,6 +1654,12 @@ impl App {
                     format,
                     bytes,
                 });
+                // the lane is the user's now: its kit alternate goes,
+                // so an ALT step is the strong hit of the user's sample
+                if let Some(slot) = orb_engine::studio::sampler::alt_index(lane) {
+                    self.panel.sampler_alt_samples[slot] = None;
+                    self.studio_sample_done(11 + slot, None);
+                }
             } else {
                 self.status = Some(format!(
                     "{name}: the song's samples are over the 16 MiB cap; lane {} stays empty",
@@ -1606,7 +1686,8 @@ impl App {
         self.load_kit(&crate::default_kit::KITS[0]);
     }
 
-    /// An embedded kit onto the panel: every lane replaced, decoded into
+    /// An embedded kit onto the panel: every lane and alternate
+    /// replaced (a kit with no alternates empties them), decoded into
     /// the player (the kit bar's LOAD of a whole kit).
     pub(crate) fn load_kit(&mut self, def: &crate::default_kit::KitDef) {
         self.panel.sampler_kit = def.name.to_string();
@@ -1615,6 +1696,10 @@ impl App {
         self.sampler_decode = None;
         for (lane, sample) in def.samples() {
             self.panel.sampler_samples[lane] = Some(sample);
+        }
+        self.panel.sampler_alt_samples = std::array::from_fn(|_| None);
+        for (slot, sample) in def.alt_samples() {
+            self.panel.sampler_alt_samples[slot] = Some(sample);
         }
         for &(lane, name, bytes) in def.lanes {
             match orb_engine::studio::audio_file::Wave::decode(bytes) {
@@ -1626,6 +1711,26 @@ impl App {
                     ));
                 }
             }
+        }
+        for slot in 0..4 {
+            let wave = def
+                .alt
+                .iter()
+                .find(|(s, _, _)| *s == slot)
+                .and_then(|&(_, name, bytes)| {
+                    match orb_engine::studio::audio_file::Wave::decode(bytes) {
+                        Ok(wave) => Some(wave),
+                        Err(e) => {
+                            self.panel.sampler_alt_samples[slot] = None;
+                            self.status = Some(format!(
+                                "the kit's {name} could not be decoded ({e}); \
+                                 its alternate stays empty"
+                            ));
+                            None
+                        }
+                    }
+                });
+            self.studio_sample_done(11 + slot, wave);
         }
         // post the kit's waves at once, without moving the mark: left in the
         // backlog, the next frame's sync would flush them and delay the first
@@ -1663,7 +1768,8 @@ impl App {
         }
     }
 
-    /// A downloaded kit onto the panel: every lane replaced, decoded
+    /// A downloaded kit onto the panel: every lane and alternate
+    /// replaced (a kit with no alternates empties them), decoded
     /// into the player (the remote twin of [`App::load_kit`]).
     fn load_downloaded_kit(&mut self, download: crate::kit_library::KitDownload) {
         self.panel.sampler_kit = download.name.clone();
@@ -1680,6 +1786,24 @@ impl App {
                     self.status = Some(format!(
                         "o sample da lane {} não decodificou ({e}); a lane ficou vazia",
                         lane + 1
+                    ));
+                }
+            }
+        }
+        self.panel.sampler_alt_samples = std::array::from_fn(|_| None);
+        for slot in 0..4 {
+            self.studio_sample_done(11 + slot, None);
+        }
+        for (slot, sample) in download.alt_samples {
+            let wave = orb_engine::studio::audio_file::Wave::decode(&sample.bytes);
+            self.panel.sampler_alt_samples[slot] = Some(sample);
+            match wave {
+                Ok(wave) => self.studio_sample_done(11 + slot, Some(wave)),
+                Err(e) => {
+                    self.panel.sampler_alt_samples[slot] = None;
+                    self.status = Some(format!(
+                        "o sample alternado {} não decodificou ({e}); ficou vazio",
+                        slot + 1
                     ));
                 }
             }

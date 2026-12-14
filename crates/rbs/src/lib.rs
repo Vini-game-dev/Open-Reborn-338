@@ -1458,6 +1458,13 @@ pub const SMPL_PATTERNS_LEN: usize = 32 * 194;
 pub const SMPL_PARAMS_LEN: usize = 33;
 /// The 3-M4T1C's lanes in the `SMPL` chunk: one per instrument (AC has none).
 pub const SMPL_LANES: usize = 11;
+/// The 707's alternate-sound lanes (SMPL v5): BD, SD, RS and CP carry a
+/// second sample (BD2/SD2/RS2/CP2 of the kits) that an ALT step (value 2,
+/// 4 with flam) plays instead of the lane's own. The values are lane
+/// indices into the 11; the alt samples ride in this order.
+pub const SMPL_ALT_LANES: [usize; 4] = [0, 1, 5, 6];
+/// How many alternate samples a song can carry.
+pub const SMPL_ALT_COUNT: usize = 4;
 
 /// One 3-M4T1C lane's sample in the fork's `SMPL` chunk: the file name, its
 /// format (the extension, lower-case: wav, mp3, flac...) and the original
@@ -1682,6 +1689,11 @@ impl SmplPatternExt {
 /// 79-byte [`SmplPatternExt`] per pattern (last step, shuffle, scale, flam
 /// type, sub-step). A v1 file reads with the extension defaulted, and a file
 /// whose extension is all-default writes back as v1, byte-identical.
+/// Version 5 appends the four alternate samples (BD2/SD2/RS2/CP2, in
+/// [`SMPL_ALT_LANES`] order, the lanes' entry form) after the kit name:
+/// an ALT step plays the alternate sample. A v1-v4 file reads with no
+/// alternate samples (an ALT step is then the strong hit it always was),
+/// and a file with none writes back as v1-v4, byte-identical.
 /// Version 3 appends the 707 song section after the extension: a `u16`
 /// little-endian event count, then that many 7-byte [`SmplSongEvent`]s (bar,
 /// kind, a, b), sorted by bar: the 707's pattern and parameter events and the
@@ -1704,6 +1716,10 @@ pub struct Smpl {
     /// The kit's name (SMPL v4, the 707 row's kit bar): empty for a v1-v3
     /// file, and an empty name writes back as v1-v3, byte-identical.
     pub kit: String,
+    /// The alternate samples (SMPL v5), in [`SMPL_ALT_LANES`] order:
+    /// all `None` for a v1-v4 file, and all-`None` writes back as
+    /// v1-v4, byte-identical.
+    pub alt: [Option<SmplLane>; SMPL_ALT_COUNT],
 }
 
 impl Smpl {
@@ -1716,6 +1732,9 @@ impl Smpl {
     /// The version written when the kit name is present (appended after the
     /// song section as a length-prefixed string).
     pub const VERSION_V4: u16 = 4;
+    /// The version written when an alternate sample is present (the four
+    /// alt entries appended after the kit name).
+    pub const VERSION_V5: u16 = 5;
 
     fn parse(c: &RawChunk) -> Result<Self, Error> {
         let body = c.body;
@@ -1724,7 +1743,7 @@ impl Smpl {
             return err("SMPL", start, "chunk too short for patterns and params");
         }
         let version = u16::from_le_bytes(body[..2].try_into().unwrap());
-        if !(Self::VERSION..=Self::VERSION_V4).contains(&version) {
+        if !(Self::VERSION..=Self::VERSION_V5).contains(&version) {
             return err("SMPL", start, "unsupported version");
         }
         let mut patterns = [0u8; SMPL_PATTERNS_LEN];
@@ -1808,8 +1827,16 @@ impl Smpl {
         }
         // Version 4 appends the kit's name after the song section.
         let mut kit = String::new();
-        if version == Self::VERSION_V4 {
+        if version >= Self::VERSION_V4 {
             kit = text(body, &mut off, "SMPL", start)?;
+        }
+        // Version 5 appends the four alternate samples after the kit name,
+        // in the lanes' entry form.
+        let mut alt: [Option<SmplLane>; SMPL_ALT_COUNT] = Default::default();
+        if version == Self::VERSION_V5 {
+            for lane in alt.iter_mut() {
+                *lane = lane_entry(body, &mut off, start)?;
+            }
         }
         if off != body.len() {
             return err("SMPL", start, "trailing bytes after the lanes");
@@ -1821,6 +1848,7 @@ impl Smpl {
             ext,
             song,
             kit,
+            alt,
         })
     }
 
@@ -1831,7 +1859,10 @@ impl Smpl {
         let v2 = self.ext.iter().any(|e| *e != SmplPatternExt::default());
         let v3 = !self.song.is_empty();
         let v4 = !self.kit.is_empty();
-        let version = if v4 {
+        let v5 = self.alt.iter().any(|l| l.is_some());
+        let version = if v5 {
+            Self::VERSION_V5
+        } else if v4 {
             Self::VERSION_V4
         } else if v3 {
             Self::VERSION_V3
@@ -1855,12 +1886,12 @@ impl Smpl {
                 }
             }
         }
-        if v2 || v3 || v4 {
+        if v2 || v3 || v4 || v5 {
             for e in &self.ext {
                 out.extend_from_slice(&e.to_bytes());
             }
         }
-        if v3 || v4 {
+        if v3 || v4 || v5 {
             let mut song = self.song.clone();
             song.sort_by_key(|e| e.bar);
             if song.len() > SMPL_SONG_MAX_EVENTS {
@@ -1871,11 +1902,65 @@ impl Smpl {
                 out.extend_from_slice(&e.to_bytes());
             }
         }
-        if v4 {
+        if v4 || v5 {
             put_len_text(&mut out, &self.kit, "SMPL")?;
+        }
+        if v5 {
+            for lane in &self.alt {
+                put_lane_entry(&mut out, lane)?;
+            }
         }
         Ok(out)
     }
+}
+
+/// One lane entry of the `SMPL` chunk at `off`: a `u8` present flag and,
+/// when present, name, format and the sample bytes (the alt section's
+/// entries; the 11 lanes parse inline above, as they always did).
+fn lane_entry(body: &[u8], off: &mut usize, start: usize) -> Result<Option<SmplLane>, Error> {
+    if body.len() < *off + 1 {
+        return err("SMPL", start, "lane entry overruns the chunk");
+    }
+    let present = body[*off];
+    *off += 1;
+    match present {
+        0 => Ok(None),
+        1 => {
+            let name = text(body, off, "SMPL", start)?;
+            let format = text(body, off, "SMPL", start)?;
+            if body.len() < *off + 4 {
+                return err("SMPL", start, "lane bytes overrun the chunk");
+            }
+            let len = u32::from_le_bytes(body[*off..*off + 4].try_into().unwrap()) as usize;
+            *off += 4;
+            if body.len() < *off + len {
+                return err("SMPL", start, "lane bytes overrun the chunk");
+            }
+            let lane = SmplLane {
+                name,
+                format,
+                bytes: body[*off..*off + len].to_vec(),
+            };
+            *off += len;
+            Ok(Some(lane))
+        }
+        f => err("SMPL", start, format!("unknown lane flag {f}")),
+    }
+}
+
+/// One lane entry written (the alt section's; the 11 lanes write inline).
+fn put_lane_entry(out: &mut Vec<u8>, lane: &Option<SmplLane>) -> Result<(), Error> {
+    match lane {
+        None => out.push(0),
+        Some(lane) => {
+            out.push(1);
+            put_len_text(out, &lane.name, "SMPL")?;
+            put_len_text(out, &lane.format, "SMPL")?;
+            out.extend_from_slice(&(lane.bytes.len() as u32).to_le_bytes());
+            out.extend_from_slice(&lane.bytes);
+        }
+    }
+    Ok(())
 }
 
 /// A length-prefixed string in a fork chunk: a `u8` length + UTF-8 bytes.
@@ -2732,6 +2817,7 @@ mod tests {
             ext: [SmplPatternExt::default(); 32],
             song: Vec::new(),
             kit: String::new(),
+            alt: Default::default(),
         }
     }
 
@@ -2799,6 +2885,42 @@ mod tests {
         let old_bytes = old.write().unwrap();
         assert!(old_bytes.len() < bytes.len());
         assert_eq!(Song::parse(&old_bytes).unwrap().write().unwrap(), old_bytes);
+    }
+
+    #[test]
+    fn smpl_v5_round_trips_the_alt_samples_and_none_stays_old() {
+        let mut song = Song::parse(&silent()).unwrap();
+        let mut smpl = smpl_sample();
+        smpl.kit = "Techno 1A 01".into();
+        smpl.alt[0] = Some(SmplLane {
+            name: "BD2.aif".into(),
+            format: "aif".into(),
+            bytes: vec![5, 6, 7, 8],
+        });
+        smpl.alt[3] = Some(SmplLane {
+            name: "CP2.aif".into(),
+            format: "aif".into(),
+            bytes: vec![9, 9],
+        });
+        song.smpl = Some(smpl);
+        let bytes = song.write().unwrap();
+        let back = Song::parse(&bytes).unwrap();
+        assert_eq!(back.smpl, song.smpl);
+        assert_eq!(
+            back.smpl.as_ref().unwrap().alt[0].as_ref().unwrap().name,
+            "BD2.aif"
+        );
+        assert_eq!(back.write().unwrap(), bytes);
+        // no alt sample: the old version, byte-identical to before v5
+        let mut old = Song::parse(&silent()).unwrap();
+        let mut smpl = smpl_sample();
+        smpl.kit = "Techno 1A 01".into();
+        old.smpl = Some(smpl);
+        let old_bytes = old.write().unwrap();
+        assert!(old_bytes.len() < bytes.len());
+        let back = Song::parse(&old_bytes).unwrap();
+        assert!(back.smpl.as_ref().unwrap().alt.iter().all(|l| l.is_none()));
+        assert_eq!(back.write().unwrap(), old_bytes);
     }
 
     #[test]

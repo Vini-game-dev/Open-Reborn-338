@@ -99,6 +99,10 @@ pub const KIT: [(usize, &str, &[u8]); 11] = [
 pub struct KitDef {
     pub name: &'static str,
     pub lanes: &'static [(usize, &'static str, &'static [u8])],
+    /// The alternate samples (BD2/SD2/RS2/CP2), (alt slot, name, bytes)
+    /// in `rbs::SMPL_ALT_LANES` order; empty for the default kit, whose
+    /// ALT steps stay the strong hit.
+    pub alt: &'static [(usize, &'static str, &'static [u8])],
 }
 
 const TECHNO_01: [(usize, &str, &[u8]); 11] = [
@@ -333,28 +337,125 @@ const DRUM_AND_BASS_01: [(usize, &str, &[u8]); 11] = [
     ),
 ];
 
+const TECHNO_01_ALT: [(usize, &str, &[u8]); 4] = [
+    (
+        0,
+        "BD2.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/BD2.aif"),
+    ),
+    (
+        1,
+        "SD2.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/SD2.aif"),
+    ),
+    (
+        2,
+        "RS2.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/RS2.aif"),
+    ),
+    (
+        3,
+        "CP2.aif",
+        include_bytes!("../../../assets/samples/kits/techno-01/CP2.aif"),
+    ),
+];
+
+const HARD_TECHNO_01_ALT: [(usize, &str, &[u8]); 4] = [
+    (
+        0,
+        "BD2.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/BD2.aif"),
+    ),
+    (
+        1,
+        "SD2.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/SD2.aif"),
+    ),
+    (
+        2,
+        "RS2.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/RS2.aif"),
+    ),
+    (
+        3,
+        "CP2.aif",
+        include_bytes!("../../../assets/samples/kits/hard-techno-01/CP2.aif"),
+    ),
+];
+
+const SCHRANZ_01_ALT: [(usize, &str, &[u8]); 4] = [
+    (
+        0,
+        "BD2.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/BD2.aif"),
+    ),
+    (
+        1,
+        "SD2.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/SD2.aif"),
+    ),
+    (
+        2,
+        "RS2.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/RS2.aif"),
+    ),
+    (
+        3,
+        "CP2.aif",
+        include_bytes!("../../../assets/samples/kits/schranz-01/CP2.aif"),
+    ),
+];
+
+const DRUM_AND_BASS_01_ALT: [(usize, &str, &[u8]); 4] = [
+    (
+        0,
+        "BD2.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/BD2.aif"),
+    ),
+    (
+        1,
+        "SD2.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/SD2.aif"),
+    ),
+    (
+        2,
+        "RS2.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/RS2.aif"),
+    ),
+    (
+        3,
+        "CP2.aif",
+        include_bytes!("../../../assets/samples/kits/drum-and-bass-01/CP2.aif"),
+    ),
+];
+
 /// Every embedded kit, in kit-bar order (append-only; names mirror
 /// `model::SAMPLER_KITS` before "User").
 pub const KITS: &[KitDef] = &[
     KitDef {
         name: "Kit Padrão 01",
         lanes: &KIT,
+        alt: &[],
     },
     KitDef {
         name: "Techno 01",
         lanes: &TECHNO_01,
+        alt: &TECHNO_01_ALT,
     },
     KitDef {
         name: "Hard Techno 01",
         lanes: &HARD_TECHNO_01,
+        alt: &HARD_TECHNO_01_ALT,
     },
     KitDef {
         name: "Schranz 01",
         lanes: &SCHRANZ_01,
+        alt: &SCHRANZ_01_ALT,
     },
     KitDef {
         name: "Drum and Bass 01",
         lanes: &DRUM_AND_BASS_01,
+        alt: &DRUM_AND_BASS_01_ALT,
     },
 ];
 
@@ -367,24 +468,34 @@ pub fn kit_by_name(name: &str) -> Option<&'static KitDef> {
 impl KitDef {
     /// The kit as the panel's lane map: (lane, [`SampleRef`]).
     pub fn samples(&self) -> Vec<(usize, SampleRef)> {
-        self.lanes
-            .iter()
-            .map(|(lane, name, bytes)| {
-                (
-                    *lane,
-                    SampleRef {
-                        name: (*name).into(),
-                        format: name
-                            .rsplit('.')
-                            .next()
-                            .unwrap_or("wav")
-                            .to_ascii_lowercase(),
-                        bytes: Arc::new(bytes.to_vec()),
-                    },
-                )
-            })
-            .collect()
+        sample_refs(self.lanes)
     }
+
+    /// The kit's alternate samples as the panel's alt map:
+    /// (alt slot, [`SampleRef`]).
+    pub fn alt_samples(&self) -> Vec<(usize, SampleRef)> {
+        sample_refs(self.alt)
+    }
+}
+
+fn sample_refs(lanes: &[(usize, &'static str, &'static [u8])]) -> Vec<(usize, SampleRef)> {
+    lanes
+        .iter()
+        .map(|(lane, name, bytes)| {
+            (
+                *lane,
+                SampleRef {
+                    name: (*name).into(),
+                    format: name
+                        .rsplit('.')
+                        .next()
+                        .unwrap_or("wav")
+                        .to_ascii_lowercase(),
+                    bytes: Arc::new(bytes.to_vec()),
+                },
+            )
+        })
+        .collect()
 }
 
 /// The default kit as the panel's lane map: (lane, [`SampleRef`]).
@@ -464,9 +575,29 @@ mod tests {
                 assert!(!wave.frames.is_empty(), "{} {name}", kit.name);
                 total += bytes.len();
             }
+            // the alternate samples: the style kits carry BD2/SD2/RS2/CP2
+            // whole (the ALT step's sound), the default kit none
+            if kit.name == "Kit Padrão 01" {
+                assert!(kit.alt.is_empty(), "{}", kit.name);
+            } else {
+                assert_eq!(kit.alt.len(), 4, "{}", kit.name);
+            }
+            for (i, (slot, name, bytes)) in kit.alt.iter().enumerate() {
+                assert_eq!(*slot, i, "{} {name}", kit.name);
+                assert!(
+                    seen.insert(bytes),
+                    "{} {name} duplicates another lane",
+                    kit.name
+                );
+                let wave =
+                    Wave::decode(bytes).unwrap_or_else(|e| panic!("{} {name}: {e}", kit.name));
+                assert!(!wave.frames.is_empty(), "{} {name}", kit.name);
+                total += bytes.len();
+            }
             assert!(total <= crate::model::SAMPLE_TOTAL_CAP, "{}", kit.name);
             assert_eq!(kit_by_name(kit.name).unwrap().name, kit.name);
             assert_eq!(kit.samples().len(), 11);
+            assert_eq!(kit.alt_samples().len(), kit.alt.len());
         }
         assert!(kit_by_name("User").is_none());
     }

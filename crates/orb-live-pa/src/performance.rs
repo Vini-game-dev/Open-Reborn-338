@@ -114,18 +114,10 @@ impl Instance {
             .map_err(|e| format!("{title}: a música foi recusada ({e:?})"))?;
         self.loaded_generation = l.open_generation();
         let studio_load = self.studio.from_song(&mut self.panel, &source);
-        // every lane: the new song's wave, or empty — a previous song's
-        // sample must never leak into this one
-        let mut waves: Vec<Option<orb_engine::studio::audio_file::Wave>> = (0
-            ..orb_engine::studio::sampler::LANES)
-            .map(|_| None)
-            .collect();
+        // every slot (lanes 0..=10, alternates 11..=14): the new
+        // song's wave, or empty — a previous song's sample must never
+        // leak into this one
         for (lane, wave) in studio_load.waves {
-            if lane < waves.len() {
-                waves[lane] = Some(wave);
-            }
-        }
-        for (lane, wave) in waves.into_iter().enumerate() {
             self.send_extension(Command::StudioSample {
                 lane: lane as u8,
                 wave: wave.map(Box::new),
@@ -261,6 +253,9 @@ pub struct PerfMode {
     kit_applied: [String; 2],
     /// Each instance's remote kit downloading: (token, name, previous).
     kit_pending: [Option<(u64, String, String)>; 2],
+    /// Each instance's kit whose restore was already tried (the
+    /// standalone's `kit_restore_tried`, per instance).
+    kit_restore_tried: [String; 2],
     last_snap: [Snapshot; 2],
     pending: Option<Pending>,
     last_correction_bar: Option<u32>,
@@ -304,6 +299,7 @@ impl PerfMode {
                 orb_ui::model::SAMPLER_KITS[0].to_string(),
             ],
             kit_pending: [None, None],
+            kit_restore_tried: [String::new(), String::new()],
             last_snap: [Snapshot::default(), Snapshot::default()],
             pending: None,
             last_correction_bar: None,
@@ -1006,13 +1002,24 @@ impl PerfMode {
         }
         for (id, kit) in kit_loads {
             let i = id.index();
+            self.kit_restore_tried[i].clear();
             if let Some(def) = orb_ui::default_kit::kit_by_name(&kit) {
                 self.kit_pending[i] = None;
+                // clear first: two big kits never share the SMPL cap
+                self.clear_kit_samples(id);
                 for (lane, sample) in def.samples() {
                     let name = sample.name.clone();
                     let format = sample.format.clone();
                     let bytes = (*sample.bytes).clone();
                     if let Err(e) = self.load_lane_sample(id, lane, name, format, bytes) {
+                        statuses.push(e);
+                    }
+                }
+                for (slot, sample) in def.alt_samples() {
+                    let bytes = (*sample.bytes).clone();
+                    if let Err(e) =
+                        self.load_alt_sample(id, slot, sample.name, sample.format, bytes)
+                    {
                         statuses.push(e);
                     }
                 }
@@ -1047,6 +1054,16 @@ impl PerfMode {
                 && self.instances[i].panel.sampler_kit_name() != self.kit_applied[i]
             {
                 self.kit_applied[i] = self.instances[i].panel.sampler_kit_name().to_string();
+                self.kit_restore_tried[i].clear();
+            }
+            // a song saved before the alternate samples carries the
+            // kit's name without the kit whole: restore it (embedded
+            // at once, remote by download), as the standalone does
+            if self.kit_library_on
+                && self.kit_pending[i].is_none()
+                && let Some(status) = self.kit_restore(id)
+            {
+                statuses.push(status);
             }
             let Some((token, name, previous)) = self.kit_pending[i].clone() else {
                 continue;
@@ -1058,11 +1075,19 @@ impl PerfMode {
             match result {
                 Ok(download) => {
                     // clear first: two big kits never share the SMPL cap
-                    self.instance(id).panel.sampler_samples = std::array::from_fn(|_| None);
+                    self.clear_kit_samples(id);
                     for (lane, sample) in download.samples {
                         let bytes = (*sample.bytes).clone();
                         if let Err(e) =
                             self.load_lane_sample(id, lane, sample.name, sample.format, bytes)
+                        {
+                            statuses.push(e);
+                        }
+                    }
+                    for (slot, sample) in download.alt_samples {
+                        let bytes = (*sample.bytes).clone();
+                        if let Err(e) =
+                            self.load_alt_sample(id, slot, sample.name, sample.format, bytes)
                         {
                             statuses.push(e);
                         }
@@ -1212,9 +1237,122 @@ impl PerfMode {
             lane: lane as u8,
             wave: Some(Box::new(wave)),
         });
+        // the lane's kit alternate goes with the kit (a kit apply
+        // loads its alternates after its lanes)
+        if let Some(slot) = orb_engine::studio::sampler::alt_index(lane) {
+            inst.panel.sampler_alt_samples[slot] = None;
+            inst.send_extension(Command::StudioSample {
+                lane: 11 + slot as u8,
+                wave: None,
+            });
+        }
         let settings = inst.studio.settings(&inst.panel);
         inst.send_extension(Command::StudioSettings(Box::new(settings)));
         Ok(())
+    }
+
+    /// Empty an instance's lanes and alternates, panel and engine:
+    /// a kit apply starts from nothing, so two big kits never share
+    /// the SMPL cap and no alternate of the old kit survives.
+    fn clear_kit_samples(&mut self, id: InstanceId) {
+        let inst = self.instance(id);
+        inst.panel.sampler_samples = std::array::from_fn(|_| None);
+        inst.panel.sampler_alt_samples = std::array::from_fn(|_| None);
+        for lane in 0..15u8 {
+            inst.send_extension(Command::StudioSample { lane, wave: None });
+        }
+    }
+
+    /// Load an alternate sample into alt slot `slot` (a kit apply).
+    pub fn load_alt_sample(
+        &mut self,
+        id: InstanceId,
+        slot: usize,
+        name: String,
+        format: String,
+        bytes: Vec<u8>,
+    ) -> Result<(), String> {
+        let wave = orb_engine::studio::audio_file::Wave::decode(&bytes)
+            .map_err(|e| format!("{name}: {e}"))?;
+        let inst = self.instance(id);
+        if slot >= inst.panel.sampler_alt_samples.len() {
+            return Err("alternate da 707 inválido".into());
+        }
+        if !inst.panel.sampler_can_add(bytes.len()) {
+            return Err(format!(
+                "{name}: samples acima do limite de 16 MiB; alternate fica vazio"
+            ));
+        }
+        inst.panel.sampler_alt_samples[slot] = Some(orb_ui::model::SampleRef {
+            name,
+            format,
+            bytes: Arc::new(bytes),
+        });
+        inst.send_extension(Command::StudioSample {
+            lane: 11 + slot as u8,
+            wave: Some(Box::new(wave)),
+        });
+        Ok(())
+    }
+
+    /// Restore an instance's named kit when the song did not carry it
+    /// whole (the standalone's `kit_restore`, per instance).
+    fn kit_restore(&mut self, id: InstanceId) -> Option<String> {
+        let i = id.index();
+        if self.instances[i].panel.sampler_kit.is_empty() {
+            return None;
+        }
+        let name = self.instances[i].panel.sampler_kit_name().to_string();
+        if name == "User" || name == self.kit_restore_tried[i] {
+            return None;
+        }
+        let panel = &self.instances[i].panel;
+        let lanes_whole = panel.sampler_samples.iter().all(|s| s.is_some());
+        let alt_whole = panel.sampler_alt_complete();
+        if let Some(def) = orb_ui::default_kit::kit_by_name(&name) {
+            if lanes_whole && (def.alt.is_empty() || alt_whole) {
+                return None;
+            }
+            self.clear_kit_samples(id);
+            let mut statuses = Vec::new();
+            for (lane, sample) in def.samples() {
+                let bytes = (*sample.bytes).clone();
+                if let Err(e) = self.load_lane_sample(id, lane, sample.name, sample.format, bytes) {
+                    statuses.push(e);
+                }
+            }
+            for (slot, sample) in def.alt_samples() {
+                let bytes = (*sample.bytes).clone();
+                if let Err(e) = self.load_alt_sample(id, slot, sample.name, sample.format, bytes) {
+                    statuses.push(e);
+                }
+            }
+            self.instance(id).panel.sampler_kit = name.clone();
+            self.kit_applied[i] = name.clone();
+            if let Some(e) = statuses.into_iter().next() {
+                return Some(e);
+            }
+            return Some(format!(
+                "Instância {} · Kit {name} restaurado na 707",
+                id.name()
+            ));
+        }
+        if lanes_whole && alt_whole {
+            return None;
+        }
+        match orb_ui::kit_library::request_kit(&name) {
+            Some(token) => {
+                self.kit_restore_tried[i] = name.clone();
+                self.kit_pending[i] = Some((token, name.clone(), name.clone()));
+                Some(format!("Instância {} · Baixando kit {name}…", id.name()))
+            }
+            None => {
+                if orb_ui::kit_library::index_loaded() {
+                    self.kit_restore_tried[i] = name;
+                }
+                None
+            }
+        }
     }
 }
 

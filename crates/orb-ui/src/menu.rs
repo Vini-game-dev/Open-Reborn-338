@@ -903,7 +903,7 @@ impl App {
         self.bitcrush = studio.bitcrush;
         let skipped = studio_load.skipped;
         for (lane, wave) in studio_load.waves {
-            self.studio_wave_done(lane, wave);
+            self.studio_sample_done(lane, wave);
         }
         if !skipped.is_empty() {
             self.status = Some(format!(
