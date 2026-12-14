@@ -31,7 +31,7 @@ const RETRY_EVERY: Duration = Duration::from_secs(2);
 pub enum Event {
     /// A change that is not an error: the status line.
     Note(String),
-    /// A failure: the error box.
+    /// A failure: the error banner.
     Error(String),
 }
 
@@ -44,7 +44,7 @@ pub struct Controller {
     request: Request,
     /// When the default device or a retry was looked at last.
     checked: Instant,
-    /// A stall was reported already: one error box per stream.
+    /// A stall was reported already: one error banner per stream.
     stall_reported: bool,
     /// The DJ mix (P3): pushed to the live slot whenever it changes, and
     /// re-pushed when a rebuilt stream brings a new slot.

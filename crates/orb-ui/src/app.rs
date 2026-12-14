@@ -25,6 +25,7 @@ use egui::{
 use crate::art;
 use crate::browser::{Browser, Mode, Poll};
 use crate::document::Document;
+use crate::error_banner::BANNER_H;
 use crate::keys::KeyMode;
 use crate::layout::{PANEL_H, PANEL_W};
 use crate::link::Link;
@@ -85,13 +86,16 @@ pub const STATUS_H: f32 = 22.0;
 /// there is no desk margin for the bar to overlay) shrinks by the same
 /// strip, so the bar never covers the bottom row (the 707's steps and
 /// buttons). Without a status line the plugin keeps its exact fit.
-pub fn rack_areas(win: Rect, menu: bool, plugin: bool, status: bool) -> (Rect, Rect) {
+pub fn rack_areas(win: Rect, menu: bool, plugin: bool, status: bool, banner: bool) -> (Rect, Rect) {
     let mut avail = win;
     if menu {
         avail.min.y += MENU_H;
     }
     if status {
         avail.max.y -= STATUS_H;
+    }
+    if banner {
+        avail.min.y += BANNER_H;
     }
     let mut area = if plugin {
         crate::embed::panel_area(win)
@@ -100,6 +104,9 @@ pub fn rack_areas(win: Rect, menu: bool, plugin: bool, status: bool) -> (Rect, R
     };
     if plugin && status {
         area.max.y -= STATUS_H;
+    }
+    if plugin && banner {
+        area.min.y += BANNER_H;
     }
     (avail, area)
 }
@@ -279,11 +286,12 @@ pub struct App {
     /// Whether a song has settled yet; until then the "previous kit" of the startup sound's
     /// rule is none and the first song's mod plays (task-099).
     pub(crate) settled: bool,
-    /// The errors not closed yet: the first is in the message box (`App::error_box_ui`, task-130),
-    /// the rest wait for it.
+    /// Os erros não fechados: o primeiro está no banner (`App::error_banner_ui`),
+    /// o resto espera na fila.
     pub errors: std::collections::VecDeque<String>,
-    /// How many times each kind of repeating error was notified (`App::notify`).
-    pub(crate) notified: std::collections::HashMap<String, u32>,
+    /// Por tipo de erro repetido (`App::notify`): quantas vezes veio e o
+    /// texto que está no banner, para atualizar no lugar sem empilhar.
+    pub(crate) notified: std::collections::HashMap<String, (u32, String)>,
     /// The audio stream's health (None: no stream), checked every frame: a lost device or a
     /// stall is reported once (`App::check_audio`), as in `orb-play` (task-139).
     #[cfg(not(target_arch = "wasm32"))]
@@ -297,17 +305,15 @@ pub struct App {
     #[cfg(not(target_arch = "wasm32"))]
     pub midi: Option<crate::midi::MidiRuntime>,
     audio_reported: bool,
-    /// Where the box's OK button was drawn last (`App::error_ok_rect`).
-    pub(crate) error_ok: Option<Rect>,
-    /// The errors of the action running, shown as one box when it ends (`App::action`).
+    /// Os erros da ação em curso, mostrados num banner só no fim (`App::action`).
     pub(crate) batch: Option<Vec<String>>,
-    /// Where its close button was drawn last (`App::error_close_rect`).
+    /// Onde o Fechar do banner foi desenhado por último.
     pub(crate) error_close: Option<Rect>,
-    /// Where the whole box was drawn last (`App::error_box_rect`).
-    pub(crate) error_box: Option<Rect>,
-    /// Where its Copy button was drawn last (`App::error_copy_rect`).
+    /// Onde o banner inteiro foi desenhado por último.
+    pub(crate) error_banner: Option<Rect>,
+    /// Onde o Copiar do banner foi desenhado por último.
     pub(crate) error_copy: Option<Rect>,
-    /// Where its message text was drawn last (`App::error_text_rect`).
+    /// Onde o texto do banner foi desenhado por último.
     pub(crate) error_text: Option<Rect>,
     /// What was done, shown at the bottom of the window ("Saved ...").
     pub status: Option<String>,
@@ -595,10 +601,9 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             midi: None,
             audio_reported: false,
-            error_ok: None,
             batch: None,
             error_close: None,
-            error_box: None,
+            error_banner: None,
             error_copy: None,
             error_text: None,
             status: None,
@@ -1090,13 +1095,14 @@ impl App {
     /// The focus mode's double-click: in the rack, a double-click on a row's plate opens
     /// that row alone; in focus, any double-click closes it again (the back button does
     /// too). Only a skin that focuses opens it (the classic's bitmaps cannot split);
-    /// a plugin never focuses, and neither does a frame with a browser, a prompt or
-    /// an error box open. A double-click on a control, a step strip or an instrument
+    /// a plugin never focuses, and neither does a frame with a browser or a prompt
+    /// open (the error banner blocks nothing). A double-click on a control, a step strip or
+    /// an instrument
     /// hit area operates it instead: the 909's steps cycle on rapid clicks, and that
     /// must not yank the row into focus. A double-click is also two clicks: the row
     /// takes the focus and the controls under it act as usual.
     fn focus_toggle(&mut self, ui: &Ui, view: &View, layout: &Layout, skin: &Arc<dyn Skin>) {
-        if self.is_plugin() || self.browser.is_some() || self.asking() || self.error_open() {
+        if self.is_plugin() || self.browser.is_some() || self.asking() {
             return;
         }
         let double = ui.input(|i| {
@@ -1274,7 +1280,7 @@ impl App {
         let mode = b.mode();
         let mods_dir = self.settings.mods_dir.clone();
         let poll = b.show(ctx, &mut self.settings);
-        // a failed settings write (the recent-folder note, "Use as ... folder"): the box
+        // a failed settings write (the recent-folder note, "Use as ... folder"): the banner
         let failures = b.take_failures();
         self.fail_many(failures);
         // the browser's "Use as mods folder" (task-101)
@@ -1303,8 +1309,8 @@ impl App {
         }
     }
 
-    /// The line at the bottom of the window: what was done. Errors are not here, they are in
-    /// the message box (`App::error_box_ui`).
+    /// A linha embaixo da janela: o que foi feito. Erro não fica aqui,
+    /// fica no banner (`App::error_banner_ui`).
     fn status_bar(&mut self, ui: &Ui) {
         let Some(text) = &self.status else {
             return;
@@ -1320,8 +1326,9 @@ impl App {
             egui::FontId::proportional(12.0),
             Color32::from_rgb(0xb8, 0xd8, 0xc0),
         );
-        // Clicks in the browser, the prompt or the box over it do not dismiss it.
-        let blocked = self.browser.is_some() || self.asking() || self.error_open();
+        // Clique no browser ou no prompt por cima não dispensa; clique no
+        // banner também não (outra camada, checada abaixo).
+        let blocked = self.browser.is_some() || self.asking();
         // nor does a click on a window or menu over the bar (task-235): the click's layer
         // must be the panel's
         let clicked = ui.input(|i| i.pointer.any_click().then(|| i.pointer.interact_pos()));
@@ -2296,7 +2303,7 @@ impl App {
         }
     }
 
-    /// Reports once, in the message box, that the sound has stopped for good (the rule of
+    /// Reports once, in the error banner, that the sound has stopped for good (the rule of
     /// `orb_player::output::Health`); a transient stream error that the sound survives is only
     /// logged by the stream. It runs on every frame, so a device lost while the UI is idle is
     /// reported on the next frame it repaints.
@@ -2323,7 +2330,7 @@ impl App {
     }
 
     /// The web page's audio (task-172, `docs/web.md`): the worklet's errors (a malformed
-    /// message, a panic of its module) are shown once, in the message box; its output is silent
+    /// message, a panic of its module) are shown once, in the error banner; its output is silent
     /// from then on.
     #[cfg(target_arch = "wasm32")]
     fn check_audio(&mut self, _ctx: &egui::Context) {
@@ -2369,6 +2376,7 @@ impl App {
             self.menu,
             self.is_plugin(),
             self.status.is_some(),
+            self.error_open(),
         );
         let ppp = ui.ctx().pixels_per_point();
         // the classic theme shows the classic skin
@@ -2444,15 +2452,16 @@ impl App {
         crate::backdrop::paint(ui, avail, &view, layout.size);
         self.panel.held = None;
 
-        // While the file browser, the prompt or the error box is open the panel takes no keys
+        // Com o browser ou o prompt abertos o painel não recebe tecla nem
+        // clique; o banner de erro não bloqueia nada
         // and no clicks of its own.
         if self.is_plugin() {
             // a plugin's editor has no keyboard at all (task-201): the host keeps its keys
             self.holds.clear();
-            if self.browser.is_none() && !self.asking() && !self.error_open() {
+            if self.browser.is_none() && !self.asking() {
                 self.focus_click(ui, &view, layout);
             }
-        } else if self.browser.is_none() && !self.asking() && !self.error_open() {
+        } else if self.browser.is_none() && !self.asking() {
             // a shortcut does what its menu item does (the web's File > Open is the browser's
             // picker, task-172)
             if shortcuts::consume(ui, &shortcuts::NEW) {
@@ -2524,7 +2533,7 @@ impl App {
         #[cfg(feature = "rack-modular")]
         self.rack_menu_hits.clear();
         #[cfg(feature = "rack-modular")]
-        if self.focus.is_none() && self.browser.is_none() && !self.asking() && !self.error_open() {
+        if self.focus.is_none() && self.browser.is_none() && !self.asking() {
             self.rack_background_input(ui, &view, layout);
         }
         // While the MIDI Clock is followed, the tempo knob is locked (D8): the clock owns
@@ -2698,8 +2707,8 @@ impl App {
         self.embed_focused_section();
         self.status_bar(ui);
         let ctx = ui.ctx().clone();
-        // before everything that takes keys, which it takes away (the box is drawn above all)
-        self.error_box_ui(&ctx);
+        // o banner de erro: não-modal, não bloqueia nada fora dele
+        self.error_banner_ui(&ctx);
         if self.menu {
             self.menu_bar(ui);
         }

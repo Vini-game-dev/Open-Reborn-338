@@ -14,7 +14,7 @@
 //! app sends 0xF8 pulses and Start/Stop/Continue to, so other Reborn 338 instances (or any MIDI
 //! Clock slave) follow this one's tempo and transport.
 //!
-//! Errors are strings an error box can show (no panic): a missing port, a failed open, a port
+//! Errors are strings an error banner can show (no panic): a missing port, a failed open, a port
 //! that disappears. Development without MIDI hardware: virtual ports and `sendmidi`/`receivemidi`.
 
 use crossbeam_channel::{Receiver, Sender, bounded};

@@ -176,6 +176,7 @@ impl Harness {
             self.app.menu,
             self.app.is_plugin(),
             self.app.status.is_some(),
+            self.app.error_open(),
         );
         let size = self.app.skin().layout().size;
         let view = if self.app.is_plugin() {

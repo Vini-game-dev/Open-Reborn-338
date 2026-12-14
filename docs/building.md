@@ -352,7 +352,7 @@ ASIO is a trademark and software of Steinberg Media Technologies GmbH.
   the ASIO devices by loading each driver in turn, and ASIO loads one driver at a time, so
   while a stream holds a driver the window lists the devices of the last enumeration
   (`orb_player::devices::all_devices`). A driver that fails to open (busy, or it refuses the
-  rate) shows the error box and the output falls back to the defaults, as for any driver.
+  rate) shows the error banner and the output falls back to the defaults, as for any driver.
 - **ASIO4ALL hangs the process at exit when its panel is open (round 2, 2026-11-24).** The user
   closed OpenRB-338 with ASIO4ALL's configuration window open (opened from the driver's own tray
   icon, which lives in our process); the window went, the process stayed, "Not Responding", with
@@ -402,7 +402,7 @@ standalone app and the plugin; `crates/orb-ui/src/portable.rs`, `settings.rs`):
   `OpenRB-338.toml`. Present, it is used as it is, read and written there, the per-user file
   never touched; absent (the first start), the per-user settings (with the `ui.toml` fallback)
   are written into it at the start, and it is used from then on; a file that does not parse is
-  an error box and the defaults, never a fallback. Marker absent: the per-user file, even when
+  an error banner and the defaults, never a fallback. Marker absent: the per-user file, even when
   a local `OpenRB-338.toml` exists (it is ignored, not deleted);
 - the crash logs, the plugin's log and its switch file `plugin.log` are in `logs\` there;
 - a folder that cannot be written (Program Files): the settings as read are used, the status
@@ -501,7 +501,7 @@ work as ever.
 `OpenRB-338 --help` (also `-h`) prints `usage: OpenRB-338 [SONG]` and exits 0; a bad option or
 value prints the same and exits 2. `SONG` (one, a path with spaces is one argument) is an RBS 4.x
 or ReBirth 1.x song; one that does not open starts the app on a new song with the error in the
-message box, as File > Open reports it. An argument `-psn_...` (Finder on old macOS) is ignored.
+error banner, as File > Open reports it. An argument `-psn_...` (Finder on old macOS) is ignored.
 The parser is `parse_args` in `crates/orb-ui/src/main.rs` (unit tests there and in
 `crates/orb-ui/tests/cli_args.rs`); `orb`'s is the clap definition in `crates/orb-cli/src/main.rs`
 (`hide = true` on `Compare`; `crates/orb-cli/tests/compare.rs`).
@@ -1096,7 +1096,7 @@ program that started it (`cmd`, PowerShell) with `AttachConsole` and points stdo
 open and the audio error show in a terminal. Still lost: `cmd` and PowerShell do not wait for a
 GUI program, so the prompt comes back at once and the text appears over it (`start /wait
 OpenRB-338.exe`, or `| more`, waits); started from the Start menu or Explorer, the text goes
-nowhere (the errors that matter also show in the app's message box). `--screenshot OUT.png`
+nowhere (the errors that matter also show in the app's error banner). `--screenshot OUT.png`
 writes a file and is not affected.
 
 **The icon and the version resource** (Windows targets only). `assets/app_icon.ico` is the
@@ -1602,7 +1602,7 @@ device is reported and the loop continues). So orb does not stop at an error:
 `HostUnavailable` and `StreamInvalidated`. Every other error kind (`Xrun`, `RealtimeDenied`,
 `DeviceChanged` and `DeviceBusy` too) never fails on its own; it fails the stream only when the
 data callback then stays silent for 500 ms. A silent stop with no error reported at all is not
-detected. `orb-play` then ends with the reason; OpenRB-338 shows it once in the message box. The
+detected. `orb-play` then ends with the reason; OpenRB-338 shows it once in the error banner. The
 UI checks on every frame it repaints (during playback), so a device lost while it is idle is
 reported on the next frame. Errors are logged at most once per second, with a count; the count
 held back at the end of a burst is logged by the poller (`orb-play`, the UI) a second later.

@@ -471,7 +471,7 @@ from the desktop app is in `docs/ui_spec.md` section 26.
 - **Settings** are the TOML text of the native file under the `localStorage` key
   `/OpenRB-338/OpenRB-338.toml` (`settings.rs`: `read_text`, `write_atomic`).
 - **A panic** goes to eframe's handler (`console.error` with the message and the stack), then to
-  orb-ui's hook, which logs a line with the version and shows the page's error box
+  orb-ui's hook, which logs a line with the version and shows the page's error banner
   (`#orb-error`) with the message and a Reload button. The module is dead after it (wasm32
   aborts). `?debug-panic` in the page's URL panics in the first frame (the box's check).
 - **For checks.** `window.orbState()` (from the module's `state()`) returns what the last frame
@@ -563,7 +563,7 @@ inputs:
 - Export of Calm (5 min 18 s): WAV and FLAC download, equal to `orb render`'s files
   (`54560491...`, 56013828 bytes; `01991887...`, 19594661 bytes). FLAC export took 7.2 s; the
   longest frame during it was 70 ms (before the encoding was stepped: one 5.8 s frame).
-- Settings (theme, Mods folder) were there after a reload. `?debug-panic`: the error box, the
+- Settings (theme, Mods folder) were there after a reload. `?debug-panic`: the error banner, the
   console has the message, the stack and the version line.
 
 ### 7.2 The user's review (Brave, 2026-11-27) and its fixes, checked in Brave via the extension (it reports itself as Chrome 157)
@@ -917,7 +917,7 @@ Cmd+Shift+O as well (the user saw the file picker in Firefox); `shortcuts::consu
 a shortcut without Shift while Shift is held, and the app checks `OPEN_COLLECTION` first.
 
 Checked in Chrome 2026-11-27 (macOS, a local build of the page without an index, so Open
-Collection... shows its "index.json: HTTP 404" error box, which proves the command ran):
+Collection... shows its "index.json: HTTP 404" error banner, which proves the command ran):
 Cmd+Shift+O raised that box and clicked no file input; Cmd+O clicked the song input (`.rbs`)
 and no box. The keys were sent by the extension's key action, so the check covers what the page
 receives, not the browser's own menu bindings (Chrome has Cmd+Shift+O as Bookmark Manager; the
@@ -1006,7 +1006,7 @@ The user's requests of 2026-11-27 for the page. Code: `crates/orb-ui/src/web.rs`
     for a song that resolves to a mod. A demo song's link stays `?mod=M` whatever the kit does.
   - **Loading a link** opens the song once the index is read (`App::web_collection_read`). A
     path the index does not list, a song or mod it could not read, a mod with no demo song, or
-    an index that failed to load shows a message in the error box, the link is removed and the
+    an index that failed to load shows a message in the error banner, the link is removed and the
     page is usable.
 - **Tests.** `collection.rs` (`random_picks_only_songs_that_can_open_and_not_the_open_one`,
   `links_parse_and_write`, `the_index_finds_a_song_and_a_mod_by_path`), `shortcuts.rs` (`an_extra_alt_or_shift_is_not_the_plain_shortcut`,
@@ -1030,7 +1030,7 @@ A local build with an index of rb-songs and rb-mods (5830 songs, 326 mods), serv
   random song (pushed an entry); Back opened the first song again, Forward the second.
   With the second song modified, Back showed the unsaved prompt; Cancel left the song open and
   the address back on its link.
-- `?song=songs%2Fnope.rbs`: the error box "The link names a song that is not in the
+- `?song=songs%2Fnope.rbs`: the error banner "The link names a song that is not in the
   collection: songs/nope.rbs", the link removed.
 - `?mod-demo=mods%2F030microdot.rbm` (round 0, now `?mod=`) opened its Demo.rbs (kit `030microdot.rbm`, Untitled).
 - The icons: the page's tags are the three above (the extension's tab group replaces the favicon
@@ -1182,7 +1182,7 @@ does not have it.
   address while the index loads. Browsers keep the audio suspended until a gesture, so the song
   is queued to play (as the startup sound is, section 4) and plays at the first tap or click;
   until the audio runs, the status line says "Radio Mode: tap anywhere to start"
-  (`Radio::hint`). An index that cannot be read shows the error box. A link with `radio=true`
+  (`Radio::hint`). An index that cannot be read shows the error banner. A link with `radio=true`
   and a bad song path shows the link's message and radio mode is on with the page's own song.
 - **Stop** only stops: no loop end passes, so nothing is picked until Play. Opening a song by
   hand (Open, Open from Collection, a drop, Back) keeps radio mode on; its own loop end

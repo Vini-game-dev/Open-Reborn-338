@@ -6,7 +6,7 @@
 //!   the texts come from [`crate::shortcuts`]; a song that was never saved goes to Save As), Save
 //!   As, Info ([`crate::info`]), Export loop as audio file, Export Standard .rbs (the song as a
 //!   plain ReBirth file, every fork chunk stripped). The browser (task-046) returns paths only; the
-//!   writes happen here and their errors are shown in the message box ([`crate::error_box`]).
+//!   writes happen here and their errors are shown in the error banner ([`crate::error_banner`]).
 //! - **Edit**: Undo (one level), Cut, Copy, Paste, Duplicate and Clear Pattern on the focused
 //!   pattern editor's pattern, else on the focused row's selected pattern ([`App::undo`],
 //!   [`App::copy_pattern`], [`App::paste_pattern`], [`App::duplicate_pattern`],
@@ -566,7 +566,7 @@ impl App {
     /// Mods > Refresh List: [`App::refresh_mods`], then the result on the status line, as the
     /// export reports its end: "Mod list refreshed: N mods in <folder> (+a, -b)" with what
     /// changed against the previous list (by file), or a read error of the folder in the
-    /// message box. The scan is synchronous and fast, so there is no "in progress" line.
+    /// error banner. The scan is synchronous and fast, so there is no "in progress" line.
     pub fn refresh_mods_reported(&mut self) {
         self.action(|s| s.refresh_mods_reported_now());
     }
@@ -777,7 +777,7 @@ impl App {
     }
 
     /// Opens the song at `path` in the player, replacing the document; a failure goes to the
-    /// message box and leaves the song open as it was.
+    /// error banner and leaves the song open as it was.
     pub fn open_now(&mut self, path: &Path) {
         self.action(|s| s.open_now_inner(path));
     }
@@ -969,7 +969,7 @@ impl App {
     /// Opens the `Demo.rbs` of the mod file `mod_path` as a song that was never saved
     /// (Untitled, so Save goes to Save As and never writes into the mod), on that mod. The
     /// load is [`App::adopt_as`]'s: the player stops the playing song, and a demo the node pool
-    /// refuses opens nothing. A failure goes to the message box.
+    /// refuses opens nothing. A failure goes to the error banner.
     pub fn open_demo_now(&mut self, mod_path: &Path) {
         self.action(|s| s.open_demo_inner(mod_path));
     }
@@ -1176,7 +1176,7 @@ impl App {
 
     /// Exports the song as a standard `.rbs` to `path`: an export, so the
     /// song's file and its modified flag do not change. An error is shown in
-    /// the message box and nothing else changes.
+    /// the error banner and nothing else changes.
     pub fn export_standard_rbs_to(&mut self, path: &Path) {
         self.action(|s| s.export_standard_rbs_to_inner(path));
     }
@@ -1218,7 +1218,7 @@ impl App {
     }
 
     /// Writes the song to `path`; it becomes the song's file and the song is no longer modified.
-    /// An error is shown in the message box and nothing else changes.
+    /// An error is shown in the error banner and nothing else changes.
     pub fn save_to(&mut self, path: &Path) {
         self.action(|s| s.save_to_inner(path));
     }
@@ -2663,7 +2663,7 @@ impl App {
         let mut cmd: Option<Cmd> = None;
         // the Edit menu's places are this frame's only: none while it is closed
         self.edit_items.clear();
-        let enabled = !self.browsing() && !self.prompting() && !self.error_open();
+        let enabled = !self.browsing() && !self.prompting();
         egui::Panel::top("orb_menu")
             .exact_size(MENU_H)
             .show(ui, |ui| {

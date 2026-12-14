@@ -16,8 +16,8 @@
 //! - **Audio** in an AudioWorklet ([`orb_player::web::WebOutput`] and
 //!   [`orb_player::remote::Player`], docs/web.md sections 1 to 6), at 44100 Hz.
 //! - **A panic** logs to the console (eframe's handler, then [`install_panic_hook`]'s line) and
-//!   shows the page's error box (the `#orb-error` element of `web/index.html`); the module is dead
-//!   after it (wasm32 aborts), so the box offers a reload.
+//!   shows the page's error banner (the `#orb-error` element of `web/index.html`, a top strip, not
+//!   a modal); the module is dead after it (wasm32 aborts), so it offers Recarregar.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -1033,18 +1033,19 @@ pub fn write_target(what: SaveFor, target: &SaveTarget, bytes: Vec<u8>) {
 
 // ---- the panic hook --------------------------------------------------------------------------
 
-/// The text of the page's error box after a panic (as the native box's, `crash::box_text`,
+/// The text of the page's error banner after a panic (as the native box's, `crash::box_text`,
 /// without the crash log: the console has the message and the stack).
-pub fn box_text(message: &str, location: Option<&str>) -> String {
+pub fn banner_text(message: &str, location: Option<&str>) -> String {
     let at = location.map(|l| format!(" ({l})")).unwrap_or_default();
     format!(
-        "Reborn 338 stopped because of an internal error. The browser's console has the \
-         details.\n\n{message}{at}\n\nUnsaved changes were lost. Reload the page to start again."
+        "O Reborn 338 parou por um erro interno. O console do navegador tem os \
+         detalhes.\n\n{message}{at}\n\nRecarregue a página para começar de novo; \
+         sem link na URL, o autosave tenta restaurar a música em edição."
     )
 }
 
-/// Shows `text` in the page's error box (the `#orb-error` element with its `#orb-error-text`).
-fn show_error_box(text: &str) {
+/// Shows `text` in the page's error banner (the `#orb-error` element with its `#orb-error-text`).
+fn show_error_banner(text: &str) {
     let Some(doc) = document() else {
         return;
     };
@@ -1056,8 +1057,8 @@ fn show_error_box(text: &str) {
     }
 }
 
-/// Hides the page's error box (the `#orb-error` element's `shown` class).
-fn hide_error_box() {
+/// Hides the page's error banner (the `#orb-error` element's `shown` class).
+fn hide_error_banner() {
     let Some(doc) = document() else {
         return;
     };
@@ -1066,14 +1067,14 @@ fn hide_error_box() {
     }
 }
 
-/// How long the unknown-`?skin=` error box stays up before dismissing
+/// How long the unknown-`?skin=` error banner stays up before dismissing
 /// itself: long enough to read, then the page is Modern underneath — no click
 /// needed. Only the skin error dismisses itself; a panic's box stays until
 /// Reload, because the app has stopped.
 const SKIN_ERROR_DISMISS_MS: i32 = 5_000;
 
 /// Chains a hook to the one installed before (eframe's, which logs the message and the stack to
-/// the console): it logs the version and shows the page's error box. `version` is the About
+/// the console): it logs the version and shows the page's error banner. `version` is the About
 /// box's.
 pub fn install_panic_hook(version: &'static str) {
     let before = std::panic::take_hook();
@@ -1093,7 +1094,7 @@ pub fn install_panic_hook(version: &'static str) {
             )
             .into(),
         );
-        show_error_box(&box_text(&message, location.as_deref()));
+        show_error_banner(&banner_text(&message, location.as_deref()));
     }));
 }
 
@@ -1179,7 +1180,7 @@ thread_local! {
 
 /// Starts the page: the panel on `canvas`, the audio with the worklet module at `worklet_url`
 /// (relative to the page, so any sub-path works). The page's query `?debug-panic` panics in the
-/// first frame on purpose (the error box's test, as the native `--debug-panic-window`).
+/// first frame on purpose (the error banner's test, as the native `--debug-panic-window`).
 #[cfg(feature = "app")]
 pub async fn start(canvas: web_sys::HtmlCanvasElement, worklet_url: &str) -> Result<(), JsValue> {
     use std::sync::Arc;
@@ -1213,14 +1214,14 @@ pub async fn start(canvas: web_sys::HtmlCanvasElement, worklet_url: &str) -> Res
                 .into(),
             );
             // an unknown skin is a visible error, not a silent fall back to
-            // Modern: the page's error box says so, and the app still loads
+            // Modern: the page's error banner says so, and the app still loads
             // Modern below; the box dismisses itself, no click needed
-            show_error_box(&format!(
-                "?skin={v} is not a skin. Use ?skin=modern, ?skin=classic or \
-                 ?skin=classic-modern. Loading Modern."
+            show_error_banner(&format!(
+                "?skin={v} não é uma skin. Use ?skin=modern, ?skin=classic ou \
+                 ?skin=classic-modern. Carregando a Modern."
             ));
             if let Some(w) = window() {
-                let hide = Closure::once_into_js(hide_error_box);
+                let hide = Closure::once_into_js(hide_error_banner);
                 let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(
                     hide.unchecked_ref(),
                     SKIN_ERROR_DISMISS_MS,
@@ -2406,7 +2407,7 @@ impl crate::app::App {
     }
 
     /// The memory path of the random song ([`web_open_random`]); none, with the reason in the
-    /// status line or the error box, when the index is not ready or no song can open.
+    /// status line or the error banner, when the index is not ready or no song can open.
     fn web_random_pick(&mut self) -> Option<PathBuf> {
         match COLLECTION.with_borrow(|c| c.clone()) {
             CollectionState::Ready(..) => {}

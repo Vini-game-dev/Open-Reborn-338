@@ -179,6 +179,10 @@ pub struct LiveApp {
     phone: bool,
     tap: orb_player::live::TapTempo,
     status: Option<String>,
+    /// Erros no banner único (o mesmo desenho do standalone/web/plugin,
+    /// `orb_ui::error_banner`): o primeiro visível, o resto na fila.
+    /// Status é só informação; erro não se esconde na linha de status.
+    errors: std::collections::VecDeque<String>,
     frames: u64,
     #[cfg(not(target_arch = "wasm32"))]
     demo_loaded: bool,
@@ -208,6 +212,8 @@ impl LiveApp {
         perf.enable_kit_library();
         #[allow(unused_mut)]
         let mut status = None;
+        #[allow(unused_mut)]
+        let mut errors: std::collections::VecDeque<String> = Default::default();
         let base = data_dir();
         #[cfg(not(target_arch = "wasm32"))]
         let config_path = base.join("learn.json");
@@ -225,7 +231,7 @@ impl LiveApp {
             perf.rig.focus_instance = config.focus.min(1);
             perf.set_master(InstanceId::from_index(config.master.min(1)));
             if let Err(e) = perf.enter(Some(builtin_samples())) {
-                status = Some(e);
+                errors.push_back(e);
             }
             if status.is_none() {
                 status = perf.enter_warning.take();
@@ -273,6 +279,7 @@ impl LiveApp {
             phone_focus: initial_phone_focus(),
             phone: false,
             tap: orb_player::live::TapTempo::default(),
+            errors,
             status,
             frames: 0,
             #[cfg(not(target_arch = "wasm32"))]
@@ -304,6 +311,13 @@ impl LiveApp {
         Ok(())
     }
 
+    /// Erro no banner único, sem duplicar o que já está visível ou na fila.
+    fn fail(&mut self, message: String) {
+        if !self.errors.contains(&message) {
+            self.errors.push_back(message);
+        }
+    }
+
     fn drain_catalog(&mut self) {
         if let Some(rx) = self.catalog_rx.take() {
             match rx.try_recv() {
@@ -315,10 +329,14 @@ impl LiveApp {
                     self.catalog_styles = styles;
                     self.catalog = Some(Arc::new(cat));
                 }
-                Ok(Err(e)) => self.catalog_error = Some(e),
+                Ok(Err(e)) => {
+                    self.fail(format!("Catálogo: {e}"));
+                    self.catalog_error = Some(e);
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => self.catalog_rx = Some(rx),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.catalog_error = Some("a busca do catálogo morreu".into())
+                    self.fail("Catálogo: a busca do catálogo morreu".into());
+                    self.catalog_error = Some("a busca do catálogo morreu".into());
                 }
             }
         }
@@ -510,7 +528,7 @@ impl LiveApp {
             self.status = Some(s);
         }
         if let Some(e) = self.midi.error.take() {
-            self.status = Some(e);
+            self.fail(e);
         }
         // BCD LEDs only to BCD outputs
         let bcd_names: Vec<String> = self
@@ -1706,6 +1724,18 @@ impl eframe::App for LiveApp {
             self.zoom = clamp_zoom(self.zoom * zoom_delta);
         }
         self.phone = is_phone_width(rect.width());
+        if let Some(message) = self.errors.front().cloned() {
+            let queued = self.errors.len() - 1;
+            let mut close = false;
+            egui::Panel::top("error_banner")
+                .frame(egui::Frame::default().inner_margin(6.0))
+                .show(ui, |ui| {
+                    close = orb_ui::error_banner::draw_banner(ui, &message, queued).close_clicked;
+                });
+            if close {
+                self.errors.pop_front();
+            }
+        }
         egui::Panel::top("common")
             .frame(
                 egui::Frame::default()

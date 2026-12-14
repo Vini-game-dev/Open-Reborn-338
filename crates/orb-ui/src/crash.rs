@@ -13,8 +13,8 @@
 //! Every step ignores its own errors and panics (a panic inside a hook aborts the process, and
 //! the stderr text is already out). A panic on another thread while the box is up waits for the
 //! first one to end the process (it never returns into a half-dead program), and after 30 s
-//! gives up and exits with 101 itself (it may be the main thread the box needs). The egui error box
-//! cannot be used: the frame that panicked may be unusable.
+//! gives up and exits with 101 itself (it may be the main thread the box needs). The egui
+//! error banner cannot be used: the frame that panicked may be unusable.
 
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -194,12 +194,12 @@ const WAIT: Duration = Duration::from_secs(30);
 pub fn box_text(message: &str, location: Option<&str>, log: &Result<PathBuf, String>) -> String {
     let at = location.map(|l| format!(" ({l})")).unwrap_or_default();
     let saved = match log {
-        Ok(p) => format!("A crash log was saved to {}.", p.display()),
-        Err(e) => format!("The crash log could not be saved: {e}."),
+        Ok(p) => format!("O log do erro foi salvo em {}.", p.display()),
+        Err(e) => format!("O log do erro não pôde ser salvo: {e}."),
     };
     format!(
-        "Reborn 338 stopped because of an internal error. {saved}\n\n{message}{at}\n\n\
-         Unsaved changes were lost."
+        "O Reborn 338 parou por um erro interno. {saved}\n\n{message}{at}\n\n\
+         As alterações não salvas foram perdidas. Abra o Reborn 338 de novo para continuar."
     )
 }
 
@@ -468,11 +468,11 @@ mod tests {
     #[test]
     fn the_box_names_the_log_and_the_lost_work() {
         let t = box_text("boom", Some("a.rs:1:2"), &Ok("/l/crash.log".into()));
-        assert!(t.starts_with("Reborn 338 stopped because of an internal error."));
-        assert!(t.contains("A crash log was saved to /l/crash.log."));
+        assert!(t.starts_with("O Reborn 338 parou por um erro interno."));
+        assert!(t.contains("O log do erro foi salvo em /l/crash.log."));
         assert!(t.contains("boom (a.rs:1:2)"));
-        assert!(t.contains("Unsaved changes were lost."));
+        assert!(t.contains("As alterações não salvas foram perdidas."));
         let t = box_text("boom", None, &Err("denied".into()));
-        assert!(t.contains("could not be saved: denied"));
+        assert!(t.contains("não pôde ser salvo: denied"));
     }
 }

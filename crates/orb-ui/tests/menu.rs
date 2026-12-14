@@ -2011,7 +2011,7 @@ fn refresh_list_reads_the_mods_folder_again() {
 }
 
 /// task-118: Mods > Refresh List reports on the status line what it read (the count, the folder
-/// and what changed), and a folder that cannot be read in the message box (task-130).
+/// and what changed), and a folder that cannot be read in the error banner (task-130).
 #[test]
 fn refresh_list_reports_its_result() {
     let dir = tempfile::tempdir().unwrap();
@@ -2042,7 +2042,7 @@ fn refresh_list_reports_its_result() {
         assert_eq!(h.app.status.as_deref(), Some(want.as_str()));
     }
 
-    // a folder that cannot be read: the error box, no success line
+    // a folder that cannot be read: the error banner, no success line
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -2274,7 +2274,7 @@ fn opening_a_song_while_playing_stops_it_and_a_refused_open_does_not() {
 }
 
 /// task-089: the Options menu's "Play Mod Startup Sound" flips the preference and saves the
-/// settings file at once; a save error goes to the message box.
+/// settings file at once; a save error goes to the error banner.
 #[test]
 fn the_startup_sound_checkbox_flips_the_preference_and_saves_it() {
     let dir = std::env::temp_dir().join(format!("orb-ui-startup-{}", std::process::id()));
@@ -2292,7 +2292,7 @@ fn the_startup_sound_checkbox_flips_the_preference_and_saves_it() {
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.contains("startup_sound = true\n"), "{text}");
     assert!(!h.app.error_open());
-    // a file that cannot be written: the error is in the message box
+    // a file that cannot be written: the error is in the error banner
     h.app.settings.file = Some(file.join("x"));
     h.app.command(Cmd::ToggleStartupSound);
     assert!(h.app.error_open());

@@ -745,7 +745,7 @@ impl App {
     }
 
     /// Shows the plugin's song when it changed (its revision): the document (File > Info),
-    /// the mod, the patterns and the values. Also takes the plugin's own errors into the box.
+    /// the mod, the patterns and the values. Also takes the plugin's own errors into the banner.
     pub(crate) fn embed_refresh(&mut self) {
         let Some(p) = &mut self.plugin else {
             return;
@@ -953,7 +953,7 @@ impl App {
     ///   on the knob does nothing;
     /// - no keys (the plugin takes none).
     ///
-    /// Nothing is hit while the file browser, a prompt or the error box is open.
+    /// Nothing is hit while the file browser, a prompt or the error banner is open.
     fn mode_selector(&mut self, ui: &mut Ui, view: &View, dx: f32) {
         let Some(p) = &self.plugin else {
             return;
@@ -978,7 +978,7 @@ impl App {
             let r = view.rect(lx + 5.5, y - 5.0, 62.0, 10.0);
             crate::app::paint_part(ui, &format!("mode_label_{i}_{state}"), r);
         }
-        if self.browsing() || self.prompt.is_some() || self.error_open() {
+        if self.browsing() || self.prompt.is_some() {
             return;
         }
         // the rows' hit areas: the whole line, from the collar's edge to the label's end
@@ -1015,7 +1015,7 @@ impl App {
     /// `patternR.patternN`; `r` its response) that moves [`DRAG_OUT`] points or more from where
     /// it went down asks the plugin to drag the button's pattern out, once per press. The press
     /// has selected the pattern at mouse down, as a click does. Nothing in the standalone app,
-    /// on a bank button or with the file browser, a prompt or the error box open.
+    /// on a bank button or with the file browser, a prompt or the error banner open.
     pub(crate) fn drag_out(&mut self, ui: &Ui, c: &crate::layout::Ctl, r: &egui::Response) {
         if self.plugin.is_none() || self.browsing() || self.prompt.is_some() {
             return;
@@ -1031,7 +1031,7 @@ impl App {
         ) else {
             return;
         };
-        if !(1..=4).contains(&row) || !(1..=8).contains(&button) || self.error_open() {
+        if !(1..=4).contains(&row) || !(1..=8).contains(&button) {
             return;
         }
         let id = Id::unique(("orb plugin drag out", &c.id));

@@ -1710,21 +1710,21 @@ fn a_click_on_a_rows_line_selects_it() {
     assert_eq!(h.params.mode(), Mode::Note);
 }
 
-/// task-231: with the file browser or the error box open the rows and the knob take no hit.
+/// task-231: com o file browser aberto as linhas e o knob não recebem
+/// hit. O banner de erro não bloqueia: o seletor funciona com ele aberto.
 /// (A prompt, `App::prompt`, is crate-private: not reachable from here.)
 #[test]
-fn the_mode_selector_takes_no_hit_under_the_browser_or_the_error_box() {
+fn the_mode_selector_takes_hits_under_the_error_banner_but_not_the_browser() {
     let mut h = Harness::new(with("303_accent0"));
     h.app.fail("an error");
     h.frame(vec![]);
+    assert!(h.app.error_open());
     h.click(mode_row(0));
-    assert_eq!(h.params.mode(), Mode::Note, "the error box is open");
-    let at = mode_knob();
-    h.move_to(at);
-    h.button(true);
-    h.move_to(at + Vec2::new(0.0, -2.0 * MODE_DRAG_STEP));
-    h.button(false);
-    assert_eq!(h.params.mode(), Mode::Note, "the error box is open");
+    assert_ne!(
+        h.params.mode(),
+        Mode::Note,
+        "o banner não bloqueia o seletor"
+    );
 
     let mut h = Harness::new(with("303_accent0"));
     h.app.open_browser(orb_ui::browser::Mode::OpenSong);

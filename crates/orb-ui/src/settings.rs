@@ -683,7 +683,7 @@ pub struct Settings {
     /// written.
     #[doc(hidden)]
     pub notice: Option<String>,
-    /// A message for the error box, taken by `App::show`: the portable file does not parse.
+    /// A message for the error banner, taken by `App::show`: the portable file does not parse.
     #[doc(hidden)]
     pub load_error: Option<String>,
     /// The values as last read from or written to the file: a save changes only what differs
