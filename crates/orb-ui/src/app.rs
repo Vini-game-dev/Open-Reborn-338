@@ -83,7 +83,13 @@ pub const STATUS_H: f32 = 22.0;
 /// so showing or closing one never moves or resizes the interface —
 /// `status`/`banner` are accepted only so callers/tests state what is
 /// showing; they change nothing.
-pub fn rack_areas(win: Rect, menu: bool, plugin: bool, _status: bool, _banner: bool) -> (Rect, Rect) {
+pub fn rack_areas(
+    win: Rect,
+    menu: bool,
+    plugin: bool,
+    _status: bool,
+    _banner: bool,
+) -> (Rect, Rect) {
     let mut avail = win;
     if menu {
         avail.min.y += MENU_H;

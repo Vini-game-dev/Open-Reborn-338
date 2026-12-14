@@ -1750,8 +1750,13 @@ impl eframe::App for LiveApp {
                 .interactable(false)
                 .show(ui.ctx(), |ui| {
                     egui::Frame::new()
-                        .fill(egui::Color32::from_rgba_unmultiplied(0x1f, 0x2d, 0x24, 0xe6))
-                        .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(0x3d, 0x5c, 0x46)))
+                        .fill(egui::Color32::from_rgba_unmultiplied(
+                            0x1f, 0x2d, 0x24, 0xe6,
+                        ))
+                        .stroke(egui::Stroke::new(
+                            1.0,
+                            egui::Color32::from_rgb(0x3d, 0x5c, 0x46),
+                        ))
                         .inner_margin(egui::Margin::symmetric(10, 5))
                         .corner_radius(11.0)
                         .show(ui, |ui| {

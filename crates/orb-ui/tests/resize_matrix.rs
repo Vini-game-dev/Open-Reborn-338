@@ -333,7 +333,10 @@ fn the_plugins_first_frame_floats_the_pending_status() {
     };
     let mut out = ctx.run_ui(input, |ui| app.show(ui));
     out.textures_delta.clear();
-    assert!(app.error_banner_rect().is_some(), "banner flutuante desenhado");
+    assert!(
+        app.error_banner_rect().is_some(),
+        "banner flutuante desenhado"
+    );
     let mut painted = vec![];
     for clipped in &out.shapes {
         rects(&clipped.shape, &mut painted);

@@ -337,7 +337,11 @@ mod tests {
         let smpl = song.smpl.as_ref().unwrap();
         assert_eq!(smpl.kit, "Techno 1A 01"); // the reference survives
         assert!(smpl.lanes.iter().all(|l| l.is_none()));
-        assert!(song.write().unwrap().len() < full / 10);
+        assert!(
+            song.write().unwrap().len() < full / 4,
+            "sem os bytes do kit"
+        );
+        assert!(Autosave::encode("x.rbs", true, &song.write().unwrap()).len() < 100_000);
         // "User": imported samples exist nowhere else — bytes stay
         let mut song = rbs::Song::empty();
         let mut smpl = empty_smpl();

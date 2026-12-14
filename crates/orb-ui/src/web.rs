@@ -2803,47 +2803,47 @@ impl crate::app::App {
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 40.0))
             .show(ctx, |ui| {
-              frame.show(ui, |ui| {
-                ui.set_width(width);
-                ui.visuals_mut().override_text_color = Some(INK);
-                let title = if d.error.is_some() {
-                    "Download falhou"
-                } else {
-                    "Downloading"
-                };
-                ui.label(egui::RichText::new(title).strong().size(15.0));
-                ui.add_space(4.0);
-                ui.label(&d.name);
-                ui.add_space(4.0);
-                match &d.error {
-                    Some(e) => {
-                        ui.colored_label(egui::Color32::from_rgb(0xe2, 0x41, 0x3b), e);
+                frame.show(ui, |ui| {
+                    ui.set_width(width);
+                    ui.visuals_mut().override_text_color = Some(INK);
+                    let title = if d.error.is_some() {
+                        "Download falhou"
+                    } else {
+                        "Downloading"
+                    };
+                    ui.label(egui::RichText::new(title).strong().size(15.0));
+                    ui.add_space(4.0);
+                    ui.label(&d.name);
+                    ui.add_space(4.0);
+                    match &d.error {
+                        Some(e) => {
+                            ui.colored_label(egui::Color32::from_rgb(0xe2, 0x41, 0x3b), e);
+                        }
+                        None => {
+                            let f = if d.total > 0 {
+                                (d.done as f32 / d.total as f32).min(1.0)
+                            } else {
+                                0.0
+                            };
+                            ui.add(egui::ProgressBar::new(f).desired_width(width));
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{} of {}",
+                                    crate::browser::human_size(d.done),
+                                    crate::browser::human_size(d.total)
+                                ))
+                                .color(INK_DIM),
+                            );
+                        }
                     }
-                    None => {
-                        let f = if d.total > 0 {
-                            (d.done as f32 / d.total as f32).min(1.0)
-                        } else {
-                            0.0
-                        };
-                        ui.add(egui::ProgressBar::new(f).desired_width(width));
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{} of {}",
-                                crate::browser::human_size(d.done),
-                                crate::browser::human_size(d.total)
-                            ))
-                            .color(INK_DIM),
-                        );
-                    }
-                }
-                ui.add_space(6.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let text = if d.error.is_some() { "Close" } else { "Cancel" };
-                    if ui.button(text).clicked() {
-                        close = true;
-                    }
+                    ui.add_space(6.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let text = if d.error.is_some() { "Close" } else { "Cancel" };
+                        if ui.button(text).clicked() {
+                            close = true;
+                        }
+                    });
                 });
-              });
             });
         if close {
             cancel_download(true);
@@ -2871,7 +2871,8 @@ const AUTOSAVE_IDB_KEY: &str = "autosave";
 
 thread_local! {
     /// Finished autosave writes: (hash, result), drained by the tick.
-    static AUTOSAVE_DONE: RefCell<Vec<(u64, Result<(), String>)>> = const { RefCell::new(Vec::new()) };
+    static AUTOSAVE_DONE: RefCell<Vec<(u64, Result<(), String>)>> =
+        const { RefCell::new(Vec::new()) };
     /// The startup restore read: (doc_serial at startup, record text).
     static AUTOSAVE_RESTORE: RefCell<Option<(u64, Option<String>)>> = const { RefCell::new(None) };
 }
@@ -3023,16 +3024,14 @@ impl crate::app::App {
     /// Opens the pending autosave restore (its mod downloads first
     /// through the normal open path).
     fn autosave_open_pending(&mut self) {
-        let Some((path, name, modified, serial, _)) = self.web_nav.pending_autosave.clone()
-        else {
+        let Some((path, name, modified, serial, _)) = self.web_nav.pending_autosave.clone() else {
             return;
         };
         if self.doc_serial != serial || self.doc.modified {
             self.web_nav.pending_autosave = None;
             return;
         }
-        self.web_nav.pending_autosave =
-            Some((path.clone(), name.clone(), modified, serial, true));
+        self.web_nav.pending_autosave = Some((path.clone(), name.clone(), modified, serial, true));
         self.web_fetch_and_open(&path);
         if self.doc.path.as_deref() == Some(path.as_path()) {
             self.web_nav.pending_autosave = None;
@@ -3088,8 +3087,7 @@ impl crate::app::App {
             Ok(bytes) => {
                 let h = crate::autosave::hash(&bytes);
                 if h != 0
-                    && (h == self.autosave_clock.last_hash
-                        || h == self.autosave_clock.pending_hash)
+                    && (h == self.autosave_clock.last_hash || h == self.autosave_clock.pending_hash)
                 {
                     if h == self.autosave_clock.last_hash {
                         self.autosave_clock.ok = true;
