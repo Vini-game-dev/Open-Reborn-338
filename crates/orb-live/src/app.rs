@@ -1888,7 +1888,7 @@ impl eframe::App for LiveApp {
                 let treated =
                     orb_ui::drum_kit_mastering::has_machine(&done.name, done.machine.min(1));
                 Some(format!(
-                    "Instance {} · Kit {} {} on {}"
+                    "Instance {} · Kit {} {} on {}",
                     done.id.name(),
                     done.name,
                     if treated {
