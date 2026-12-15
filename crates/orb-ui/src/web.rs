@@ -2482,7 +2482,7 @@ impl crate::app::App {
     pub fn web_open_random(&mut self) -> bool {
         match self.web_random_pick() {
             Some(p) => {
-                self.web_open_song(&p);
+                self.web_fetch_and_open(&p);
                 true
             }
             None => false,
@@ -2611,7 +2611,7 @@ impl crate::app::App {
         if let Some(p) = self.web_random_pick() {
             self.web_radio.picked = Some((self.doc_serial, js_sys::Date::now()));
             self.web_radio.play_due = true;
-            self.web_open_song(&p);
+            self.web_fetch_and_open(&p);
         }
     }
 
@@ -2691,16 +2691,12 @@ impl crate::app::App {
         {
             return;
         }
-        if self.asks_to_save() {
-            self.fail(
-                "Radio mode kept this song: it was modified. Save, or turn Radio mode \
-                 off and on, for the next one",
-            );
-        } else if let Some(p) = self.web_random_pick() {
+        // always the next song, changes ignored (Elton, 15/12)
+        if let Some(p) = self.web_random_pick() {
             let r = &mut self.web_radio;
             r.picked = Some((serial, now));
             r.play_due = true;
-            self.web_open_song(&p);
+            self.web_fetch_and_open(&p);
         }
     }
 
