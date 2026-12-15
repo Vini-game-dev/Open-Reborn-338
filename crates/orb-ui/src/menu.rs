@@ -3083,6 +3083,8 @@ impl App {
                     ("Classic Modern", Theme::ClassicModern),
                     ("Modern", Theme::Modern),
                     ("ORB 303", Theme::Orb303),
+                    ("Graphite premium", Theme::GrafitePremium),
+                    ("Cream premium", Theme::CremePremium),
                 ] {
                     if ui.radio(self.settings.theme == t, text).clicked() {
                         *cmd = Some(Cmd::SetTheme(t));
