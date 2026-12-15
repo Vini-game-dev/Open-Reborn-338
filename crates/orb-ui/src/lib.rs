@@ -21,6 +21,9 @@ pub mod clipboard;
 pub mod collection;
 pub mod controller;
 /// The standalone app's MIDI runtime (input/output ports + router), native only (task-188/184).
+/// The shared controller-library list (standalone window + Live PA).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod controller_library;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod controller_window;
 #[cfg(not(target_arch = "wasm32"))]
@@ -41,6 +44,7 @@ pub mod keys;
 pub mod kit_library;
 pub mod layout;
 pub mod link;
+pub mod locale;
 pub mod logo_anim;
 pub mod master_window;
 pub mod menu;
@@ -80,7 +84,9 @@ pub mod shortcuts;
 pub mod skin;
 pub mod studio;
 pub mod template;
-#[cfg(target_os = "android")]
+/// Self-update prompt: Android APK + desktop standalone/Live PA;
+/// the web build has no prompt (it is always the served build).
+#[cfg(not(target_arch = "wasm32"))]
 pub mod update;
 pub mod value_format;
 pub mod version;

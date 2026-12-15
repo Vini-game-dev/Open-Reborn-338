@@ -68,6 +68,20 @@ floating overlays: they never move or resize the skin.
 
 ## 4. The apps
 
+**Bilingual build description (rule, 2026-12-15):** every new version of
+every app (standalone, Live PA, web, plugin, APK) describes what changed in
+Portuguese AND English — in About (both texts), in the Live PA drawer, in
+the update prompt (device language, `notes_pt`/`notes_en` from the
+manifest) and in the release changelog (bilingual title, intro and
+sections). Single source: `BUILD_NOTES_PT`/`BUILD_NOTES_EN` in
+`crates/orb-ui/src/about.rs`, updated in the same phase as this manual.
+**Device language (rule, 2026-12-15):** a Portuguese device gets
+Portuguese; any other language gets English, in standalone, Live PA, web,
+APK and the VST3 plugin editor — one detection only
+(`crates/orb-ui/src/locale.rs`: `navigator.language` on the web,
+`ORB_UI_LANGUAGE` on the APK, locale variables on Linux, the system locale
+on macOS/Windows); the device-language text comes first in About.
+
 **Parity rule (2026-12-15):** every function/fix applies, where it fits,
 to standalone, web, Live PA, plugin and APK — same list, same loading,
 same label; exceptions only when declared (e.g. web without MIDI,
@@ -76,6 +90,16 @@ plugin without Save).
 ### Standalone (macOS / Windows / Linux)
 The full rack, three skins, catalog browsing, MIDI Clock master/slave, Standard MIDI
 Mapping, MIDI Learn, live playing. This is where keyboards and controllers connect.
+**Desktop self-update:** on startup it checks `update.json` at the root of
+this repository (jsDelivr, raw fallback, with retries); when a version
+newer than the build's (`YYYY.MMDD.HHMM`) exists, a centered "Update
+available" prompt (PT/EN by device language) offers the platform
+installer's download — DMG on macOS, setup.exe on Windows, AppImage on
+Linux. Nothing installs by itself; songs and settings stay. The release
+phase regenerates the manifest with `scripts/update-manifest.sh
+v<version>` and commits it; with no published release, no prompt appears.
+The web app has no prompt (it is always the served version) and neither
+does the plugin (the host/standalone updates it).
 
 ### Live PA
 Two complete instances side by side inside one window — left side instance A, right side
@@ -89,6 +113,13 @@ no black DJ-style theme. On a phone, pinch to zoom, drag to pan, double-tap an i
 to focus it. The browser version at `/live/` plays both instances but has no MIDI (Web MIDI
 is unavailable there); use the native app for controllers and keyboards, where the focused
 instrument per side switches from the controller or by touch.
+In the MIDI panel, below the connected-device scanner, the **controller
+library** lists every map in the GitHub index (205; jsDelivr first, raw
+fallback, retries and an on-disk cache for offline use) with search by
+name/manufacturer/model and, on each row, name, control count, confidence
+(verified/community/unverified), license and credit — the same list and
+the same loading as the standalone's Controller window. The desktop
+self-update above applies to Live PA the same way.
 
 ### Web app
 The instrument in the browser (`/web/`), with catalog and radio, save/export of songs. No
@@ -259,9 +290,13 @@ Collections: [rb-songs](https://github.com/esaaraujo-lab/rb-songs) and
 
 ## 8. Installing
 
-From [Releases](https://github.com/esaaraujo-lab/Open-Reborn-338/releases): macOS `.dmg`
-(Apple silicon / Intel), Windows NSIS installer (x64 / ARM64), Linux tarballs/AppImages and
-the Linux plugin tarball. Standalone, Live PA and the five VST3 plugins ship together.
+From [Releases](https://github.com/esaaraujo-lab/Open-Reborn-338/releases): one universal
+macOS `.dmg` (`OpenRB-338-<version>-universal-apple-darwin.dmg`, Intel + Apple silicon in
+the same image), Windows NSIS installer (x64 / ARM64), Linux tarballs/AppImages and
+the Linux plugin tarball, plus `SHA256SUMS.txt` and `desktop-update.json` (the desktop
+update manifest). Standalone, Live PA and the five VST3 plugins ship together. The
+Android APK is not a tag-release asset: it is built and signed by the APK front (same
+signing key as its auto-update) and published separately as the `apk-latest` release.
 Builds are ad-hoc signed (macOS, not notarized) and unsigned (Windows): first launch needs
 Privacy & Security > Open Anyway on macOS, SmartScreen > More info > Run anyway on Windows.
 If the Windows app exits silently on an Intel GPU, set `WGPU_BACKEND=dx12`.

@@ -907,7 +907,7 @@ only sets the Dock icon at run time). The `.app` bundle fixes both.
 
 `scripts/package-dmg.sh universal` (Mac only) builds
 `dist/universal-apple-darwin/OpenRB-338-<YYYY.MMDD.HHMM>-universal-apple-darwin.dmg`: ONE
-image for Intel and Apple silicon alike (Elton, 2026-12-15; the per-architecture images of
+image for Intel and Apple silicon alike (the per-architecture images of
 task-136 are gone from the release, the per-architecture `.tar.gz` packages stay). It
 `lipo -create`s the x86_64 and arm64 builds of every executable — `OpenRB-338`, `orb`,
 `orb-play`, `live` and the binary inside each of the five VST3 bundles — checks with

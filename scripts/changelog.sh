@@ -76,6 +76,10 @@ git log --no-merges --format='%s%x1f%b%x1e' "$range" | LC_ALL=C awk -v from="$fr
 BEGIN {
     RS = "\036"; FS = "\037"
     n = split("engine player cli ui tools tests docs other", order, " ")
+    heading["engine"] = "engine (motor)"; heading["player"] = "player (tocador)"
+    heading["cli"] = "cli (linha de comando)"; heading["ui"] = "ui (interface)"
+    heading["tools"] = "tools (ferramentas)"; heading["tests"] = "tests (testes)"
+    heading["docs"] = "docs (documentação)"; heading["other"] = "other (outros)"
     for (k = 1; k < n; k++) known[order[k]] = 1
     total = 0; listed = 0
 }
@@ -134,12 +138,14 @@ END {
     printf "- \140SHA256SUMS.txt\140 checks every file; \140desktop-update.json\140 is the desktop update manifest.\n\n"
     printf "The desktop apps carry no certificate signature (macOS: ad hoc only, no notarization; Windows: unsigned), so the system warns on first open: on macOS use the \140Allow OpenRB-338.command\140 in the DMG or Settings > Privacy & Security > Open Anyway; on Windows, More info > Run anyway. The plugin is a VST 3 instrument. The CLAP format was dropped: delete an OpenRB-338.clap of an earlier release by hand and replace the plugin in your DAW project.\n\n"
     printf "## Changes / Mudanças\n\n"
+    printf "Mudanças %s até %s: %d commits, %d listados (commits de backlog ficam fora).\n",
+        from, new, total, listed
     printf "Changes %s up to %s: %d commits, %d listed (backlog commits are left out).\n",
         from, new, total, listed
     for (k = 1; k <= n; k++) {
         a = order[k]
         if (!count[a]) continue
-        printf "\n### %s\n\n", a
+        printf "\n### %s\n\n", heading[a]
         for (j = 1; j <= count[a]; j++) print items[a, j]
     }
 }'
