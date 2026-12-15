@@ -43,9 +43,9 @@ cream-gray pattern. The 707 row is identical in both modern skins, step buttons 
 303 rows wear the ORB face (ORB-338X/Minikod fork): in Classic Modern on
 the Classic plate, same background color; in Modern wide, keeping the
 Modern identity colors. There is no standalone ORB theme.
-Themes (View): **Graphite premium** (brushed graphite, warm silver, amber) over the whole
-Modern rack, and **Cream premium** (warm ivory, bronze, wine) adjusting only
-the two 303 rows, the rest of the rack unchanged — same geometry, 707 last; on the web,
+Themes (View): **Graphite premium** (brushed graphite, warm silver, amber)
+and **Cream premium** (warm beige whole, bronze, wine), both over the
+whole Modern rack — same geometry, 707 last; on the web,
 `?skin=grafite-premium` or `?skin=creme-premium`.
 The panel is vector artwork and scales to any window size. Status and error messages are
 floating overlays: they never move or resize the skin.
