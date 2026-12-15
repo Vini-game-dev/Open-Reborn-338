@@ -3227,9 +3227,16 @@ impl crate::app::App {
         }
         let mut open = true;
         let mut act: Option<bool> = None; // true=direct, false=contribution
+        let screen = ctx.content_rect();
         egui::Window::new("Save to GitHub")
             .open(&mut open)
+            .collapsible(false)
             .resizable(false)
+            .constrain(true)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(screen.center())
+            .max_width((screen.width() - 16.0).max(200.0))
+            .max_height((screen.height() - 16.0).max(200.0))
             .show(ctx, |ui| {
                 ui.label("Personal token: in your repo, fine-grained (Contents). To contribute via PR to a public repo, classic with public_repo (a GitHub limitation). It only goes to api.github.com.");
                 ui.horizontal(|ui| { ui.label("Token:"); ui.add(egui::TextEdit::singleline(&mut self.github_form.token).password(true)); });
