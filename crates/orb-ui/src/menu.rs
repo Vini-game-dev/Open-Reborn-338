@@ -178,7 +178,7 @@ pub enum Cmd {
     /// dialog with the styles of the collection's recrypted mods, and the
     /// download of every recrypted mod of the checked styles. Standalone only.
     DownloadModsByStyle,
-    /// File > Baixar músicas por estilo...: RBS library by style, cached offline.
+    /// File > Download songs by style...: RBS library by style, cached offline.
     DownloadSongsByStyle,
     /// "Info" of the Mods menu: the current mod's splash and details (task-106).
     ModInfo,
@@ -305,9 +305,7 @@ impl ModEntry {
         let pick = self
             .variants
             .iter()
-            .find(|v| {
-                Some(v.file_name().as_str()) == preferred && mods::playable(&v.path)
-            })
+            .find(|v| Some(v.file_name().as_str()) == preferred && mods::playable(&v.path))
             .or_else(|| self.variants.iter().find(|v| mods::playable(&v.path)))
             .or(self.variants.first());
         if let Some(v) = pick {
@@ -702,7 +700,7 @@ impl App {
             .collect()
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(target_os = "android")]
     fn start_mods_refresh(&mut self, reported: bool, before: Vec<PathBuf>) -> bool {
         let settings = self.settings.clone();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -743,7 +741,7 @@ impl App {
             Err(TryRecvError::Empty) => {}
             Err(TryRecvError::Disconnected) => {
                 self.mods_refresh = None;
-                self.fail("A leitura da pasta de mods parou inesperadamente.");
+                self.fail("Reading the mods folder stopped unexpectedly.");
             }
         }
     }
@@ -814,7 +812,7 @@ impl App {
         };
         #[cfg(target_os = "android")]
         if self.start_mods_refresh(true, before.clone()) {
-            self.status = Some("Atualizando a lista de mods…".into());
+            self.status = Some("Updating the mods list…".into());
             return;
         }
         let result = self.list_mods().map(|list| {
@@ -869,8 +867,7 @@ impl App {
             let pick = paths
                 .iter()
                 .find(|p| {
-                    pref.is_some_and(|f| p.file_name().is_some_and(|n| n == f))
-                        && mods::playable(p)
+                    pref.is_some_and(|f| p.file_name().is_some_and(|n| n == f)) && mods::playable(p)
                 })
                 .or_else(|| paths.iter().find(|p| mods::playable(p)))
                 .or(paths.first());
@@ -2232,8 +2229,7 @@ impl App {
         changed: Option<usize>,
     ) {
         #[cfg(not(target_arch = "wasm32"))]
-        if self.apply_drum_kits_async(kits.clone(), names.clone(), changed, None)
-        {
+        if self.apply_drum_kits_async(kits.clone(), names.clone(), changed, None) {
             return;
         }
         self.apply_drum_kits(kits, names, changed);
@@ -2328,11 +2324,11 @@ impl App {
         self.panel.drum_kit = names.clone();
         self.status = Some(match changed {
             Some(machine) => format!(
-                "Carregando kit {} na {}…",
+                "Loading kit {} on the {}…",
                 names[machine],
                 ["808", "909"][machine]
             ),
-            None => format!("Carregando kit {}…", names[0]),
+            None => format!("Loading kit {}…", names[0]),
         });
         true
     }
@@ -2375,10 +2371,10 @@ impl App {
                             self.set_song_mod(kits[0].clone(), name.clone(), ftp, web);
                             if name != STANDARD {
                                 let word = |t: bool| {
-                                    if t { "masterizado por voz" } else { "cru" }
+                                    if t { "voice-mastered" } else { "raw" }
                                 };
                                 self.status = Some(format!(
-                                    "Kit {name} {} na 808 e {} na 909",
+                                    "Kit {name} {} on the 808 and {} on the 909",
                                     word(crate::drum_kit_mastering::has_machine(&name, 0)),
                                     word(crate::drum_kit_mastering::has_machine(&name, 1))
                                 ));
@@ -2395,12 +2391,12 @@ impl App {
                             let name = names[machine].clone();
                             if self.download_mod(&name) {
                                 self.status = Some(format!(
-                                    "Baixando kit {name} para a {}…",
+                                    "Downloading kit {name} for the {}…",
                                     ["808", "909"][machine]
                                 ));
                             } else {
                                 self.fail(format!(
-                                    "O mod \"{name}\" não foi achado nem está na coleção;                                      o kit embutido toca nessa máquina."
+                                    "The mod \"{name}\" was not found and is not in the collection;                                      the built-in kit plays on this machine."
                                 ));
                             }
                         }
@@ -2429,7 +2425,7 @@ impl App {
                     self.doc.kit_names = pending.prev_names.clone();
                     self.panel.drum_kit = pending.prev_names;
                 }
-                self.fail("O carregamento do kit parou inesperadamente.");
+                self.fail("Loading the kit stopped unexpectedly.");
             }
         }
     }
@@ -3317,34 +3313,18 @@ impl App {
         } else if key(Key::Escape) {
             answer = Some(Answer::Cancel);
         }
-        // Elton 15/12: Salvar/Descartar/Cancelar in the device language
-        // (PT or EN; every other language falls back to EN).
-        let pt = crate::locale::device_language() == crate::locale::Language::Portuguese;
-        let what = match (then, pt) {
-            (Then::Open(_) | Then::Demo(_), true) => "antes de abrir outra música",
-            (Then::New, true) => "antes de começar uma música nova",
-            (Then::Quit, true) => "antes de fechar",
-            (Then::Open(_) | Then::Demo(_), false) => "before opening another song",
-            (Then::New, false) => "before starting a new song",
-            (Then::Quit, false) => "before closing",
+        let what = match then {
+            Then::Open(_) | Then::Demo(_) => "before opening another song",
+            Then::New => "before starting a new song",
+            Then::Quit => "before closing",
         };
-        let (title, body, save, discard, cancel) = if pt {
-            (
-                format!("Salvar alterações em {}?", self.doc.name()),
-                format!("A música tem alterações não salvas {what}."),
-                "Salvar",
-                "Descartar",
-                "Cancelar",
-            )
-        } else {
-            (
-                format!("Save changes to {}?", self.doc.name()),
-                format!("The song has unsaved changes {what}."),
-                "Save",
-                "Discard",
-                "Cancel",
-            )
-        };
+        let (title, body, save, discard, cancel) = (
+            format!("Save changes to {}?", self.doc.name()),
+            format!("The song has unsaved changes {what}."),
+            "Save",
+            "Discard",
+            "Cancel",
+        );
         let frame = Frame::new()
             .fill(SLATE_DARK)
             .stroke(Stroke::new(1.0, SLATE_LINE))
@@ -3359,7 +3339,7 @@ impl App {
                 ui.label(RichText::new(title).color(INK).strong().size(15.0));
                 ui.label(RichText::new(body).color(INK_DIM));
                 ui.add_space(8.0);
-                // visual order: Salvar | Descartar | Cancelar (Save | Discard | Cancel)
+                // visual order: Save | Discard | Cancel
                 ui.horizontal(|ui| {
                     if ui.button(save).clicked() {
                         answer = Some(Answer::Save);
@@ -3566,8 +3546,9 @@ impl App {
             {
                 *cmd = Some(Cmd::OpenCollection);
             }
-            if !plugin && cfg!(not(target_arch = "wasm32"))
-                && item(ui, "Baixar músicas por estilo...", None)
+            if !plugin
+                && cfg!(not(target_arch = "wasm32"))
+                && item(ui, "Download songs by style...", None)
             {
                 *cmd = Some(Cmd::DownloadSongsByStyle);
             }
@@ -3859,14 +3840,7 @@ impl App {
             // instead (task-300) — and the Master window too: its master is the plugin's
             // output (best-of-three P0-7/P0-8)
             if plugin {
-                if item(
-                    ui,
-                    match crate::locale::device_language() {
-                        crate::locale::Language::Portuguese => "Masterização (Master)...",
-                        crate::locale::Language::English => "Mastering (Master)...",
-                    },
-                    None,
-                ) {
+                if item(ui, "Mastering (Master)...", None) {
                     *cmd = Some(Cmd::Master);
                 }
                 if let Some(settings) = self.embed().and_then(|e| e.live_midi()) {
@@ -3897,14 +3871,7 @@ impl App {
             // the Master Rack's window: the bitcrusher and the peak meters (best-of-three
             // P0-7/P0-8). Every app has it, the plugin's editor too: its master is the
             // plugin's output.
-            if item(
-                    ui,
-                    match crate::locale::device_language() {
-                        crate::locale::Language::Portuguese => "Masterização (Master)...",
-                        crate::locale::Language::English => "Mastering (Master)...",
-                    },
-                    None,
-                ) {
+            if item(ui, "Mastering (Master)...", None) {
                 *cmd = Some(Cmd::Master);
             }
             // MIDI (the standalone app only, task-188/184): three live toggles. The port and

@@ -207,10 +207,7 @@ impl App {
         let meters = snapshot.map(|s| (s.master_peak, s.channel_peak));
         let lufs = snapshot.map(|s| s.lufs);
         let screen = ctx.content_rect();
-        egui::Window::new(match crate::locale::device_language() {
-                crate::locale::Language::Portuguese => "Masterização (Master)",
-                crate::locale::Language::English => "Mastering (Master)",
-            })
+        egui::Window::new("Mastering (Master)")
             .id(master_window_id(self.master_serial))
             .open(&mut open)
             .collapsible(false)
@@ -335,7 +332,7 @@ impl App {
                         let shown = if !self.master_preset_name.is_empty() {
                             self.master_preset_name.clone()
                         } else if preset == orb_engine::mastering::MasterPreset::None {
-                            "Nenhuma".to_string()
+                            "None".to_string()
                         } else {
                             preset.name().to_string()
                         };
@@ -352,14 +349,14 @@ impl App {
                                     ui.selectable_value(
                                         &mut preset,
                                         orb_engine::mastering::MasterPreset::None,
-                                        "Nenhuma",
+                                        "None",
                                     );
                                     for p in crate::preset_library::visible_embedded(&remote) {
                                         ui.selectable_value(&mut preset, p, p.name());
                                     }
                                     if !remote.is_empty() {
                                         ui.separator();
-                                        ui.label("Na internet (GitHub)");
+                                        ui.label("On the internet (GitHub)");
                                         for r in &remote {
                                             if ui.selectable_label(false, &r.name).clicked() {
                                                 remote_choice = Some(r.name.clone());

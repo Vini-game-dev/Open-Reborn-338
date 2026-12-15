@@ -368,7 +368,7 @@ mod web {
                 .await
                 .map_err(|e| format!("GET {INDEX_URL}: {e:?}"))?;
                 let resp: web_sys::Response =
-                    wasm_bindgen::JsCast::dyn_into(resp).map_err(|_| "não é uma resposta")?;
+                    wasm_bindgen::JsCast::dyn_into(resp).map_err(|_| "not a response")?;
                 if !resp.ok() {
                     return Err(format!("GET {INDEX_URL}: HTTP {}", resp.status()));
                 }

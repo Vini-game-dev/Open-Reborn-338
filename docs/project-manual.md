@@ -43,10 +43,12 @@ cream-gray pattern. The 707 row is identical in both modern skins, step buttons 
 303 rows wear the ORB face (ORB-338X/Minikod fork): in Classic Modern on
 the Classic plate, same background color; in Modern wide, keeping the
 Modern identity colors. There is no standalone ORB theme.
-Themes (View): **Graphite premium** (brushed graphite, warm silver, amber)
-and **Cream premium** (warm beige whole, bronze, wine), both over the
-whole Modern rack — same geometry, 707 last; on the web,
-`?skin=grafite-premium` or `?skin=creme-premium`.
+Themes (View): **Modern** is the cream (warm beige whole, bronze, wine,
+graphite displays) by default; **Graphite premium** (brushed graphite,
+warm silver, amber) is the alternative, both over the whole rack — same
+geometry, 707 last; on the web, `?skin=modern` or
+`?skin=grafite-premium` (an old `creme-premium` falls back to Modern).
+Dialogs and windows open centered on screen and constrained to it.
 The panel is vector artwork and scales to any window size. Status and error messages are
 floating overlays: they never move or resize the skin.
 
@@ -65,6 +67,11 @@ floating overlays: they never move or resize the skin.
 - Audio export: loop to WAV, FLAC or Ogg Vorbis. No AIFF export.
 
 ## 4. The apps
+
+**Parity rule (2026-12-15):** every function/fix applies, where it fits,
+to standalone, web, Live PA, plugin and APK — same list, same loading,
+same label; exceptions only when declared (e.g. web without MIDI,
+plugin without Save).
 
 ### Standalone (macOS / Windows / Linux)
 The full rack, three skins, catalog browsing, MIDI Clock master/slave, Standard MIDI
@@ -114,7 +121,37 @@ the samples repository carries gain/high-pass/drive per 808/909 voice; the
 selector loads the mastered kit (processed in memory, original file intact,
 303s untouched). A new index arrives on its own; offline the cache applies,
 and without the index the raw kit plays with the status line saying so.
-Per-machine kits ride in the RKIT chunk, which stock ReBirth ignores.
+This holds in every version — standalone, web, Live PA, plugin and APK:
+the full catalog loads on open, a missing kit downloads in the
+background, a short touch on a kit row chooses it, and the mastered
+load never freezes the screen. Per-machine kits ride in the RKIT chunk,
+which stock ReBirth ignores.
+
+### Android APK (native, fullscreen)
+
+Native APK, no WebView: the Rust engine on the phone (NativeActivity,
+AAudio, AMidi USB/Bluetooth), the same panel as the standalone,
+immersive fullscreen with cutout in both orientations. The rack opens
+filling the whole screen without deforming (same scale on both axes;
+the excess is reached by dragging or two fingers); pinch zooms out to
+the whole rack or closer, double-tap on the background toggles
+fullscreen/whole rack, rotating reframes. Double-tap a module for
+focus: in landscape the instrument covers the whole screen with no
+menu over it; Back or double-tap leaves focus. Package
+`lab.esaaraujo.reborn338`, arm64, Android 10+. Built by the GitHub
+Actions `apk` workflow or locally with `sh android/build-native-apk.sh`
+(see `android/README.md`); sideload install.
+In the file picker, Places offers Songs/Mods (app folders) and
+Downloads/Documents (shared folders). The first time, tap **Allow
+folder access** and grant it on the system screen to browse
+Downloads/Documents; without the grant the picker explains instead of
+showing a raw error — `Android/data` is not listable by any app. In
+portrait the Places are buttons above the full-width list. The 707
+**LOAD SAMPLE** opens the same picker in Downloads, audio files only
+(wav/aiff/mp3/flac/ogg), decoding off-screen into the lane (64 MiB
+limit per file). Switching an 808/909 kit resolves, loads and
+voice-masters off-screen, with "Loading kit…" in the status line
+until the sound changes.
 
 ### VST3 suite
 Five plugins from one installer: the full rack and four focused singles (303, 808, 909,
@@ -197,6 +234,17 @@ draws by style (Hard Techno including schranz, Trance, Acid, House, Drum & Bass,
 Goa/Psytrance, Hip-Hop, Dub, Detroit, Melodic, Ambient, Hardcore, Techno family, All),
 deduplicated by file hash so copies don't weigh double, and never repeating the open song.
 If a drawn song's mod fails to load, the standard kit loads instead and playing continues.
+Radio always moves to the next song at the loop end, ignoring unsaved
+changes. The collection index is cached: radio and the collection
+browser open instantly and offline, refreshing in the background; the
+pick and download run off the UI thread with elapsed time and the 60 s
+limit in the status line. **File > Download songs by style...** lists
+the styles in the GitHub collection index and downloads the checked
+`.rbs` songs into the Songs folder with SHA-256 verification (cached,
+nothing downloads twice). **File > Open from Collection...** lists the
+GitHub tracks with search and style filter; tapping one downloads only
+that track and its mod. In portrait on a phone the window fits the
+screen, search full width with the style filter below it.
 Collections: [rb-songs](https://github.com/esaaraujo-lab/rb-songs) and
 [rb-mods](https://github.com/esaaraujo-lab/rb-mods), forks of pingw33n's originals.
 
@@ -218,6 +266,9 @@ If the Windows app exits silently on an Intel GPU, set `WGPU_BACKEND=dx12`.
 - Mod panel art is drawn as-is; no higher-resolution theme sets.
 
 ## 10. Mastering presets
+
+Where: **Options > Mastering (Master)...** — a centered window with the
+presets at the top under **Mastering preset**.
 
 38 mastering presets by style (hard techno/schranz, drum and bass and its substyles,
 techno, house, acid, trance, trap, hip-hop, lo-fi, synthwave, industrial, gabber and

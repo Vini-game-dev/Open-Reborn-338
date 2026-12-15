@@ -223,7 +223,7 @@ fn a_real_mod_kit_loads_and_persists() {
     };
     let name = std::env::var("ORB_TEST_DRUM_KIT").unwrap_or_else(|_| "Anomaly 2.0".into());
     // índice de kits tratados publicado (quando presente): o seletor
-    // carrega o kit masterizado por voz
+    // carrega o kit voice-mastered
     if let Ok(index) = std::env::var("ORB_DRUM_KIT_INDEX")
         && let Ok(text) = std::fs::read_to_string(&index)
     {

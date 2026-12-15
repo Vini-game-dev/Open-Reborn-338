@@ -169,20 +169,32 @@ pub fn reborn_songs_dir(settings_dir: Option<&Path>) -> Option<PathBuf> {
 }
 
 fn song_file_path(dir: &Path, songs_dir: &str, file: &collection::File) -> PathBuf {
-    let rel = file.path.strip_prefix(&format!("{songs_dir}/")).unwrap_or(file.name());
+    let rel = file
+        .path
+        .strip_prefix(&format!("{songs_dir}/"))
+        .unwrap_or(file.name());
     // never let an index path escape the songs folder
     let mut out = dir.to_path_buf();
     for part in rel.split('/') {
-        if !part.is_empty() && part != "." && part != ".." { out.push(part); }
+        if !part.is_empty() && part != "." && part != ".." {
+            out.push(part);
+        }
     }
     out
 }
 
-fn download_song_file(file: &collection::File, songs_dir: &str, dir: &Path)
-    -> Result<PathBuf, String> {
+fn download_song_file(
+    file: &collection::File,
+    songs_dir: &str,
+    dir: &Path,
+) -> Result<PathBuf, String> {
     let path = song_file_path(dir, songs_dir, file);
-    if std::fs::read(&path).is_ok_and(|b| file.check(&b).is_ok()) { return Ok(path); }
-    let url = file.url().ok_or_else(|| format!("{}: sem URL no índice", file.name()))?;
+    if std::fs::read(&path).is_ok_and(|b| file.check(&b).is_ok()) {
+        return Ok(path);
+    }
+    let url = file
+        .url()
+        .ok_or_else(|| format!("{}: no URL in the index", file.name()))?;
     let bytes = crate::radio::fetch(&url)?;
     file.check(&bytes).map_err(|e| e.to_string())?;
     if let Some(d) = path.parent() {
@@ -283,9 +295,7 @@ impl crate::app::App {
                         Err(e) => {
                             self.mod_downloads.index = IndexState::Failed;
                             if std::mem::take(&mut self.mod_downloads.song_dialog_pending) {
-                                self.fail(format!(
-                                    "As músicas por estilo não puderam ser listadas: {e}."
-                                ));
+                                self.fail(format!("Songs by style could not be listed: {e}."));
                             } else if std::mem::take(&mut self.mod_downloads.style_dialog_pending) {
                                 self.fail(format!(
                                     "The mods by style could not be listed: {e}. Try again \
@@ -531,41 +541,52 @@ impl crate::app::App {
         }
     }
 
-    /// File > Baixar músicas por estilo...: styles of the RBS library
+    /// File > Download songs by style...: styles of the RBS library
     /// (GitHub collection index, cached for offline use).
     pub(crate) fn open_song_download_dialog(&mut self) {
-        if self.is_plugin() || self.mod_downloads.song_dialog.is_some() { return; }
+        if self.is_plugin() || self.mod_downloads.song_dialog.is_some() {
+            return;
+        }
         if matches!(self.mod_downloads.index, IndexState::Ready(_)) {
             let styles = {
-                let IndexState::Ready(index) = &self.mod_downloads.index else { unreachable!() };
+                let IndexState::Ready(index) = &self.mod_downloads.index else {
+                    unreachable!()
+                };
                 index.song_style_counts()
             };
             self.mod_downloads.song_dialog = Some(StyleDialog {
-                checked: vec![false; styles.len()], styles });
+                checked: vec![false; styles.len()],
+                styles,
+            });
             return;
         }
         self.mod_downloads.song_dialog_pending = true;
-        if matches!(self.mod_downloads.index, IndexState::Loading) { return; }
-        self.status = Some("Buscando a biblioteca RBS…".into());
+        if matches!(self.mod_downloads.index, IndexState::Loading) {
+            return;
+        }
+        self.status = Some("Fetching the RBS library…".into());
         self.start_index_fetch();
     }
 
     fn song_download_ui(&mut self, ctx: &egui::Context) {
-        if self.mod_downloads.song_dialog.is_none() { return; }
+        if self.mod_downloads.song_dialog.is_none() {
+            return;
+        }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-            self.mod_downloads.song_dialog = None; return;
+            self.mod_downloads.song_dialog = None;
+            return;
         }
         let mut open = true;
         let mut download: Option<Vec<String>> = None;
         let mut cancelled = false;
-        egui::Window::new("Baixar músicas por estilo")
+        egui::Window::new("Download songs by style")
             .open(&mut open).collapsible(false).resizable(false)
             .pivot(egui::Align2::CENTER_CENTER)
             .default_pos(ctx.content_rect().center())
             .show(ctx, |ui| {
                 let Some(dialog) = &mut self.mod_downloads.song_dialog else { return };
-                ui.label("Baixa as músicas .rbs dos estilos marcados para a pasta Songs.                           Já baixadas não baixam de novo; depois funciona offline.");
-                if dialog.styles.is_empty() { ui.label("A biblioteca não tem estilos ainda."); }
+                ui.label("Downloads the .rbs songs of the checked styles into the Songs folder.                           Already-downloaded songs are not downloaded again; then it works offline.");
+                if dialog.styles.is_empty() { ui.label("The library has no styles yet."); }
                 egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                     for (i, (style, n)) in dialog.styles.iter().enumerate() {
                         ui.checkbox(&mut dialog.checked[i], format!("{style} ({n})"));
@@ -577,7 +598,7 @@ impl crate::app::App {
                         download = Some(dialog.styles.iter().zip(dialog.checked.iter())
                             .filter(|(_, c)| **c).map(|((s, _), _)| s.clone()).collect());
                     }
-                    if ui.button("Cancelar").clicked() { cancelled = true; }
+                    if ui.button("Cancel").clicked() { cancelled = true; }
                 });
             });
         if let Some(styles) = download {
@@ -590,10 +611,13 @@ impl crate::app::App {
 
     fn start_song_downloads(&mut self, styles: Vec<String>) {
         let Some(dir) = reborn_songs_dir(self.settings.songs_dir.as_deref()) else {
-            self.fail("Sem pasta Songs para baixar as músicas."); return;
+            self.fail("No Songs folder to download the songs into.");
+            return;
         };
         let (songs_dir, files) = {
-            let IndexState::Ready(index) = &self.mod_downloads.index else { return };
+            let IndexState::Ready(index) = &self.mod_downloads.index else {
+                return;
+            };
             let mut files = Vec::new();
             for style in &styles {
                 for song in index.songs_of_style(style) {
@@ -602,45 +626,68 @@ impl crate::app::App {
             }
             (index.songs_dir.clone(), files)
         };
-        if files.is_empty() { self.fail("Nenhuma música desses estilos na biblioteca."); return; }
+        if files.is_empty() {
+            self.fail("No songs of those styles in the library.");
+            return;
+        }
         self.mod_downloads.song_total = files.len();
         self.mod_downloads.song_failed = false;
         self.mod_downloads.song_pending = files.iter().map(|(n, _)| n.clone()).collect();
-        self.status = Some(format!("Baixando músicas de {} (0/{})…",
-            styles.join(", "), self.mod_downloads.song_total));
+        self.status = Some(format!(
+            "Downloading {} songs (0/{})…",
+            styles.join(", "),
+            self.mod_downloads.song_total
+        ));
         // bounded concurrency: one worker thread walks the list, so a whole
         // style (hundreds of songs) does not spawn hundreds of threads
         let tx = self.mod_downloads.tx.clone();
-        let spawned = std::thread::Builder::new().name("song-download".into()).spawn(move || {
-            for (name, file) in files {
-                let result = download_song_file(&file, &songs_dir, &dir);
-                if tx.send(Msg::Song(name, result)).is_err() { break; }
-            }
-        }).is_ok();
+        let spawned = std::thread::Builder::new()
+            .name("song-download".into())
+            .spawn(move || {
+                for (name, file) in files {
+                    let result = download_song_file(&file, &songs_dir, &dir);
+                    if tx.send(Msg::Song(name, result)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .is_ok();
         if !spawned {
             let pending = std::mem::take(&mut self.mod_downloads.song_pending);
-            for name in pending { self.adopt_song_done(&name, Err("não consegui iniciar".into())); }
+            for name in pending {
+                self.adopt_song_done(&name, Err("could not start".into()));
+            }
         }
     }
 
     fn adopt_song_done(&mut self, name: &str, result: Result<PathBuf, String>) {
-        if let Some(pos) = self.mod_downloads.song_pending.iter().position(|n| n == name) {
+        if let Some(pos) = self
+            .mod_downloads
+            .song_pending
+            .iter()
+            .position(|n| n == name)
+        {
             self.mod_downloads.song_pending.remove(pos);
         }
         if let Err(e) = result {
             self.mod_downloads.song_failed = true;
-            self.fail(format!("A música \"{name}\" não pôde ser baixada: {e}"));
+            self.fail(format!("The song \"{name}\" could not be downloaded: {e}"));
         }
         if !self.mod_downloads.song_pending.is_empty() {
             let done = self.mod_downloads.song_total - self.mod_downloads.song_pending.len();
-            self.status = Some(format!("Baixando músicas ({done}/{})…",
-                self.mod_downloads.song_total));
+            self.status = Some(format!(
+                "Downloading songs ({done}/{})…",
+                self.mod_downloads.song_total
+            ));
             return;
         }
         if self.mod_downloads.song_failed {
-            self.fail("Algumas músicas não puderam ser baixadas. Tente de novo em                        File > Baixar músicas por estilo….");
+            self.fail("Some songs could not be downloaded. Try again in                        File > Download songs by style….");
         } else {
-            self.status = Some(format!("Biblioteca instalada: {} músicas na pasta Songs,                 disponíveis offline.", self.mod_downloads.song_total));
+            self.status = Some(format!(
+                "Library installed: {} songs in the Songs folder,                 available offline.",
+                self.mod_downloads.song_total
+            ));
         }
     }
 
@@ -1003,8 +1050,10 @@ mod tests {
     fn song_path_keeps_relative_and_never_escapes() {
         let mut f = file_for(b"x");
         f.path = "songs/Hard Techno/../Evil.rbs".into();
-        assert_eq!(song_file_path(Path::new("/Songs"), "songs", &f),
-                   Path::new("/Songs/Hard Techno/Evil.rbs"));
+        assert_eq!(
+            song_file_path(Path::new("/Songs"), "songs", &f),
+            Path::new("/Songs/Hard Techno/Evil.rbs")
+        );
     }
 
     #[test]

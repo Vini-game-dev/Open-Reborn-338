@@ -1531,7 +1531,7 @@ impl App {
             crate::preset_library::ensure_index();
             crate::drum_kit_mastering::ensure_index();
             // índice de kits tratados pousou: reaplica o kit atual já
-            // masterizado por voz (o cru tocava enquanto baixava)
+            // voice-mastered (o cru tocava enquanto baixava)
             let generation = crate::drum_kit_mastering::generation();
             if generation != self.drum_kit_mastering_gen {
                 self.drum_kit_mastering_gen = generation;
@@ -1680,7 +1680,7 @@ impl App {
     pub(crate) fn studio_load(&mut self, lane: usize) {
         #[cfg(not(target_arch = "wasm32"))]
         if self.sampler_file.is_some() {
-            self.fail("Um sample ainda está importando; tente de novo");
+            self.fail("A sample is still importing; try again");
             return;
         }
         if self.sampler_decode.is_some() {
@@ -1704,7 +1704,7 @@ impl App {
     fn studio_load_native(&mut self, lane: usize) {
         self.sampler_pick_lane = Some(lane);
         self.open_browser(Mode::OpenSample);
-        self.status = Some(format!("Escolha um sample para a lane {}...", lane + 1));
+        self.status = Some(format!("Choose a sample for lane {}...", lane + 1));
     }
 
     /// The sample browser's choice: read + decode on a worker, then the
@@ -1712,7 +1712,7 @@ impl App {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn studio_load_chosen(&mut self, path: PathBuf) {
         let Some(lane) = self.sampler_pick_lane.take() else {
-            self.fail("LOAD de sample: nenhuma lane esperando o arquivo");
+            self.fail("Sample LOAD: no lane is waiting for the file");
             return;
         };
         self.studio_load_path(lane, path);
@@ -1727,7 +1727,7 @@ impl App {
     #[cfg(not(target_arch = "wasm32"))]
     fn studio_load_path(&mut self, lane: usize, path: PathBuf) {
         if self.sampler_decode.is_some() || self.sampler_file.is_some() {
-            self.fail("Um sample ainda está importando; tente de novo");
+            self.fail("A sample is still importing; try again");
             return;
         }
         let name = path
@@ -1740,7 +1740,7 @@ impl App {
             .unwrap_or_default();
         let (tx, rx) = std::sync::mpsc::channel();
         self.sampler_file = Some((lane, rx));
-        self.status = Some(format!("Importando {name} para a lane {}...", lane + 1));
+        self.status = Some(format!("Importing {name} into lane {}...", lane + 1));
         std::thread::Builder::new()
             .name("sample-load".into())
             .spawn(move || {
@@ -1748,13 +1748,13 @@ impl App {
                     let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
                     if len > 64 * 1024 * 1024 {
                         return Err(format!(
-                            "{name}: arquivo grande demais para sample (limite 64 MiB)"
+                            "{name}: file too large for a sample (64 MiB limit)"
                         ));
                     }
                     let bytes = std::fs::read(&path)
-                        .map_err(|e| format!("Não consegui ler {}: {e}", path.display()))?;
+                        .map_err(|e| format!("Could not read {}: {e}", path.display()))?;
                     let wave = orb_engine::studio::audio_file::Wave::decode(&bytes)
-                        .map_err(|e| format!("Não consegui importar o sample: {e}"))?;
+                        .map_err(|e| format!("Could not import the sample: {e}"))?;
                     Ok((name, format, std::sync::Arc::new(bytes), wave))
                 })();
                 let _ = tx.send(result);
@@ -1875,7 +1875,7 @@ impl App {
                     self.sampler_file = Some((lane, rx));
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.fail("A importação do sample parou inesperadamente");
+                    self.fail("The sample import stopped unexpectedly");
                 }
             }
         }

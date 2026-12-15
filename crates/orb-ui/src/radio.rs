@@ -64,7 +64,7 @@ pub(crate) fn cached_index() -> Option<Index> {
 
 pub(crate) fn fetch_and_cache_index() -> Result<Index, String> {
     let bytes = fetch(INDEX_URL)?;
-    let text = String::from_utf8(bytes).map_err(|e| format!("o índice não é UTF-8: {e}"))?;
+    let text = String::from_utf8(bytes).map_err(|e| format!("the index is not UTF-8: {e}"))?;
     let index = Index::parse(&text)?;
     if let Some(c) = index_cache_path() {
         if let Some(d) = c.parent() {
@@ -474,10 +474,8 @@ fn fetch_pick(
                 None => Err((
                     pick,
                     match style {
-                        collection::Style::All => {
-                            "Nenhuma música da coleção pode ser aberta".into()
-                        }
-                        s => format!("Nenhuma música {} da coleção pode ser aberta", s.name()),
+                        collection::Style::All => "No song in the collection can be opened".into(),
+                        s => format!("No {} song in the collection can be opened", s.name()),
                     },
                 )),
             };
@@ -618,7 +616,7 @@ impl crate::app::App {
             self.radio.play_due = true;
         }
         self.radio.progress_sec = u64::MAX;
-        self.status = Some("Radio Mode: escolhendo e baixando a próxima música…".into());
+        self.status = Some("Radio Mode: choosing and downloading the next song…".into());
         if !fetch_pick(
             self.radio.tx.clone(),
             index,
@@ -630,7 +628,7 @@ impl crate::app::App {
         ) {
             self.radio.picked = None;
             self.radio.play_due = false;
-            self.fail("Modo Rádio não pôde começar: não consegui iniciar o download.");
+            self.fail("Radio Mode could not start: could not start the download.");
             return false;
         }
         true
@@ -720,10 +718,10 @@ impl crate::app::App {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.radio.browser_search)
                         .desired_width(f32::INFINITY)
-                        .hint_text("nome da música ou pasta"),
+                        .hint_text("song name or folder"),
                 );
                 ui.add_space(4.0);
-                egui::ComboBox::from_label("Estilo")
+                egui::ComboBox::from_label("Style")
                     .width((ui.available_width() - 52.0).max(120.0))
                     .selected_text(self.radio.browser_style.as_deref().unwrap_or("Todos"))
                     .show_ui(ui, |ui| {
@@ -738,7 +736,7 @@ impl crate::app::App {
                     });
                 ui.horizontal(|ui| {
                     ui.label(format!(
-                        "{} músicas — toque baixa só a faixa e o mod dela",
+                        "{} songs — tap downloads only the track and its mod",
                         rows.len()
                     ));
                     if (!self.radio.browser_search.is_empty() || self.radio.browser_style.is_some())
@@ -800,7 +798,7 @@ impl crate::app::App {
 
     fn open_collection_song(&mut self, path: &str) {
         if self.asks_to_save() {
-            self.fail("Salve ou descarte as mudanças antes de abrir outra música.");
+            self.fail("Save or discard the changes before opening another song.");
             return;
         }
         let picked = {
@@ -821,9 +819,9 @@ impl crate::app::App {
         self.radio_stop_on_manual_open();
         self.radio.pick += 1;
         let pick = self.radio.pick;
-        self.status = Some(format!("Baixando {}…", picked.0.file.name()));
+        self.status = Some(format!("Downloading {}…", picked.0.file.name()));
         if !fetch_song(self.radio.tx.clone(), picked.0, picked.1, pick) {
-            self.fail("Não consegui iniciar o download da música.");
+            self.fail("Could not start the song download.");
         }
     }
 
@@ -847,18 +845,18 @@ impl crate::app::App {
         let waiting = self
             .radio
             .loading_since
-            .map(|t| ("carregando a coleção", t))
+            .map(|t| ("loading the collection", t))
             .or_else(|| {
                 self.radio
                     .picked
-                    .map(|(_, t)| ("escolhendo e baixando a próxima música", t))
+                    .map(|(_, t)| ("choosing and downloading the next song", t))
             });
         if let Some((what, since)) = waiting {
             let sec = since.elapsed().as_secs();
             if sec != self.radio.progress_sec {
                 self.radio.progress_sec = sec;
                 self.status = Some(format!(
-                    "Radio Mode: {what}… {sec}s (limite {}s)",
+                    "Radio Mode: {what}… {sec}s (limit {}s)",
                     PICK_TIMEOUT.as_secs()
                 ));
             }

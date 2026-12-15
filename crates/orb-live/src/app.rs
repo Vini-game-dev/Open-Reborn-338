@@ -1905,11 +1905,7 @@ impl eframe::App for LiveApp {
                     "Instance {} · Kit {} {} on {}",
                     done.id.name(),
                     done.name,
-                    if treated {
-                        "voice-mastered"
-                    } else {
-                        "raw"
-                    },
+                    if treated { "voice-mastered" } else { "raw" },
                     ["808", "909"][done.machine.min(1)]
                 ))
             });

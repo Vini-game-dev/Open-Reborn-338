@@ -503,9 +503,9 @@ impl Browser {
         let rd = orb_cli::fs::read_dir(dir).map_err(|e| {
             if e.kind() == std::io::ErrorKind::PermissionDenied {
                 #[cfg(target_os = "android")]
-                return "Sem acesso a esta pasta. Use Songs/Mods, ou toque em \"Permitir acesso às pastas\" e conceda o acesso para navegar em Downloads/Documents.".to_string();
+                return "Sem acesso a esta pasta. Use Songs/Mods, ou toque em \"Allow folder access\" e conceda o acesso para navegar em Downloads/Documents.".to_string();
                 #[cfg(not(target_os = "android"))]
-                return format!("{}: sem permissão de leitura.", dir.display());
+                return format!("{}: no read permission.", dir.display());
             }
             format!("{}: cannot open: {e}", dir.display())
         })?;
@@ -1149,9 +1149,9 @@ impl Browser {
             });
             #[cfg(target_os = "android")]
             {
-                let b = ui.button("Permitir acesso às pastas");
+                let b = ui.button("Allow folder access");
                 self.hits
-                    .push(("button:Permitir acesso às pastas".into(), b.rect));
+                    .push(("button:Allow folder access".into(), b.rect));
                 if b.clicked()
                     && let Ok(g) = ANDROID_GRANT.lock()
                     && let Some(f) = *g
@@ -1269,9 +1269,9 @@ impl Browser {
             #[cfg(target_os = "android")]
             {
                 ui.add_space(6.0);
-                let b = ui.button("Permitir acesso às pastas");
+                let b = ui.button("Allow folder access");
                 self.hits
-                    .push(("button:Permitir acesso às pastas".into(), b.rect));
+                    .push(("button:Allow folder access".into(), b.rect));
                 if b.clicked() {
                     if let Ok(g) = ANDROID_GRANT.lock() {
                         if let Some(f) = *g {

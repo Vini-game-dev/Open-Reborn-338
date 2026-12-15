@@ -1996,7 +1996,7 @@ impl OrbParams {
                 doc: Doc::new_song(),
                 player: None,
                 samples: None,
-            samples_gen: u64::MAX,
+                samples_gen: u64::MAX,
                 last_error: None,
                 midi_out_notes: 0,
                 midi_out_error: None,
