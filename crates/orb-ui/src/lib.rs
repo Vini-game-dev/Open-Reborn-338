@@ -80,6 +80,7 @@ pub mod shortcuts;
 pub mod skin;
 pub mod studio;
 pub mod template;
+pub mod update;
 pub mod value_format;
 pub mod version;
 #[cfg(target_arch = "wasm32")]

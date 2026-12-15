@@ -3345,11 +3345,12 @@ impl crate::app::App {
             .max_width((screen.width() - 16.0).max(200.0))
             .max_height((screen.height() - 16.0).max(200.0))
             .show(ctx, |ui| {
+                ui.set_max_width((screen.width() - 40.0).clamp(200.0, 520.0));
                 ui.label("Personal token: in your repo, fine-grained (Contents). To contribute via PR to a public repo, classic with public_repo (a GitHub limitation). It only goes to api.github.com.");
-                ui.horizontal(|ui| { ui.label("Token:"); ui.add(egui::TextEdit::singleline(&mut self.github_form.token).password(true)); });
-                ui.horizontal(|ui| { ui.label("Your repo (owner/name):"); ui.text_edit_singleline(&mut self.github_form.repo); });
-                ui.horizontal(|ui| { ui.label("File:"); ui.text_edit_singleline(&mut self.github_form.path); });
-                ui.horizontal(|ui| { ui.label("Author (credit):"); ui.text_edit_singleline(&mut self.github_form.author); });
+                ui.horizontal(|ui| { ui.label("Token:"); ui.add(egui::TextEdit::singleline(&mut self.github_form.token).password(true).desired_width(f32::INFINITY)); });
+                ui.horizontal(|ui| { ui.label("Your repo (owner/name):"); ui.add(egui::TextEdit::singleline(&mut self.github_form.repo).desired_width(f32::INFINITY)); });
+                ui.horizontal(|ui| { ui.label("File:"); ui.add(egui::TextEdit::singleline(&mut self.github_form.path).desired_width(f32::INFINITY)); });
+                ui.horizontal(|ui| { ui.label("Author (credit):"); ui.add(egui::TextEdit::singleline(&mut self.github_form.author).desired_width(f32::INFINITY)); });
                 ui.checkbox(&mut self.github_form.remember, "Remember token in this browser");
                 ui.horizontal(|ui| {
                     if ui.button("Save to my repo").clicked() { act = Some(true); }

@@ -151,7 +151,16 @@ portrait the Places are buttons above the full-width list. The 707
 (wav/aiff/mp3/flac/ogg), decoding off-screen into the lane (64 MiB
 limit per file). Switching an 808/909 kit resolves, loads and
 voice-masters off-screen, with "Loading kit…" in the status line
-until the sound changes.
+until the sound changes. Every secondary window (collection,
+Mastering, MIDI, download by style, editors, plugin) stays centered
+and contained on screen, portrait or landscape, with or without a
+style filter: wide content wraps, never pushes the window off-screen
+cutting names. **Auto-update:** on startup the APK checks
+`android/update.json` (jsDelivr, raw fallback); a newer version shows
+an update prompt and downloads the latest APK (the `apk-latest`
+release) installing over the current one. The signing key is always
+the same (CI secret, never regenerated), so updates keep songs and
+settings.
 
 ### VST3 suite
 Five plugins from one installer: the full rack and four focused singles (303, 808, 909,
