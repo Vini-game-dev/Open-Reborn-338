@@ -97,7 +97,11 @@ PANEL 2 last step/scale/shuffle, and **ALT** writes the alternate sample hit (BD
 RS2/CP2) on a step. The 808 and 909 have the same kit system fed by mod kits: saving a
 song saves its kit/mod selection with it, opening another `.rbs` loads that song's own
 mod (or Standard, with a warning, when the mod is missing), and switching kits never
-deforms patterns, mix or effects. Per-machine kits ride in the RKIT chunk, which stock
+deforms patterns, mix or effects. The 808/909 kit selector has its own strip above the
+machine plate (KIT 808/KIT 909, wide name), never covering knobs or labels;
+Pattern, MIX and effects shift down aligned in every skin and app. The list
+only offers mods that load (recrypted); a non-recrypted variant of the same
+name never takes the recrypted one's place. Per-machine kits ride in the RKIT chunk, which stock
 ReBirth ignores.
 
 ### VST3 suite
