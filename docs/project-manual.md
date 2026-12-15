@@ -24,7 +24,11 @@ so that, with the new features inactive, rendering stays byte-identical.
 ## 2. The machines and skins
 
 - **RBR 303-1 / 303-2**: pattern sequencer with accent and slide, cutoff/resonance/env-mod/
-  decay/accent knobs, tuning and waveform switch.
+  decay/accent knobs, tuning and waveform switch. Clicking a piano key plays
+  the note it writes (audition, as in ORB-338X): at any time outside pitch mode,
+  only while stopped in pitch mode. Available in standalone, web, plugin and
+  Live PA, with the knobs as they are; the pattern changes only in the note
+  the click writes.
 - **RBR 808 / 909**: 16-step drum sequencers, per-voice level/pan (and tuning/decay where
   the originals have them), accent row, shuffle.
 - **RBR 707**: PCM-style row; each lane loads a sample. The sampler single plugin is called
