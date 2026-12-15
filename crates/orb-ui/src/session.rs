@@ -261,7 +261,7 @@ mod tests {
         let e = open_bytes(b"<!DOCTYPE html><html>404", "x.rbs")
             .err()
             .unwrap();
-        assert!(e.contains("página HTML"), "{e}");
+        assert!(e.contains("HTML page"), "{e}");
         let e = open_bytes(b"junkjunkjunk", "x.rbs").err().unwrap();
         assert!(e.contains("received 12 bytes"), "{e}");
         assert!(e.contains("is not a valid .rbs song"), "{e}");
