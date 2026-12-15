@@ -30,6 +30,11 @@ branches into the manual's chapters.
   functions/references came from.
 - Spell "color" the American way. Rust lines ≤100 columns (nightly rustfmt). UI/docs text
   in this repository is English.
+- **Operation manual is part of every deploy (Elton, 2026-12-14):** any deploy that adds
+  or changes a user-facing function updates the complete operation manual
+  (`docs/project-manual.md` — standalone, Live PA, plugins and web) in the same phase,
+  before the deploy is reported done. The Portuguese development repository carries the
+  same manual in Portuguese; both stay complete and in step.
 
 ## Process
 

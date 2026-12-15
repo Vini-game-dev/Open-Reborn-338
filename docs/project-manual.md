@@ -32,10 +32,12 @@ so that, with the new features inactive, rendering stays byte-identical.
 - **Mixer + FX**: per-channel level/pan, delay, distortion, PCF (pattern-controlled filter)
   and compressor, master level.
 
-Skins: **Classic** is the original layout (no 707 row, no horizontal FX strip — the loaded
-mod's panel art can show), **Classic Modern** stacks 303-1, 303-2, 707, 808, 909, and
-**Modern** stacks 303-1, 303-2, 808, 909, 707 with cream FX strips. The panel is vector
-artwork and scales to any window size.
+Skins: **Classic** is the original layout (no 707 row — the loaded mod's panel art can
+show), **Classic Modern** and **Modern** both stack 303-1, 303-2, 808, 909 and the 707
+last, below the 909, with the FX column and Mixer on the right; Modern uses the modern
+cream-gray pattern. The 707 row is identical in both modern skins, step buttons included.
+The panel is vector artwork and scales to any window size. Status and error messages are
+floating overlays: they never move or resize the skin.
 
 ## 3. Songs, mods and compatibility
 
@@ -61,8 +63,9 @@ Mapping, MIDI Learn, live playing. This is where keyboards and controllers conne
 Two complete instances side by side inside one window — left side instance A, right side
 instance B, each a full Classic-skin rack with a compact 707 strip, its own song, mod and
 controls — locked to the same tempo and sync, for playing live together with the running
-patterns. One thin neutral strip on top carries tempo, sync, the master instance and device
-status. Loading a song works exactly as in the standalone (each instance's File menu).
+patterns. One thin neutral strip on top, on a single line with a collapsible drawer,
+carries tempo, sync, the master instance and device status — nothing duplicated from the
+panels below. Loading a song works exactly as in the standalone (each instance's File menu).
 There is deliberately **no DJ mode** (no decks, crossfader, cue, waveform or Auto Mix) and
 no black DJ-style theme. On a phone, pinch to zoom, drag to pan, double-tap an instrument
 to focus it. The browser version at `/live/` plays both instances but has no MIDI (Web MIDI
@@ -71,7 +74,26 @@ instrument per side switches from the controller or by touch.
 
 ### Web app
 The instrument in the browser (`/web/`), with catalog and radio, save/export of songs. No
-MIDI in the browser.
+MIDI in the browser. Work autosaves in the browser (IndexedDB) and is restored on reload;
+a `?song=`/`?mod=` link or radio wins over the restore without erasing work in progress.
+File > **Save to GitHub...** saves to your own repository with your personal token (kept
+only in your browser, sent only to `api.github.com`, remembering is opt-in), or
+contributes via fork + pull request with author credit and merge moderation — any user
+can leave a track on GitHub, nobody writes directly to the main repository.
+
+### Kits: 707, 808 and 909
+The 707 kit bar (`KIT < name >` plus the named list) browses **240 kits** hosted on
+GitHub: 24 styles tuned sample by sample to the Camelot wheel (the kit name carries its
+key, e.g. "Hard Techno 2A 01"; the kick sits on the tonic). Selecting a kit downloads its
+11 lanes with size + SHA-256 verification and caches them offline; a new kit published to
+the index appears in the app without updating the program. **LOAD SAMPLE** and drag-drop
+load a sample per lane ("User" kit). ORG is the per-lane mixer, PANEL 1 tune/decay/flam,
+PANEL 2 last step/scale/shuffle, and **ALT** writes the alternate sample hit (BD2/SD2/
+RS2/CP2) on a step. The 808 and 909 have the same kit system fed by mod kits: saving a
+song saves its kit/mod selection with it, opening another `.rbs` loads that song's own
+mod (or Standard, with a warning, when the mod is missing), and switching kits never
+deforms patterns, mix or effects. Per-machine kits ride in the RKIT chunk, which stock
+ReBirth ignores.
 
 ### VST3 suite
 Five plugins from one installer: the full rack and four focused singles (303, 808, 909,
@@ -174,7 +196,27 @@ If the Windows app exits silently on an Intel GPU, set `WGPU_BACKEND=dx12`.
 - VST3 only — no AU (Logic), AAX (Pro Tools), LV2 or ReWire.
 - Mod panel art is drawn as-is; no higher-resolution theme sets.
 
-## 10. Credits
+## 10. Mastering presets
+
+38 mastering presets by style (hard techno/schranz, drum and bass and its substyles,
+techno, house, acid, trance, trap, hip-hop, lo-fi, synthwave, industrial, gabber and
+more), calibrated by measuring the song/mod/kit collections: each preset carries the
+full chain (EQ, glue compression, multiband, saturation, clipper, stereo image, true-peak
+limiter), a calibrated input gain per style — the raw collection already clips — and
+club/streaming ceilings, with per-machine and per-voice (808/909) strips. Presets live in
+a live GitHub index, so a new preset appears in the apps without updating the program;
+the chosen preset is saved inside the `.rbs` (extra chunk stock ReBirth ignores), so the
+song carries its mastered sound with it. Songs saved before mastering open exactly as
+before, mastering off.
+
+## 11. This manual
+
+This is the complete operation manual for the standalone, Live PA, plugins and web app.
+Standing rule (2026-12-14): every deploy that adds or changes a user-facing function
+updates this manual in the same phase, in both repositories (Portuguese in the
+development repository, English here), before the deploy is reported done.
+
+## 12. Credits
 
 OpenRB-338 by **pingw33n** (engine, UI, formats, original site, rb-songs/rb-mods
 collections); continuation by **Black Tie (Elton Matic)**; nice-plug and egui frameworks;
