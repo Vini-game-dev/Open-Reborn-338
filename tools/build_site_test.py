@@ -10,7 +10,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_site  # noqa: E402
 
-TAG = "v2026.1117.1748"
+TAG = "v2026.1216.0900"  # first universal-DMG release line; older tags carry per-arch .dmgs
 
 
 class Names(unittest.TestCase):
