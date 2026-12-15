@@ -80,6 +80,7 @@ pub mod shortcuts;
 pub mod skin;
 pub mod studio;
 pub mod template;
+#[cfg(target_os = "android")]
 pub mod update;
 pub mod value_format;
 pub mod version;
