@@ -506,10 +506,7 @@ mod native {
                 publish_result(token, result);
             });
         if spawned.is_err() {
-            publish_result(
-                token,
-                Err("could not start the preset download".into()),
-            );
+            publish_result(token, Err("could not start the preset download".into()));
         }
     }
 }

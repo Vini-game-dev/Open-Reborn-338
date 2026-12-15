@@ -377,7 +377,8 @@ impl App {
                             self.preset_error = None;
                             self.preset_download = crate::preset_library::request_preset(&name);
                             if self.preset_download.is_none() {
-                                self.preset_error = Some(format!("{name} is no longer in the index"));
+                                self.preset_error =
+                                    Some(format!("{name} is no longer in the index"));
                             }
                         }
                         if preset != mb.preset {
@@ -407,19 +408,13 @@ impl App {
                         );
                         let g2 = format!("Peak 2: gain ({:.1} dB)", mb.eq_peak2_gain_db);
                         ui.add(egui::Slider::new(&mut mb.eq_peak2_gain_db, -12.0..=12.0).text(g2));
-                        let sf = format!(
-                            "High shelf: frequency ({:.0} Hz)",
-                            mb.eq_shelf_freq_hz
-                        );
+                        let sf = format!("High shelf: frequency ({:.0} Hz)", mb.eq_shelf_freq_hz);
                         ui.add(
                             egui::Slider::new(&mut mb.eq_shelf_freq_hz, 8000.0..=16000.0)
                                 .logarithmic(true)
                                 .text(sf),
                         );
-                        let sg = format!(
-                            "High shelf: gain ({:.1} dB)",
-                            mb.eq_shelf_gain_db
-                        );
+                        let sg = format!("High shelf: gain ({:.1} dB)", mb.eq_shelf_gain_db);
                         ui.add(egui::Slider::new(&mut mb.eq_shelf_gain_db, -12.0..=12.0).text(sg));
                         ui.checkbox(&mut mb.eq_bypass, "Bypass EQ");
                         ui.label("Cola (compressor de barramento)");
@@ -516,7 +511,8 @@ impl App {
                         ui.add(
                             egui::Slider::new(&mut mb.lim_ceiling_club_db, -12.0..=0.0).text(cc),
                         );
-                        let cs = format!("Streaming ceiling ({:.1} dBTP)", mb.lim_ceiling_stream_db);
+                        let cs =
+                            format!("Streaming ceiling ({:.1} dBTP)", mb.lim_ceiling_stream_db);
                         ui.add(
                             egui::Slider::new(&mut mb.lim_ceiling_stream_db, -12.0..=0.0).text(cs),
                         );
@@ -550,10 +546,7 @@ impl App {
                             ui.label(format!("Short-term: {} LUFS", lufs_text(l.short_term)));
                             ui.label(format!("Integrated: {} LUFS", lufs_text(l.integrated)));
                             ui.label(format!("LRA: {:.1} LU", l.lra));
-                            ui.label(format!(
-                                "True peak: {} dBTP",
-                                lufs_text(l.true_peak_db)
-                            ));
+                            ui.label(format!("True peak: {} dBTP", lufs_text(l.true_peak_db)));
                             ui.label(format!("Correlation: {:.2}", l.correlation));
                             ui.label(format!("Glue reduction: {:.1} dB", l.glue_gr_db));
                             ui.label(format!("Limiter reduction: {:.1} dB", l.limiter_gr_db));
