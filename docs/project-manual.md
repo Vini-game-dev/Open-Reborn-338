@@ -265,6 +265,19 @@ If the Windows app exits silently on an Intel GPU, set `WGPU_BACKEND=dx12`.
 - VST3 only — no AU (Logic), AAX (Pro Tools), LV2 or ReWire.
 - Mod panel art is drawn as-is; no higher-resolution theme sets.
 
+Collection downloads (song, mod, kit, preset, index) go through the
+jsDelivr CDN first with raw GitHub as fallback, two attempts on each with a
+short pause when the network fails midway ("network error"): a large mod
+like INFERNALIZER.rbm (5.4 MB) is not lost to a transient failure, and the
+error only shows after every attempt. Bytes always check against the index
+hash, wherever they came from. A 404 everywhere means the collection
+changed; reloading the page resolves it.
+
+**Golden rule — parity in everything, everywhere it fits** (Elton,
+15/12/2026): every function, fix and window behaves the same in standalone,
+web, Live PA, VST3 plugins and the Android APK wherever it fits; a fix in
+one is a fix in all, in the same phase, with the manual updated.
+
 ## 10. Mastering presets
 
 Where: **Options > Mastering (Master)...** — a centered window with the
