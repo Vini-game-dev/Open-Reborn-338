@@ -628,7 +628,10 @@ impl crate::app::App {
                     }
                     let names = self.doc.kit_names.clone();
                     self.apply_drum_kits(kits, names, None);
-                    self.status = Some(format!("The kit \"{}\" was downloaded and is playing.", done.name));
+                    self.status = Some(format!(
+                        "The kit \"{}\" was downloaded and is playing.",
+                        done.name
+                    ));
                 } else if self.doc.mod_name == done.name {
                     self.use_kit(Kit::Mod(path.clone()));
                     if self.doc.kit == Kit::Mod(path) {

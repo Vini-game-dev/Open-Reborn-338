@@ -166,12 +166,8 @@ impl Instance {
         self.panel.drum_kit = kit_names;
         self.panel.drum_kit_list = None;
         self.kit_samples = kit_samples;
-        Ok((!studio_load.skipped.is_empty()).then(|| {
-            format!(
-                "707: samples skipped ({})",
-                studio_load.skipped.join(", ")
-            )
-        }))
+        Ok((!studio_load.skipped.is_empty())
+            .then(|| format!("707: samples skipped ({})", studio_load.skipped.join(", "))))
     }
 
     /// Draw the Classic rack into `rect`.
