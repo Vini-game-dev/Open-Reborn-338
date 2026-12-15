@@ -41,9 +41,9 @@ show), **Classic Modern** and **Modern** both stack 303-1, 303-2, 808, 909 and t
 last, below the 909, with the FX column and Mixer on the right; Modern uses the modern
 cream-gray pattern. The 707 row is identical in both modern skins, step buttons included.
 Themes (View): **ORB 303** (the ORB-338X/Minikod fork face on our plate),
-**Graphite premium** (brushed graphite, warm silver, amber) over the whole
-Modern rack, and **Cream premium** (warm ivory, bronze, wine) adjusting only
-the two 303 rows, the rest of the rack unchanged — same geometry, 707 last; on the web,
+**Graphite premium** (brushed graphite, warm silver, amber) and **Cream
+premium** (warm beige whole, bronze, wine), both over the whole Modern
+rack — same geometry, 707 last; on the web,
 `?skin=orb-303`, `?skin=grafite-premium` or `?skin=creme-premium`.
 The panel is vector artwork and scales to any window size. Status and error messages are
 floating overlays: they never move or resize the skin.
