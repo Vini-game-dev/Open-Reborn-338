@@ -1852,6 +1852,7 @@ impl eframe::App for LiveApp {
                     let (samples, warning) = orb_live_pa::catalog::block_on(load_mod_kit(
                         &catalog,
                         &name,
+                        machine,
                         &cache_dir,
                         &builtin_samples(),
                     ));
@@ -1866,7 +1867,8 @@ impl eframe::App for LiveApp {
                 #[cfg(target_arch = "wasm32")]
                 wasm_bindgen_futures::spawn_local(async move {
                     let (samples, warning) =
-                        load_mod_kit(&catalog, &name, &cache_dir, &builtin_samples()).await;
+                        load_mod_kit(&catalog, &name, machine, &cache_dir, &builtin_samples())
+                            .await;
                     let _ = tx.send(KitDone {
                         id,
                         machine,
@@ -1883,10 +1885,17 @@ impl eframe::App for LiveApp {
             self.perf
                 .apply_drum_kit(done.id, done.machine, done.name.clone(), done.samples);
             self.status = done.warning.or_else(|| {
+                let treated =
+                    orb_ui::drum_kit_mastering::has_machine(&done.name, done.machine.min(1));
                 Some(format!(
-                    "Instance {} · Kit {} on {}",
+                    "Instance {} · Kit {} {} on {}"
                     done.id.name(),
                     done.name,
+                    if treated {
+                        "voice-mastered"
+                    } else {
+                        "raw"
+                    },
                     ["808", "909"][done.machine.min(1)]
                 ))
             });

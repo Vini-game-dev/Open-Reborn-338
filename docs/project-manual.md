@@ -107,8 +107,14 @@ deforms patterns, mix or effects. The 808/909 kit selector has its own strip abo
 machine plate (KIT 808/KIT 909, wide name), never covering knobs or labels;
 Pattern, MIX and effects shift down aligned in every skin and app. The list
 only offers mods that load (recrypted); a non-recrypted variant of the same
-name never takes the recrypted one's place. Per-machine kits ride in the RKIT chunk, which stock
-ReBirth ignores.
+name never takes the recrypted one's place. Choosing the same kit again retries
+a failed load or download. Every mod kit is **voice-mastered**: all mods were
+extracted and measured voice by voice, and the `drum-kits/index.json` index in
+the samples repository carries gain/high-pass/drive per 808/909 voice; the
+selector loads the mastered kit (processed in memory, original file intact,
+303s untouched). A new index arrives on its own; offline the cache applies,
+and without the index the raw kit plays with the status line saying so.
+Per-machine kits ride in the RKIT chunk, which stock ReBirth ignores.
 
 ### VST3 suite
 Five plugins from one installer: the full rack and four focused singles (303, 808, 909,
