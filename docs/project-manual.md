@@ -158,9 +158,11 @@ deforms patterns, mix or effects. The 808/909 kit selector has its own strip abo
 machine plate (KIT 808/KIT 909, wide name), aligned to the machine
 plate's width, never covering knobs or labels; the KIT 808/KIT 909
 label is laser-engraved into the strip's wood, in uppercase script.
-The Pattern and Mixer plates extend across the strip with breathing
-room, and Pattern, MIX and effects shift down aligned in every skin
-and app. In Classic, the DELAY step display sits in the plate's
+The strip is wood with grain and bevel in the border tone (change
+the wood and it follows), at the default finish too. The Pattern
+and Mixer plates extend across the strip in their own plate art and
+color (following the theme), and Pattern, MIX and effects shift
+down aligned in every skin and app. In Classic, the DELAY step display sits in the plate's
 printed window, readable over the STEP label. The list
 only offers mods that load (recrypted); ReBirth 1.x mods stay out of
 the kit list (they still resolve for a song that names them) and mods
