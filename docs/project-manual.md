@@ -308,7 +308,10 @@ the styles in the GitHub collection index and downloads the checked
 `.rbs` songs into the Songs folder with SHA-256 verification (cached,
 nothing downloads twice). **File > Open from Collection...** lists the
 GitHub tracks with search and style filter; tapping one downloads only
-that track and its mod. In portrait on a phone the window fits the
+that track and its mod. With unsaved changes, opening from the
+collection asks **Save / Discard / Cancel** like File > Open — never an
+error telling you to save first: Save writes and then opens the chosen
+track, Discard opens it at once, Cancel stays on the current song. In portrait on a phone the window fits the
 screen, search full width with the style filter below it.
 Collections: [rb-songs](https://github.com/esaaraujo-lab/rb-songs) and
 [rb-mods](https://github.com/esaaraujo-lab/rb-mods), forks of pingw33n's originals.

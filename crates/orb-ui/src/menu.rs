@@ -75,6 +75,10 @@ pub enum Then {
     Open(PathBuf),
     /// Open the demo song of this mod file ([`App::demo_song`]).
     Demo(PathBuf),
+    /// Open this song of the online collection (its index path): the
+    /// collection asks Save/Discard/Cancel like every other open, never
+    /// an error banner telling the user to save first.
+    Collection(String),
     /// Start over with the new song of the app's start ([`App::new_song`]).
     New,
     /// Close the window.
@@ -3449,6 +3453,7 @@ impl App {
             #[cfg(target_arch = "wasm32")]
             Then::Open(p) => self.web_fetch_and_open(&p),
             Then::Demo(p) => self.open_demo_now(&p),
+            Then::Collection(p) => self.open_collection_song_now(&p),
             Then::New => self.new_now(),
             Then::Quit => self.allow_close = true,
         }
@@ -3504,7 +3509,9 @@ impl App {
             answer = Some(Answer::Cancel);
         }
         let what = match then {
-            Then::Open(_) | Then::Demo(_) => "before opening another song",
+            Then::Open(_) | Then::Demo(_) | Then::Collection(_) => {
+                "before opening another song"
+            }
             Then::New => "before starting a new song",
             Then::Quit => "before closing",
         };

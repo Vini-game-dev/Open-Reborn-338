@@ -1288,6 +1288,33 @@ fn the_unsaved_prompt_guards_opening_another_song() {
     assert_eq!(read_rbs(&work).tb303[0].params[3], 16);
 }
 
+/// Opening from the collection with unsaved changes asks
+/// Save/Discard/Cancel like File > Open — never an error banner ordering
+/// a save first.
+#[test]
+fn the_unsaved_prompt_guards_opening_from_the_collection() {
+    let a = root().join("tests/songs/diag/songs/303_saw_lowcut.rbs");
+    let mut h = Harness::new();
+    h.open(&a);
+    h.app.panel.set_knob("tb303_1.cutoff", 123);
+    h.frame(vec![]);
+    assert!(h.app.doc.modified);
+
+    h.app.open_collection_song("songs/Techno/whatever.rbs");
+    assert!(h.app.prompting(), "the dialog, not an error banner");
+    assert_eq!(h.app.error(), None);
+    assert!(h.app.doc.modified);
+
+    h.app.answer(Answer::Cancel);
+    assert!(!h.app.prompting());
+    assert!(h.app.doc.modified);
+    h.app.open_collection_song("songs/Techno/whatever.rbs");
+    assert!(h.app.prompting());
+    h.app.answer(Answer::DontSave);
+    assert!(!h.app.prompting());
+    assert_eq!(h.app.error(), None);
+}
+
 #[test]
 fn the_unsaved_prompt_guards_closing_and_save_as_for_a_new_song() {
     let dir = tempfile::tempdir().unwrap();
