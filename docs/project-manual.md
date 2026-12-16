@@ -43,11 +43,15 @@ cream-gray pattern. The 707 row is identical in both modern skins, step buttons 
 303 rows wear the ORB face (ORB-338X/Minikod fork): in Classic Modern on
 the Classic plate, same background color; in Modern wide, keeping the
 Modern identity colors. There is no standalone ORB theme.
-Themes (View): **Modern** is the cream (warm beige whole, bronze, wine,
-graphite displays) by default; **Graphite premium** (brushed graphite,
-warm silver, amber) is the alternative, both over the whole rack — same
-geometry, 707 last; on the web, `?skin=modern` or
-`?skin=grafite-premium` (an old `creme-premium` falls back to Modern).
+Themes (View): three — **Classic** in Danubio's (deenbee/OpenRB-F38,
+GPL-3.0) style and palettes (the old Classic is out; no 707 row),
+**Classic Modern** and **Modern** (cream) ours, same geometry and
+controls under any finish. His finish axes combine with all three:
+**Grain Tone** (Classic, Purple, Pink, Brown, Green, Gray, Black,
+Custom hue 0–360°) on the plates, **Wood Border** (Original, Oak,
+Walnut, Cherry, Ebony) on the cheeks and **Desk Texture** around the
+rack; choices saved in settings (`grain_tone`/`grain_hue`/`wood_border`/
+`desk_texture`), never in the .rbs. Credit in About.
 Dialogs and windows open centered on screen and constrained to it.
 The panel is vector artwork and scales to any window size. Status and error messages are
 floating overlays: they never move or resize the skin.
@@ -102,6 +106,9 @@ The web app has no prompt (it is always the served version) and neither
 does the plugin (the host/standalone updates it).
 
 ### Live PA
+Opens from inside Reborn: **Live PA > Open Live PA** in the top bar
+(on desktop it launches the Live PA app installed beside it; on the
+web, the `/live/` page).
 Two complete instances side by side inside one window — left side instance A, right side
 instance B, each a full Classic-skin rack with a compact 707 strip, its own song, mod and
 controls — locked to the same tempo and sync, for playing live together with the running
@@ -142,9 +149,17 @@ RS2/CP2) on a step. The 808 and 909 have the same kit system fed by mod kits: sa
 song saves its kit/mod selection with it, opening another `.rbs` loads that song's own
 mod (or Standard, with a warning, when the mod is missing), and switching kits never
 deforms patterns, mix or effects. The 808/909 kit selector has its own strip above the
-machine plate (KIT 808/KIT 909, wide name), never covering knobs or labels;
-Pattern, MIX and effects shift down aligned in every skin and app. The list
-only offers mods that load (recrypted); a non-recrypted variant of the same
+machine plate (KIT 808/KIT 909, wide name), aligned to the machine
+plate's width, never covering knobs or labels; the KIT 808/KIT 909
+label is laser-engraved into the strip's wood, in uppercase script.
+The Pattern and Mixer plates extend across the strip with breathing
+room, and Pattern, MIX and effects shift down aligned in every skin
+and app. In Classic, the DELAY step display sits in the plate's
+printed window, readable over the STEP label. The list
+only offers mods that load (recrypted); ReBirth 1.x mods stay out of
+the kit list (they still resolve for a song that names them) and mods
+from a subfolder of the mods folder list at the end of the queue. A
+non-recrypted variant of the same
 name never takes the recrypted one's place. Choosing the same kit again retries
 a failed load or download. Every playable mod kit is **voice-mastered**: playable mods were
 extracted and measured voice by voice (763 kits of 845 mods; 81 non-playable out), and the `drum-kits/index.json` index in
@@ -328,10 +343,15 @@ one is a fix in all, in the same phase, with the manual updated.
 
 ## 10. Mastering presets
 
-Where: **Options > Mastering (Master)...** — a centered window with the
-presets at the top under **Mastering preset**.
+Where: the **Master Rack** menu in the top bar (beside Options) >
+**Open Master Rack panel...** — a centered window titled Master Rack,
+presets at the top under **Mastering preset**; the **Our presets
+(style)** submenu comes first and **Rack presets (Danubio + famous)**
+after it, applying without opening the window — his presets plus the
+crossing with famous mastering plugins (Ozone/FabFilter/SSL-Waves/
+T-RackS/bx/LANDR-style concepts, our values, nothing copied).
 
-38 mastering presets by style (hard techno/schranz, drum and bass and its substyles,
+71 mastering presets by style (the original 38 plus transparent/warm/loud variants for 11 styles) (hard techno/schranz, drum and bass and its substyles,
 techno, house, acid, trance, trap, hip-hop, lo-fi, synthwave, industrial, gabber and
 more), calibrated by measuring the song/mod/kit collections: each preset carries the
 full chain (EQ, glue compression, multiband, saturation, clipper, stereo image, true-peak
@@ -341,6 +361,28 @@ a live GitHub index, so a new preset appears in the apps without updating the pr
 the chosen preset is saved inside the `.rbs` (extra chunk stock ReBirth ignores), so the
 song carries its mastered sound with it. Songs saved before mastering open exactly as
 before, mastering off.
+**Master Rack** (same window, top section; concept by Danubio/deenbee,
+GPL-3.0, adapted): a front layer Trim → Sub Clean → 6-band stereo/mid/side
+EQ → width/mono bass → Vinyl, before the BCSH bitcrusher and the bus
+(saturation/comp/limiter/meter are the bus's, not duplicated). His factory
+presets (Console Glue, Acid Club Punch, 90s Warehouse Rave, Wide & Loud,
+Clean & Transparent, Warm Analog Tape) apply rack+bus; EQ presets (12)
+and Vinyl presets (9) swap only that unit. They add to the 71 by style:
+his are character, ours are calibrated genre. Off = bit-identical original
+sound; on saves in the song (`MRCK` chunk, stock ReBirth ignores it).
+**Patch (rear)**, in the same window: the cables are real — the unit order
+(Sub Clean, EQ, Stereo, Vinyl) changes with ↑/↓ and the sound follows the
+patched order (Vinyl before Stereo ≠ after), and a sine LFO modulates
+Trim, Width or EQ Output (rate and depth adjustable) to create new sounds.
+Default order + LFO off = sound identical to before the patch. In the
+window the rack is complete: band-by-band 6-band EQ (freq/gain/Q/
+stereo-mid-side target, cuts), full Vinyl (cartridge, crackle/hiss/
+rumble/wow/flutter/wear/mix), a correlation meter and **24-bit WAV**
+export (export menu; `orb render --wav24`). In the VST3, 22 rack
+parameters appended after the 417 (ids `mr0..mr21`).
+In **Live PA**, the top drawer carries the desk texture and **1 Master
+Rack on the sum** of both instances (factory preset or off; native — on
+the web the sum rack does not sound yet).
 
 ## 11. This manual
 
@@ -353,7 +395,7 @@ development repository, English here), before the deploy is reported done.
 
 OpenRB-338 by **pingw33n** (engine, UI, formats, original site, rb-songs/rb-mods
 collections); continuation by **Black Tie (Elton Matic)**; nice-plug and egui frameworks;
-Mixxx as behavioural reference (reimplemented, no code copied); DW-303 by mo0kid audited as
+Desk texture and Master Rack: concept by Danubio (deenbee/OpenRB-338-F38). Mixxx as behavioural reference (reimplemented, no code copied); DW-303 by mo0kid audited as
 reference only. Full credits in the [README](../README.md#credits). ReBirth RB-338 is a
 trademark of Reason Studios; this project is not affiliated with or endorsed by them or by
 Roland. GPL-3.0-only.
