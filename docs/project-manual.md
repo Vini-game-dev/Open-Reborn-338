@@ -35,7 +35,7 @@ state, never written to the .rbs.
   engine by default in standalone, web, Live PA, VST3 and APK.
 - **RBR 808 / 909**: 16-step drum sequencers, per-voice level/pan (and tuning/decay where
   the originals have them), accent row, shuffle.
-- **RBR 707**: PCM-style row; each lane loads a sample. The sampler single plugin is called
+- **RBR 707**: PCM-style row; each lane loads a sample. The sampler single plugin is called Reborn 707; it was called
   **Reborn 3-M4T1C**.
 - **Mixer + FX**: per-channel level/pan, delay, distortion, PCF (pattern-controlled filter)
   and compressor, master level.
@@ -231,7 +231,11 @@ settings.
 
 ### VST3 suite
 Five plugins from one installer: the full rack and four focused singles (303, 808, 909,
-sampler/Reborn 3-M4T1C), same engine. The rack exposes the Mix plus 26 aux outputs besides
+Reborn 707). Each single builds only its own machine's engine (the other machines
+are silent placeholders, never constructed; a module single keeps the rack engine),
+with its dedicated FX and Master; loading a song loads one machine's motor, not the
+whole rack's. The Reborn 707 rename keeps the sampler single's class id, so saved
+projects still find it. The rack exposes the Mix plus 26 aux outputs besides
 it (4 per-device + 22 drum). A single shows only its machine, with a compact transport strip
 on top (preview play/stop, tempo, shuffle, mode selector) and no rack leftovers; the picked
 303 instance is saved in the state. For one DAW track per
