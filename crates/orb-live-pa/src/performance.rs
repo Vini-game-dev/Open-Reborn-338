@@ -444,6 +444,7 @@ impl PerfMode {
             cue_side: None,
             eq_a: [1.0; 3],
             eq_b: [1.0; 3],
+            rack_preset: self.state.rack_preset,
         }
     }
 
@@ -1245,6 +1246,7 @@ impl PerfMode {
                             &inst.kit_names[0],
                             &[],
                             &[],
+                            None,
                             None,
                             None,
                             None,
