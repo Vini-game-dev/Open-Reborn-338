@@ -155,7 +155,11 @@ and without the index the raw kit plays with the status line saying so.
 This holds in every version — standalone, web, Live PA, plugin and APK:
 the full catalog loads on open, a missing kit downloads in the
 background, a short touch on a kit row chooses it, and the mastered
-load never freezes the screen. Per-machine kits ride in the RKIT chunk,
+load never freezes the screen. A listed kit loads from wherever the
+catalog found it — the scanned Mods list, the implicit Mods folder or
+`ORB_MOD_DIR`, not only the settings/download folders — and a stale
+cached collection index forces one fresh fetch instead of failing every
+kit. Per-machine kits ride in the RKIT chunk,
 which stock ReBirth ignores.
 
 ### Android APK (native, fullscreen)
