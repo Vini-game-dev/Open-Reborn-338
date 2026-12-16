@@ -111,8 +111,10 @@ does the plugin (the host/standalone updates it).
 
 ### Live PA
 Opens from inside Reborn: **Live PA > Open Live PA** in the top bar
-(on desktop it launches the Live PA app installed beside it; on the
-web, the `/live/` page).
+switches internally in the same window/process on desktop, web and
+Android — no external binary or separate page needed. **← Reborn**
+in the Live PA top strip switches back; both sides keep their state,
+and the side you leave stops its transport and releases audio/MIDI.
 Two complete instances side by side inside one window — left side instance A, right side
 instance B, each a full Classic-skin rack with a compact 707 strip, its own song, mod and
 controls — locked to the same tempo and sync, for playing live together with the running
