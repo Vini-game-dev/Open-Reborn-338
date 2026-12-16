@@ -16,10 +16,13 @@ singles), live playing from keyboard and controllers, note streaming and MIDI ex
 DAW, a catalog of 11,508 songs and 845 mods with style radio, and installers for macOS,
 Windows and Linux.
 
-The audio engine is bit-exact against ReBirth 2.01: exporting a song's loop produces the
-same bytes as the original's "Export Loop as Audio File", verified by a golden corpus over
-thousands of songs and mods. Everything else — new machines, skins, live features — is built
-so that, with the new features inactive, rendering stays byte-identical.
+The 303s' main engine is the DW-303 circuit model by mo0kid (GPL-3.0,
+credit in About; `docs/dw303.md`). The ReBirth engine stays selectable
+(Options > "DW-303 Circuit Engine (303)" unchecked, `orb render
+--rebirth-303`): on it, exporting a song's loop produces the same bytes
+as the original's "Export Loop as Audio File", verified by a golden
+corpus over thousands of songs and mods. The engine choice is session
+state, never written to the .rbs.
 
 ## 2. The machines and skins
 
@@ -28,7 +31,8 @@ so that, with the new features inactive, rendering stays byte-identical.
   the note it writes (audition, as in ORB-338X): at any time outside pitch mode,
   only while stopped in pitch mode. Available in standalone, web, plugin and
   Live PA, with the knobs as they are; the pattern changes only in the note
-  the click writes.
+  the click writes. Both 303s (and module 303s) play the DW-303 circuit
+  engine by default in standalone, web, Live PA, VST3 and APK.
 - **RBR 808 / 909**: 16-step drum sequencers, per-voice level/pan (and tuning/decay where
   the originals have them), accent row, shuffle.
 - **RBR 707**: PCM-style row; each lane loads a sample. The sampler single plugin is called
