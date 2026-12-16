@@ -353,3 +353,6 @@ Mixxx as behavioural reference (reimplemented, no code copied); DW-303 by mo0kid
 reference only. Full credits in the [README](../README.md#credits). ReBirth RB-338 is a
 trademark of Reason Studios; this project is not affiliated with or endorsed by them or by
 Roland. GPL-3.0-only.
+
+
+Desk Texture (View menu): Fine, Coarse, Brushed, Carbon, Dots or Clean around the rack, any theme (concept by Danubio/deenbee, GPL-3.0; Houndstooth excluded).

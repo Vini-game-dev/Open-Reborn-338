@@ -2826,7 +2826,7 @@ impl App {
         let now = ui.input(|i| i.time);
         self.track_resize(ui.ctx(), view.scale * ppp, now);
         // the desk and the panel's shadows, around any skin
-        crate::backdrop::paint(ui, avail, &view, layout.size);
+        crate::backdrop::paint(ui, avail, &view, layout.size, self.settings.desk);
         self.panel.held = None;
 
         // With the browser or the prompt open the panel receives no key or

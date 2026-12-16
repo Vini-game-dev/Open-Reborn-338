@@ -185,6 +185,7 @@ pub enum Cmd {
     /// View > Classic, View > Classic Modern or View > Modern: the main window's skin
     /// (task-267, [`App::set_theme`]; nothing in a plugin's editor).
     SetTheme(Theme),
+    SetDesk(crate::settings::DeskTexture),
     ToggleVintage,
     /// "Play Mod Startup Sound" of the Options menu (the original's Edit > Preferences).
     ToggleStartupSound,
@@ -2653,6 +2654,12 @@ impl App {
             }
             Cmd::ModInfo => self.show_mod_info(),
             Cmd::SetTheme(t) => self.set_theme(t),
+            Cmd::SetDesk(d) => {
+                self.settings.set_desk(d);
+                if let Err(e) = self.settings.save() {
+                    self.fail(e);
+                }
+            }
             Cmd::ToggleVintage => {
                 let on = !self.panel.vintage;
                 self.panel.set_vintage(on);
@@ -3691,6 +3698,22 @@ impl App {
                     }
                 }
                 ui.separator();
+                let pt = crate::locale::device_language() == crate::locale::Language::Portuguese;
+                ui.menu_button(
+                    if pt {
+                        "Textura da mesa"
+                    } else {
+                        "Desk Texture"
+                    },
+                    |ui| {
+                        for d in crate::settings::DeskTexture::ALL {
+                            if ui.radio(self.settings.desk == d, d.label(pt)).clicked() {
+                                *cmd = Some(Cmd::SetDesk(d));
+                                ui.close();
+                            }
+                        }
+                    },
+                );
             });
         }
         ui.menu_button("Mods", |ui| {
