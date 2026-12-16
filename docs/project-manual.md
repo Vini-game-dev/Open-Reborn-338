@@ -172,7 +172,10 @@ extracted and measured voice by voice (763 kits of 845 mods; 81 non-playable out
 the samples repository carries gain/high-pass/drive per 808/909 voice; the
 selector loads the mastered kit (processed in memory, original file intact,
 303s untouched). A new index arrives on its own; offline the cache applies,
-and without the index the raw kit plays with the status line saying so.
+and with neither cache nor network the index embedded in the program
+(a compact copy of the published one) — the treated kit plays from the
+first launch and a network failure never becomes an error banner; the
+fetch retries in the background until it lands and replaces the embedded copy.
 This holds in every version — standalone, web, Live PA, plugin and APK:
 the full catalog loads on open, a missing kit downloads in the
 background, a short touch on a kit row chooses it, and the mastered
