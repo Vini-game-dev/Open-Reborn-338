@@ -760,6 +760,8 @@ impl App {
             .collect()
     }
 
+    // Android only: its callers scan off-thread there; elsewhere the
+    // scan is inline and this would be dead code.
     #[cfg(target_os = "android")]
     fn start_mods_refresh(&mut self, reported: bool, before: Vec<PathBuf>) -> bool {
         let settings = self.settings.clone();
