@@ -135,7 +135,9 @@ the same loading as the standalone's Controller window. The desktop
 self-update above applies to Live PA the same way.
 
 ### Web app
-The instrument in the browser (`/web/`), with catalog and radio, save/export of songs. No
+The instrument in the browser (`/web/`), with catalog and radio, save/export of songs. Radio
+mode moves to the next song at the loop end even with the browser window in the background
+or inactive (a 1s clock drives the switch without depending on screen drawing). No
 MIDI in the browser. Work autosaves in the browser (IndexedDB) and is restored on reload;
 a `?song=`/`?mod=` link or radio wins over the restore without erasing work in progress.
 File > **Save to GitHub...** saves to your own repository with your personal token (kept
