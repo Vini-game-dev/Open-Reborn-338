@@ -127,7 +127,7 @@ to focus it. The browser version at `/live/` plays both instances but has no MID
 is unavailable there); use the native app for controllers and keyboards, where the focused
 instrument per side switches from the controller or by touch.
 In the MIDI panel, below the connected-device scanner, the **controller
-library** lists every map in the GitHub index (205; jsDelivr first, raw
+library** lists every map in the GitHub index (206; jsDelivr first, raw
 fallback, retries and an on-disk cache for offline use) with search by
 name/manufacturer/model and, on each row, name, control count, confidence
 (verified/community/unverified), license and credit — the same list and
@@ -273,7 +273,7 @@ Shared behaviour across plugin, standalone and Live PA, where it fits each app:
 
 ### Controllers: library, scanner and map generator
 
-205 controller maps ship in [`controllers/`](../controllers/README.md), one JSON per device
+206 controller maps ship in [`controllers/`](../controllers/README.md), one JSON per device
 with source credit, license and confidence. The standalone and Live PA recognize a connected
 device by port name, download its map from this repository (SHA-256 checked, cached offline)
 and apply it per source and instance; unknown devices fall back to generic + Learn. The
@@ -286,6 +286,11 @@ devices and their map state, tests a found map control by control, and — for a
 device or a misbehaving map — opens a guided generator: move each control when asked and it
 writes a validated map file, saved in the instance/profile and exportable/importable in any
 app. Nothing is uploaded; offering a generated map to the public library is your move.
+Every map carries a deterministic best patch (10,468 of 19,553 controls bound): curated
+bindings stay, unbound controls fill in physical order — both complete 303 rows first, then
+tempo/shuffle/master, mixer, drum voices and FX. The BCD3000/BCD2000 recognize straight
+into the full Reborn patch (94 controls, 93 bound, KEY is the page setter); `fx.toggle`
+alternates its unit per press and `pattern.select` 8–31 picks the pattern directly.
 Format and rules: [docs/controllers.md](controllers.md).
 
 ## 6. Send notes to track and MIDI export

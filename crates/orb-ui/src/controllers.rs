@@ -22,7 +22,7 @@ use std::sync::mpsc::{Receiver, channel};
 use orb_controllers::compiled::CompiledMap;
 use orb_controllers::targets::resolve;
 use orb_controllers::{ControllerMap, MidiMessage};
-use orb_player::controllers::{InstanceMaps, Routed, RoutedBuf, software_value};
+use orb_player::controllers::{InstanceMaps, Routed, RoutedBuf, fx_on, software_value};
 use orb_player::live::LiveInstrument;
 
 /// Where downloaded maps are cached (shared with the plugin).
@@ -118,10 +118,11 @@ impl ActiveDevice {
     pub fn sync_software(&mut self, states: [Option<SoftwareState<'_>>; 2]) {
         for (i, state) in states.iter().enumerate() {
             if let Some(s) = state {
+                self.maps.set_focused(i, instrument_of(s.focus));
                 let routing = self.maps.routing(i);
-                routing.set_focused(instrument_of(s.focus));
                 routing.set_context(s.snap.tempo, s.snap.playing, s.snap.tick);
                 routing.set_loop_on(s.snap.loop_on);
+                routing.set_fx_on(fx_on(s.snap));
             }
         }
         let value_of =
@@ -228,7 +229,7 @@ mod tests {
             .find(|c| {
                 c.target.as_ref().is_some_and(|t| {
                     t.function == "instrument.param"
-                        && t.param.as_deref() == Some("cutoff")
+                        && t.param.as_deref() == Some("high")
                         && t.instance == instance
                         && c.modifier.is_none()
                 })
@@ -310,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn pickup_seeded_from_snapshot_holds_the_knob() {
+    fn scaled_pickup_from_snapshot_moves_without_jumping() {
         let map = ideal_map();
         let mut dev = ActiveDevice::from_map("BCD3000 MIDI 1".into(), &map);
         let (ch, cc) = eq_high(&map, Instance::A);
@@ -328,17 +329,26 @@ mod tests {
             }
         }
         dev.sync_software([Some(state(&snap)), None]);
-        // Knob parked at 10, nudged to 20: claimed, no jump.
+        // First message establishes the parked position; the next
+        // moves cutoff proportionally from 64, never jumping to 30.
         let out = dev.feed(&[0xB0 | ch, cc, 20], |_| false).expect("claimed");
         assert!(out[0].is_empty() && dev.tick(1000.0)[0].is_empty());
-        // Crossing 64 engages.
-        assert!(dev.feed(&[0xB0 | ch, cc, 70], |_| false).is_some());
+        assert!(dev.feed(&[0xB0 | ch, cc, 30], |_| false).is_some());
+        assert!(dev.tick(1000.0)[0].iter().any(|r| matches!(
+            r,
+            Routed::Command(orb_player::Command::DeviceParam {
+                ctrl: 3, value, ..
+            }) if *value > 64 && *value < 80
+        )));
+        // Crossing the (scaled) software value engages: the
+        // scaled move above already took it to ~70, so 75 crosses.
+        assert!(dev.feed(&[0xB0 | ch, cc, 75], |_| false).is_some());
         assert!(
             dev.tick(1000.0)[0].iter().any(|r| matches!(
                 r,
                 Routed::Command(orb_player::Command::DeviceParam {
                     ctrl: 3,
-                    value: 70,
+                    value: 75,
                     ..
                 })
             )),
@@ -349,7 +359,12 @@ mod tests {
         snap.live[1] = orb_player::LiveBlock::from_bytes(&[0, 0, 0, 10]);
         dev.sync_software([Some(state(&snap)), None]);
         assert!(dev.feed(&[0xB0 | ch, cc, 60], |_| false).is_some());
-        assert!(dev.tick(1000.0)[0].is_empty(), "re-armed by panel edit");
+        assert!(dev.tick(1000.0)[0].iter().any(|r| matches!(
+            r,
+            Routed::Command(orb_player::Command::DeviceParam {
+                ctrl: 3, value, ..
+            }) if *value < 10
+        )), "scaled move after panel edit, no jump");
         assert!(dev.feed(&[0xB0 | ch, cc, 12], |_| false).is_some());
         assert!(
             dev.tick(1000.0)[0].iter().any(|r| matches!(

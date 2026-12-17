@@ -1143,7 +1143,8 @@ impl Engine {
                     self.shared.set_focus_section(row);
                 }
                 Routed::InstanceVolume(v) => self.send(Command::Master(v)),
-                Routed::Load(_)
+                Routed::Voice { .. }
+                | Routed::Load(_)
                 | Routed::InstanceFocus(_)
                 | Routed::Macro { .. }
                 | Routed::TapTempo
@@ -1169,6 +1170,8 @@ impl Engine {
         self.controller_routing
             .set_context(snap.tempo, snap.playing, snap.tick);
         self.controller_routing.set_loop_on(snap.loop_on);
+        self.controller_routing
+            .set_fx_on(orb_player::controllers::fx_on(&snap));
         self.controller_out.update();
         match self.controller_out.output_buffer_mut().as_mut() {
             Some(compiled) => {

@@ -38,6 +38,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "transport.play_toggle"
    }
   },
   {
@@ -58,6 +61,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "transport.stop"
    }
   },
   {
@@ -78,6 +84,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "transport.retrigger"
    }
   },
   {
@@ -98,6 +107,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "transport.tap_tempo"
    }
   },
   {
@@ -118,6 +130,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "loop.toggle"
    }
   },
   {
@@ -138,6 +153,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.focus_next"
    }
   },
   {
@@ -158,6 +176,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.focus_prev"
    }
   },
   {
@@ -178,6 +199,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.focus_home"
    }
   },
   {
@@ -198,6 +222,10 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.pattern_on_off",
+    "instrument": "303-1"
    }
   },
   {
@@ -218,6 +246,10 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.pattern_on_off",
+    "instrument": "303-2"
    }
   },
   {
@@ -238,6 +270,10 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.pattern_on_off",
+    "instrument": "808"
    }
   },
   {
@@ -258,6 +294,10 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.pattern_on_off",
+    "instrument": "909"
    }
   },
   {
@@ -278,6 +318,10 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.pattern_on_off",
+    "instrument": "707"
    }
   },
   {
@@ -298,6 +342,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 0
    }
   },
   {
@@ -318,6 +367,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 1
    }
   },
   {
@@ -338,6 +392,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 2
    }
   },
   {
@@ -358,6 +417,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 3
    }
   },
   {
@@ -378,6 +442,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 4
    }
   },
   {
@@ -398,6 +467,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 5
    }
   },
   {
@@ -418,6 +492,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 6
    }
   },
   {
@@ -438,6 +517,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 7
    }
   },
   {
@@ -458,6 +542,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 8
    }
   },
   {
@@ -478,6 +567,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 9
    }
   },
   {
@@ -498,6 +592,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 10
    }
   },
   {
@@ -518,6 +617,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 11
    }
   },
   {
@@ -538,6 +642,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 12
    }
   },
   {
@@ -558,6 +667,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 13
    }
   },
   {
@@ -578,6 +692,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 14
    }
   },
   {
@@ -598,6 +717,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 15
    }
   },
   {
@@ -618,6 +742,10 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.bank",
+    "param": "down"
    }
   },
   {
@@ -638,6 +766,10 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.bank",
+    "param": "up"
    }
   },
   {
@@ -658,6 +790,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "fx.toggle",
+    "instrument": "focused",
+    "index": 0
    }
   },
   {
@@ -678,6 +815,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "fx.toggle",
+    "instrument": "focused",
+    "index": 1
    }
   },
   {
@@ -698,6 +840,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "fx.toggle",
+    "instrument": "focused",
+    "index": 2
    }
   },
   {
@@ -718,6 +865,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "fx.toggle",
+    "instrument": "focused",
+    "index": 3
    }
   },
   {
@@ -858,6 +1010,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "live_transpose_latch"
    }
   },
   {
@@ -878,6 +1033,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instance.load_prev"
    }
   },
   {
@@ -898,6 +1056,9 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instance.load_next"
    }
   },
   {
@@ -918,6 +1079,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-1",
+    "param": "waveform"
    }
   },
   {
@@ -938,6 +1104,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-1",
+    "param": "on"
    }
   },
   {
@@ -958,6 +1129,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-2",
+    "param": "waveform"
    }
   },
   {
@@ -978,6 +1154,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-2",
+    "param": "on"
    }
   },
   {
@@ -998,6 +1179,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 16
    }
   },
   {
@@ -1018,6 +1204,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 17
    }
   },
   {
@@ -1038,6 +1229,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 18
    }
   },
   {
@@ -1058,6 +1254,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 19
    }
   },
   {
@@ -1078,6 +1279,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 20
    }
   },
   {
@@ -1098,6 +1304,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 21
    }
   },
   {
@@ -1118,6 +1329,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 22
    }
   },
   {
@@ -1138,6 +1354,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 23
    }
   },
   {
@@ -1158,6 +1379,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 24
    }
   },
   {
@@ -1178,6 +1404,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 25
    }
   },
   {
@@ -1198,6 +1429,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 26
    }
   },
   {
@@ -1218,6 +1454,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 27
    }
   },
   {
@@ -1238,6 +1479,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 28
    }
   },
   {
@@ -1258,6 +1504,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 29
    }
   },
   {
@@ -1278,6 +1529,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 30
    }
   },
   {
@@ -1298,6 +1554,11 @@
     },
     "on": 37,
     "off": 0
+   },
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 31
    }
   },
   {

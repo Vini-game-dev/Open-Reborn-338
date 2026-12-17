@@ -28,7 +28,13 @@
     "type": "cc",
     "channel": 1,
     "number": 68
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "oh_decay"
+   },
+   "takeover": true
   },
   {
    "id": "library-numarkn4-mixer-navigationencoderbutton-input",
@@ -39,7 +45,12 @@
     "channel": 1,
     "number": 8
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 29
+   }
   },
   {
    "id": "library-numarkn4-mixer-navigationencoderbutton-input-2",
@@ -61,7 +72,10 @@
     "channel": 1,
     "number": 53
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "transport.stop"
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-orientationbuttonright-input",
@@ -72,7 +86,10 @@
     "channel": 1,
     "number": 54
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "transport.record"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-orientationbuttonleft-input",
@@ -83,7 +100,12 @@
     "channel": 1,
     "number": 55
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 2
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-orientationbuttonright-input",
@@ -94,7 +116,12 @@
     "channel": 1,
     "number": 56
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 3
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-orientationbuttonleft-input",
@@ -105,7 +132,11 @@
     "channel": 1,
     "number": 57
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.bank",
+    "param": "up"
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-orientationbuttonright-input",
@@ -116,7 +147,12 @@
     "channel": 1,
     "number": 58
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "fx.toggle",
+    "instrument": "focused",
+    "index": 0
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-orientationbuttonleft-input",
@@ -127,7 +163,12 @@
     "channel": 1,
     "number": 59
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-2",
+    "param": "waveform"
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-orientationbuttonright-input",
@@ -138,7 +179,12 @@
     "channel": 1,
     "number": 60
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-2",
+    "param": "on"
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-orientationbuttonleft-input-2",
@@ -237,7 +283,10 @@
     "channel": 2,
     "number": 19
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.focus_next"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-topcontainer-btneffect1-input",
@@ -248,7 +297,12 @@
     "channel": 3,
     "number": 19
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 7
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-topcontainer-btneffect1-input",
@@ -259,7 +313,12 @@
     "channel": 4,
     "number": 19
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 31
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-topcontainer-btneffect1-input",
@@ -270,7 +329,12 @@
     "channel": 5,
     "number": 19
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 20
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-topcontainer-btneffect2-input",
@@ -281,7 +345,10 @@
     "channel": 2,
     "number": 20
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.focus_prev"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-topcontainer-btneffect2-input",
@@ -292,7 +359,12 @@
     "channel": 3,
     "number": 20
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 8
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-topcontainer-btneffect2-input",
@@ -314,7 +386,12 @@
     "channel": 5,
     "number": 20
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 21
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-topcontainer-btnsample3-input",
@@ -325,7 +402,10 @@
     "channel": 2,
     "number": 21
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.focus_home"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-topcontainer-btnsample3-input",
@@ -336,7 +416,12 @@
     "channel": 3,
     "number": 21
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 9
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-topcontainer-btnsample3-input",
@@ -358,7 +443,12 @@
     "channel": 5,
     "number": 21
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 22
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-topcontainer-btnsample4-input",
@@ -369,7 +459,11 @@
     "channel": 2,
     "number": 22
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.pattern_on_off",
+    "instrument": "303-1"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-topcontainer-btnsample4-input",
@@ -380,7 +474,12 @@
     "channel": 3,
     "number": 22
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 10
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-topcontainer-btnsample4-input",
@@ -402,7 +501,12 @@
     "channel": 5,
     "number": 22
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 23
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-topcontainer-btneffect1-input-2",
@@ -940,7 +1044,13 @@
     "type": "cc",
     "channel": 2,
     "number": 87
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "303-1",
+    "param": "reverb_send"
+   },
+   "takeover": true
   },
   {
    "id": "channel2-numarkn4-decks-2-topcontainer-encfxparam1-input",
@@ -950,7 +1060,13 @@
     "type": "cc",
     "channel": 3,
     "number": 87
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "oh_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel3-numarkn4-decks-3-topcontainer-encfxparam1-input",
@@ -960,7 +1076,13 @@
     "type": "cc",
     "channel": 4,
     "number": 87
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "cp_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel4-numarkn4-decks-4-topcontainer-encfxparam1-input",
@@ -970,7 +1092,13 @@
     "type": "cc",
     "channel": 5,
     "number": 87
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "bd_decay"
+   },
+   "takeover": true
   },
   {
    "id": "channel1-numarkn4-decks-1-topcontainer-encfxparam2-input",
@@ -980,7 +1108,13 @@
     "type": "cc",
     "channel": 2,
     "number": 88
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "303-2",
+    "param": "reverb_send"
+   },
+   "takeover": true
   },
   {
    "id": "channel2-numarkn4-decks-2-topcontainer-encfxparam2-input",
@@ -990,7 +1124,13 @@
     "type": "cc",
     "channel": 3,
     "number": 88
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "accent"
+   },
+   "takeover": true
   },
   {
    "id": "channel3-numarkn4-decks-3-topcontainer-encfxparam2-input",
@@ -1000,7 +1140,13 @@
     "type": "cc",
     "channel": 4,
     "number": 88
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "rs_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel4-numarkn4-decks-4-topcontainer-encfxparam2-input",
@@ -1010,7 +1156,13 @@
     "type": "cc",
     "channel": 5,
     "number": 88
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "sd_snappy"
+   },
+   "takeover": true
   },
   {
    "id": "channel1-numarkn4-decks-1-topcontainer-encsample3-input",
@@ -1020,7 +1172,13 @@
     "type": "cc",
     "channel": 2,
     "number": 89
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "808",
+    "param": "reverb_send"
+   },
+   "takeover": true
   },
   {
    "id": "channel2-numarkn4-decks-2-topcontainer-encsample3-input",
@@ -1030,7 +1188,13 @@
     "type": "cc",
     "channel": 3,
     "number": 89
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "bd_decay"
+   },
+   "takeover": true
   },
   {
    "id": "channel3-numarkn4-decks-3-topcontainer-encsample3-input",
@@ -1040,7 +1204,13 @@
     "type": "cc",
     "channel": 4,
     "number": 89
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "cb_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel4-numarkn4-decks-4-topcontainer-encsample3-input",
@@ -1050,7 +1220,13 @@
     "type": "cc",
     "channel": 5,
     "number": 89
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "bd_tune"
+   },
+   "takeover": true
   },
   {
    "id": "channel1-numarkn4-decks-1-topcontainer-encsample4-input",
@@ -1060,7 +1236,13 @@
     "type": "cc",
     "channel": 2,
     "number": 90
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "909",
+    "param": "reverb_send"
+   },
+   "takeover": true
   },
   {
    "id": "channel2-numarkn4-decks-2-topcontainer-encsample4-input",
@@ -1070,7 +1252,13 @@
     "type": "cc",
     "channel": 3,
     "number": 90
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "sd_snappy"
+   },
+   "takeover": true
   },
   {
    "id": "channel3-numarkn4-decks-3-topcontainer-encsample4-input",
@@ -1080,7 +1268,13 @@
     "type": "cc",
     "channel": 4,
     "number": 90
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "bd_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel4-numarkn4-decks-4-topcontainer-encsample4-input",
@@ -1090,7 +1284,13 @@
     "type": "cc",
     "channel": 5,
     "number": 90
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "sd_tone"
+   },
+   "takeover": true
   },
   {
    "id": "master-numarkn4-mixer-pflvumeter",
@@ -1100,7 +1300,13 @@
     "type": "cc",
     "channel": 1,
     "number": 92
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "rs_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel1-numarkn4-decks-1-loadbutton-input",
@@ -1111,7 +1317,10 @@
     "channel": 2,
     "number": 6
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "transport.retrigger"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-loadbutton-input",
@@ -1122,7 +1331,12 @@
     "channel": 3,
     "number": 6
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 4
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-loadbutton-input",
@@ -1133,7 +1347,12 @@
     "channel": 4,
     "number": 6
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "fx.toggle",
+    "instrument": "focused",
+    "index": 2
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-loadbutton-input",
@@ -1144,7 +1363,12 @@
     "channel": 5,
     "number": 6
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 17
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-loadbutton-input-2",
@@ -1199,7 +1423,10 @@
     "channel": 1,
     "number": 49
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "transport.play_toggle"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-pflbutton-input",
@@ -1210,7 +1437,12 @@
     "channel": 1,
     "number": 50
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 1
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-pflbutton-input",
@@ -1221,7 +1453,11 @@
     "channel": 1,
     "number": 51
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.bank",
+    "param": "down"
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-pflbutton-input",
@@ -1232,7 +1468,12 @@
     "channel": 1,
     "number": 52
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-1",
+    "param": "on"
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-pflbutton-input-2",
@@ -1375,7 +1616,12 @@
     "channel": 2,
     "number": 33
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 0
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-searchbutton-input",
@@ -1386,7 +1632,12 @@
     "channel": 3,
     "number": 33
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 15
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-searchbutton-input",
@@ -1397,7 +1648,12 @@
     "channel": 4,
     "number": 33
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-1",
+    "param": "waveform"
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-searchbutton-input",
@@ -1408,7 +1664,12 @@
     "channel": 5,
     "number": 33
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 28
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-searchbutton-input-2",
@@ -1485,7 +1746,12 @@
     "channel": 1,
     "number": 73
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "fx.toggle",
+    "instrument": "focused",
+    "index": 1
+   }
   },
   {
    "id": "channel4-numarkn4-mixer-channelinputswitcherr-input",
@@ -1496,7 +1762,12 @@
     "channel": 1,
     "number": 74
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 16
+   }
   },
   {
    "id": "channel3-numarkn4-mixer-channelinputswitcherl-input-2",
@@ -1528,7 +1799,13 @@
     "type": "cc",
     "channel": 1,
     "number": 80
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "ch_decay"
+   },
+   "takeover": true
   },
   {
    "id": "master-numarkn4-mixer-deckchanger-input",
@@ -1538,7 +1815,13 @@
     "type": "cc",
     "channel": 1,
     "number": 81
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "cp_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel1-numarkn4-decks-1-playbutton-input",
@@ -1549,7 +1832,10 @@
     "channel": 2,
     "number": 17
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "transport.tap_tempo"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-playbutton-input",
@@ -1560,7 +1846,12 @@
     "channel": 3,
     "number": 17
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 5
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-playbutton-input",
@@ -1571,7 +1862,12 @@
     "channel": 4,
     "number": 17
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "fx.toggle",
+    "instrument": "focused",
+    "index": 3
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-playbutton-input",
@@ -1582,7 +1878,12 @@
     "channel": 5,
     "number": 17
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 18
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-playbutton-input-2",
@@ -1725,7 +2026,11 @@
     "channel": 2,
     "number": 30
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.pattern_on_off",
+    "instrument": "707"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-tapbutton-input",
@@ -1736,7 +2041,12 @@
     "channel": 3,
     "number": 30
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 14
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-tapbutton-input",
@@ -1747,7 +2057,10 @@
     "channel": 4,
     "number": 30
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instance.load_next"
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-tapbutton-input",
@@ -1758,7 +2071,12 @@
     "channel": 5,
     "number": 30
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 27
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-tapbutton-input-2",
@@ -1901,7 +2219,11 @@
     "channel": 2,
     "number": 26
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.pattern_on_off",
+    "instrument": "909"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-pitchrange-input",
@@ -1912,7 +2234,12 @@
     "channel": 3,
     "number": 26
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 13
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-pitchrange-input",
@@ -1923,7 +2250,10 @@
     "channel": 4,
     "number": 26
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instance.load_prev"
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-pitchrange-input",
@@ -1934,7 +2264,12 @@
     "channel": 5,
     "number": 26
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 26
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-jogwheelscratchenable-input",
@@ -2032,7 +2367,13 @@
     "type": "cc",
     "channel": 2,
     "number": 32
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "909",
+    "param": "distortion"
+   },
+   "takeover": true
   },
   {
    "id": "channel2-numarkn4-decks-2-jogwheelturn-input",
@@ -2042,7 +2383,13 @@
     "type": "cc",
     "channel": 3,
     "number": 32
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "bd_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel3-numarkn4-decks-3-jogwheelturn-input",
@@ -2052,7 +2399,13 @@
     "type": "cc",
     "channel": 4,
     "number": 32
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "cy_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel4-numarkn4-decks-4-jogwheelturn-input",
@@ -2062,7 +2415,13 @@
     "type": "cc",
     "channel": 5,
     "number": 32
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "hh_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel1-numarkn4-decks-1-shiftbutton-input",
@@ -2073,7 +2432,10 @@
     "channel": 2,
     "number": 18
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "loop.toggle"
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-shiftbutton-input-2",
@@ -2095,7 +2457,12 @@
     "channel": 3,
     "number": 18
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 6
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-shiftbutton-input-2",
@@ -2117,7 +2484,12 @@
     "channel": 4,
     "number": 18
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 30
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-shiftbutton-input-2",
@@ -2139,7 +2511,12 @@
     "channel": 5,
     "number": 18
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 19
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-shiftbutton-input-2",
@@ -2161,7 +2538,11 @@
     "channel": 2,
     "number": 24
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.pattern_on_off",
+    "instrument": "303-2"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-pitchbendminus-input",
@@ -2172,7 +2553,12 @@
     "channel": 3,
     "number": 24
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 11
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-pitchbendminus-input-2",
@@ -2205,7 +2591,11 @@
     "channel": 2,
     "number": 25
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "instrument.pattern_on_off",
+    "instrument": "808"
+   }
   },
   {
    "id": "channel2-numarkn4-decks-2-pitchbendplus-input",
@@ -2216,7 +2606,12 @@
     "channel": 3,
     "number": 25
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 12
+   }
   },
   {
    "id": "channel1-numarkn4-decks-1-pitchbendplus-input-2",
@@ -2260,7 +2655,12 @@
     "channel": 5,
     "number": 24
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 24
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-pitchbendminus-input-2",
@@ -2293,7 +2693,10 @@
     "channel": 4,
     "number": 25
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "live_transpose_latch"
+   }
   },
   {
    "id": "channel4-numarkn4-decks-4-pitchbendplus-input",
@@ -2304,7 +2707,12 @@
     "channel": 5,
     "number": 25
    },
-   "behavior": "momentary"
+   "behavior": "momentary",
+   "target": {
+    "function": "pattern.select",
+    "instrument": "focused",
+    "index": 25
+   }
   },
   {
    "id": "channel3-numarkn4-decks-3-pitchbendplus-input-2",
@@ -2356,7 +2764,13 @@
     "type": "cc",
     "channel": 1,
     "number": 41
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "303-2",
+    "param": "level"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel1-effect1-numarkn4-decks-1-eqknobs-1-inputmsb",
@@ -2366,7 +2780,13 @@
     "type": "cc",
     "channel": 1,
     "number": 9
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-1",
+    "param": "cutoff"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel2-effect1-numarkn4-decks-2-eqknobs-1-inputlsb",
@@ -2376,7 +2796,13 @@
     "type": "cc",
     "channel": 1,
     "number": 46
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "303-1",
+    "param": "pan"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel2-effect1-numarkn4-decks-2-eqknobs-1-inputmsb",
@@ -2386,7 +2812,13 @@
     "type": "cc",
     "channel": 1,
     "number": 14
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-1",
+    "param": "accent"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel3-effect1-numarkn4-decks-3-eqknobs-1-inputlsb",
@@ -2396,7 +2828,13 @@
     "type": "cc",
     "channel": 1,
     "number": 52
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "707",
+    "param": "pan"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel3-effect1-numarkn4-decks-3-eqknobs-1-inputmsb",
@@ -2406,7 +2844,13 @@
     "type": "cc",
     "channel": 1,
     "number": 20
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-2",
+    "param": "env_mod"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel4-effect1-numarkn4-decks-4-eqknobs-1-inputlsb",
@@ -2416,7 +2860,13 @@
     "type": "cc",
     "channel": 1,
     "number": 57
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "909",
+    "param": "delay_send"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel4-effect1-numarkn4-decks-4-eqknobs-1-inputmsb",
@@ -2426,7 +2876,11 @@
     "type": "cc",
     "channel": 1,
     "number": 25
-   }
+   },
+   "target": {
+    "function": "tempo.master"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel1-effect1-numarkn4-decks-1-eqknobs-2-inputlsb",
@@ -2436,7 +2890,13 @@
     "type": "cc",
     "channel": 1,
     "number": 42
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "808",
+    "param": "level"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel1-effect1-numarkn4-decks-1-eqknobs-2-inputmsb",
@@ -2446,7 +2906,13 @@
     "type": "cc",
     "channel": 1,
     "number": 10
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-1",
+    "param": "resonance"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel2-effect1-numarkn4-decks-2-eqknobs-2-inputlsb",
@@ -2456,7 +2922,13 @@
     "type": "cc",
     "channel": 1,
     "number": 47
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "303-2",
+    "param": "pan"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel2-effect1-numarkn4-decks-2-eqknobs-2-inputmsb",
@@ -2466,7 +2938,13 @@
     "type": "cc",
     "channel": 1,
     "number": 15
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-1",
+    "param": "tune"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel3-effect1-numarkn4-decks-3-eqknobs-2-inputlsb",
@@ -2476,7 +2954,13 @@
     "type": "cc",
     "channel": 1,
     "number": 53
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "303-1",
+    "param": "delay_send"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel3-effect1-numarkn4-decks-3-eqknobs-2-inputmsb",
@@ -2486,7 +2970,13 @@
     "type": "cc",
     "channel": 1,
     "number": 21
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-2",
+    "param": "decay"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel4-effect1-numarkn4-decks-4-eqknobs-2-inputlsb",
@@ -2496,7 +2986,13 @@
     "type": "cc",
     "channel": 1,
     "number": 58
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "707",
+    "param": "delay_send"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel4-effect1-numarkn4-decks-4-eqknobs-2-inputmsb",
@@ -2506,7 +3002,11 @@
     "type": "cc",
     "channel": 1,
     "number": 26
-   }
+   },
+   "target": {
+    "function": "shuffle"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel1-effect1-numarkn4-decks-1-eqknobs-3-inputlsb",
@@ -2516,7 +3016,13 @@
     "type": "cc",
     "channel": 1,
     "number": 43
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "909",
+    "param": "level"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel1-effect1-numarkn4-decks-1-eqknobs-3-inputmsb",
@@ -2526,7 +3032,13 @@
     "type": "cc",
     "channel": 1,
     "number": 11
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-1",
+    "param": "env_mod"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel2-effect1-numarkn4-decks-2-eqknobs-3-inputlsb",
@@ -2536,7 +3048,13 @@
     "type": "cc",
     "channel": 1,
     "number": 48
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "808",
+    "param": "pan"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel2-effect1-numarkn4-decks-2-eqknobs-3-inputmsb",
@@ -2546,7 +3064,13 @@
     "type": "cc",
     "channel": 1,
     "number": 16
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-2",
+    "param": "cutoff"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel3-effect1-numarkn4-decks-3-eqknobs-3-inputlsb",
@@ -2556,7 +3080,13 @@
     "type": "cc",
     "channel": 1,
     "number": 54
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "303-2",
+    "param": "delay_send"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel3-effect1-numarkn4-decks-3-eqknobs-3-inputmsb",
@@ -2566,7 +3096,13 @@
     "type": "cc",
     "channel": 1,
     "number": 22
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-2",
+    "param": "accent"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel4-effect1-numarkn4-decks-4-eqknobs-3-inputlsb",
@@ -2576,7 +3112,13 @@
     "type": "cc",
     "channel": 1,
     "number": 59
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "303-1",
+    "param": "distortion"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel4-effect1-numarkn4-decks-4-eqknobs-3-inputmsb",
@@ -2586,7 +3128,11 @@
     "type": "cc",
     "channel": 1,
     "number": 27
-   }
+   },
+   "target": {
+    "function": "mixer.master"
+   },
+   "takeover": true
   },
   {
    "id": "channel1-numarkn4-decks-1-gainknob-inputlsb",
@@ -2596,7 +3142,13 @@
     "type": "cc",
     "channel": 1,
     "number": 44
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "707",
+    "param": "level"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel1-effect1-numarkn4-decks-1-gainknob-inputmsb",
@@ -2606,7 +3158,13 @@
     "type": "cc",
     "channel": 1,
     "number": 12
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-1",
+    "param": "decay"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel2-effect1-numarkn4-decks-2-gainknob-inputlsb",
@@ -2616,7 +3174,13 @@
     "type": "cc",
     "channel": 1,
     "number": 49
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "909",
+    "param": "pan"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel2-effect1-numarkn4-decks-2-gainknob-inputmsb",
@@ -2626,7 +3190,13 @@
     "type": "cc",
     "channel": 1,
     "number": 17
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-2",
+    "param": "resonance"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel3-effect1-numarkn4-decks-3-gainknob-inputlsb",
@@ -2636,7 +3206,13 @@
     "type": "cc",
     "channel": 1,
     "number": 55
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "808",
+    "param": "delay_send"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel3-effect1-numarkn4-decks-3-gainknob-inputmsb",
@@ -2646,7 +3222,13 @@
     "type": "cc",
     "channel": 1,
     "number": 23
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "303-2",
+    "param": "tune"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel4-effect1-numarkn4-decks-4-gainknob-inputlsb",
@@ -2656,7 +3238,13 @@
     "type": "cc",
     "channel": 1,
     "number": 60
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "303-2",
+    "param": "distortion"
+   },
+   "takeover": true
   },
   {
    "id": "equalizerrack1-channel4-effect1-numarkn4-decks-4-gainknob-inputmsb",
@@ -2666,7 +3254,13 @@
     "type": "cc",
     "channel": 1,
     "number": 28
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "303-1",
+    "param": "level"
+   },
+   "takeover": true
   },
   {
    "id": "channel1-volume",
@@ -2788,7 +3382,13 @@
     "type": "cc",
     "channel": 2,
     "number": 1
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "808",
+    "param": "distortion"
+   },
+   "takeover": true
   },
   {
    "id": "channel1-numarkn4-decks-1-bpmslider-inputlsb",
@@ -2798,7 +3398,13 @@
     "type": "cc",
     "channel": 2,
     "number": 33
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "707",
+    "param": "distortion"
+   },
+   "takeover": true
   },
   {
    "id": "channel2-numarkn4-decks-2-bpmslider-inputmsb",
@@ -2808,7 +3414,13 @@
     "type": "cc",
     "channel": 3,
     "number": 1
-   }
+   },
+   "target": {
+    "function": "mixer.channel",
+    "instrument": "707",
+    "param": "reverb_send"
+   },
+   "takeover": true
   },
   {
    "id": "channel2-numarkn4-decks-2-bpmslider-inputlsb",
@@ -2818,7 +3430,13 @@
     "type": "cc",
     "channel": 3,
     "number": 33
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "sd_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel3-numarkn4-decks-3-bpmslider-inputmsb",
@@ -2828,7 +3446,13 @@
     "type": "cc",
     "channel": 4,
     "number": 1
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "sd_tone"
+   },
+   "takeover": true
   },
   {
    "id": "channel3-numarkn4-decks-3-bpmslider-inputlsb",
@@ -2838,7 +3462,13 @@
     "type": "cc",
     "channel": 4,
     "number": 33
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "808",
+    "param": "ch_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel4-numarkn4-decks-4-bpmslider-inputmsb",
@@ -2848,7 +3478,13 @@
     "type": "cc",
     "channel": 5,
     "number": 1
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "sd_level"
+   },
+   "takeover": true
   },
   {
    "id": "channel4-numarkn4-decks-4-bpmslider-inputlsb",
@@ -2858,7 +3494,13 @@
     "type": "cc",
     "channel": 5,
     "number": 33
-   }
+   },
+   "target": {
+    "function": "instrument.param",
+    "instrument": "909",
+    "param": "accent"
+   },
+   "takeover": true
   }
  ]
 }
