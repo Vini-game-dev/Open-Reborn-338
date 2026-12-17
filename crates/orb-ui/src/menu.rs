@@ -29,8 +29,8 @@
 //!   original) and the keyboard mode (Ctrl/Cmd+F, Ctrl/Cmd+G; docs/ui_spec.md section 10).
 //! - **Master Rack**: the Master Rack's window and its factory presets, in the bar itself
 //!   (deenbee's layout; Elton, 16/12/2026 — buried in Options he never found it).
-//! - **Live PA** (never in a plugin's editor): opens the internal Live PA
-//!   natively, the `live/` page on the web.
+//! - **Live PA** (never in a plugin's editor): opens the internal Live PA natively, the `live/`
+//!   page on the web.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -3791,7 +3791,11 @@ impl App {
             if item_if(
                 ui,
                 plugin || self.link.is_some(),
-                if pt { "Info da música..." } else { "Song Info..." },
+                if pt {
+                    "Info da música..."
+                } else {
+                    "Song Info..."
+                },
                 key(&shortcuts::INFO),
             )
             .clicked()

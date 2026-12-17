@@ -4,19 +4,15 @@
 //! prompt (PT/EN by device language) whose button opens the
 //! download. Nothing installs silently.
 //!
-//! - Android: `android/update.json`, compared by `versionCode`
-//!   (stamped by android/build-native-apk.sh); the button opens the
-//!   APK and the system installer confirms — the signing key is the
-//!   same for every build, so it installs over the old one.
-//! - Desktop standalone + Live PA (macOS/Windows/Linux):
-//!   `update.json` at the repo root, compared by the build version
-//!   stamp (`YYYY.MMDD.HHMM`, scripts/version.sh, embedded by
-//!   build.rs as `ORB_UI_VERSION`); the button opens this
-//!   platform's release asset (Mac DMG, Windows setup.exe, Linux
-//!   AppImage). `scripts/update-manifest.sh` regenerates the
-//!   manifest for a release tag.
-//! - Web: no prompt (always the served build; this module is not
-//!   compiled for wasm32). Plugin: the caller never shows it.
+//! - Android: `android/update.json`, compared by `versionCode` (stamped by
+//!   android/build-native-apk.sh); the button opens the APK and the system installer confirms — the
+//!   signing key is the same for every build, so it installs over the old one.
+//! - Desktop standalone + Live PA (macOS/Windows/Linux): `update.json` at the repo root, compared
+//!   by the build version stamp (`YYYY.MMDD.HHMM`, scripts/version.sh, embedded by build.rs as
+//!   `ORB_UI_VERSION`); the button opens this platform's release asset (Mac DMG, Windows setup.exe,
+//!   Linux AppImage). `scripts/update-manifest.sh` regenerates the manifest for a release tag.
+//! - Web: no prompt (always the served build; this module is not compiled for wasm32). Plugin: the
+//!   caller never shows it.
 
 use std::sync::Mutex;
 
