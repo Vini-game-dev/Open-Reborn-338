@@ -365,8 +365,12 @@ one is a fix in all, in the same phase, with the manual updated.
 
 ## 10. Mastering presets
 
-Where: the **Master Rack** menu in the top bar (beside Options) >
-**Open Master Rack panel...** — a centered window titled Master Rack,
+Where: the **Master** menu in the top bar > **Open Master panel...** —
+a centered window titled Master (sanitized 17/12/2026: the menu shows
+only "Master"; the Vinyl simulation and the rear patch were removed from
+the GUI — the 71 style presets already do that job and the rack stays
+simple; old songs' `MRCK` fields are neutralized on open, nothing
+invisible colors the sound),
 presets at the top under **Mastering preset**; the **Our presets
 (style)** submenu comes first and **Rack presets (Danubio + famous)**
 after it, applying without opening the window — his presets plus the
@@ -385,23 +389,29 @@ song carries its mastered sound with it. Songs saved before mastering open exact
 before, mastering off.
 **Master Rack** (same window, top section; concept by Danubio/deenbee,
 GPL-3.0, adapted): a front layer Trim → Sub Clean → 6-band stereo/mid/side
-EQ → width/mono bass → Vinyl, before the BCSH bitcrusher and the bus
+EQ → width/mono bass, before the BCSH bitcrusher and the bus
 (saturation/comp/limiter/meter are the bus's, not duplicated). His factory
 presets (Console Glue, Acid Club Punch, 90s Warehouse Rave, Wide & Loud,
 Clean & Transparent, Warm Analog Tape) apply rack+bus; EQ presets (12)
-and Vinyl presets (9) swap only that unit. They add to the 71 by style:
+swap only that unit. They add to the 71 by style:
 his are character, ours are calibrated genre. Off = bit-identical original
 sound; on saves in the song (`MRCK` chunk, stock ReBirth ignores it).
-**Patch (rear)**, in the same window: the cables are real — the unit order
-(Sub Clean, EQ, Stereo, Vinyl) changes with ↑/↓ and the sound follows the
-patched order (Vinyl before Stereo ≠ after), and a sine LFO modulates
-Trim, Width or EQ Output (rate and depth adjustable) to create new sounds.
-Default order + LFO off = sound identical to before the patch. In the
-window the rack is complete: band-by-band 6-band EQ (freq/gain/Q/
-stereo-mid-side target, cuts), full Vinyl (cartridge, crackle/hiss/
-rumble/wow/flutter/wear/mix), a correlation meter and **24-bit WAV**
+In the window the rack is complete: band-by-band 6-band EQ (freq/gain/Q/
+stereo-mid-side target, cuts), a correlation meter and **24-bit WAV**
 export (export menu; `orb render --wav24`). In the VST3, 22 rack
 parameters appended after the 417 (ids `mr0..mr21`).
+Top bar (17/12/2026): File, Master, Live PA (one click, inside Reborn)
+and Help on the left, status on the right. Live PA is out of the Android
+APK (menu hidden and command blocked there; desktop/web keep it).
+808/909 kit list: tap the kit name or the wooden strip (or the arrows/V)
+to open it; scrolling the list with a finger and lifting keeps it open at
+the scrolled page — a tap on a row chooses. The choice applies in the
+same frame (status "Loading/Downloading kit..." at once), the downloaded
+kit applies over the kit already playing, and the sound swaps when it
+lands; parity standalone/web/Live/plugin/APK.
+DW-303 on the web runs at 2x oversampling (desktop keeps 4x) with
+256-frame worklet calls, so the web app does not stutter, with or without
+DW checked.
 In **Live PA**, the top drawer carries the desk texture and **1 Master
 Rack on the sum** of both instances (factory preset or off; native — on
 the web the sum rack does not sound yet).
