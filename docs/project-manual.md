@@ -102,8 +102,9 @@ Mapping, MIDI Learn, live playing. This is where keyboards and controllers conne
 this repository (jsDelivr, raw fallback, with retries); when a version
 newer than the build's (`YYYY.MMDD.HHMM`) exists, a centered "Update
 available" prompt (PT/EN by device language) offers the platform
-installer's download — DMG on macOS, setup.exe on Windows, AppImage on
-Linux. Nothing installs by itself; songs and settings stay. The release
+installer's download — universal DMG on macOS, universal setup.exe on
+Windows (x64+arm64, installs the PC's build), universal file on Linux
+(both AppImages, runs the machine's one). Nothing installs by itself; songs and settings stay. The release
 phase regenerates the manifest with `scripts/update-manifest.sh
 v<version>` and commits it; with no published release, no prompt appears.
 The web app has no prompt (it is always the served version) and neither
@@ -335,7 +336,8 @@ Collections: [rb-songs](https://github.com/esaaraujo-lab/rb-songs) and
 
 From [Releases](https://github.com/esaaraujo-lab/Open-Reborn-338/releases): one universal
 macOS `.dmg` (`OpenRB-338-<version>-universal-apple-darwin.dmg`, Intel + Apple silicon in
-the same image), Windows NSIS installer (x64 / ARM64), Linux tarballs/AppImages and
+the same image), one universal Windows NSIS installer (x64 + ARM64), one universal
+Linux `.sh` (both AppImages; `chmod +x` and run it) plus tarballs and
 the Linux plugin tarball, plus `SHA256SUMS.txt` and `desktop-update.json` (the desktop
 update manifest). Standalone, Live PA and the five VST3 plugins ship together. The
 Android APK is not a tag-release asset: it is built and signed by the APK front (same
