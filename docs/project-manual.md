@@ -238,6 +238,14 @@ on top (preview play/stop, tempo, shuffle, mode selector) and no rack leftovers;
 machine, load singles — in Ableton a rack recording collapses to a single clip; Reaper can
 separate the rack by MIDI channel. Ableton hides multiple plugin windows by default:
 Settings > Plug-Ins > Plug-In Windows — Multiple Plug-In Windows On, Auto-Hide Off.
+**Latency reported to the DAW** (automatic compensation, re-reported on toggle):
+64-frame block + DW-303 decimator 22.5 samples (303 path only, declared — drums are
+not delayed to match, a 22.5-sample/0.51 ms internal skew; a drum/sampler single does
+not declare it) + mastering limiter 65 when on + Master Rack vinyl 1024 when an old
+song's MRCK chunk or `mr16` automation switches it on (the GUI no longer shows it).
+At 44.1 kHz: 87 by default, 152 with mastering, 1111 with vinyl, 1176 with both.
+At 48 kHz: 129/200/1244/1315. Aux outputs do not pass the Master Rack/mastering, so
+compensating by the Mix hears a drum tap early by the master-path part; the Mix is exact.
 
 ### `orb` CLI
 `orb render` (song loop to WAV/FLAC/Ogg, far faster than real time), `orb play`, `orb info`
