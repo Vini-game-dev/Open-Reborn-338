@@ -385,7 +385,12 @@ impl WebExport {
     /// in the worklet and is not held up).
     const SLICE: std::time::Duration = std::time::Duration::from_millis(12);
 
-    fn start(mods: ModOpts, label: &str, song: &orb_engine::song::Song, dw303: bool) -> Result<Self, String> {
+    fn start(
+        mods: ModOpts,
+        label: &str,
+        song: &orb_engine::song::Song,
+        dw303: bool,
+    ) -> Result<Self, String> {
         let mut r = Renderer::new(mods);
         r.dw303 = dw303;
         let samples = r.samples(label, song).map_err(|orb_cli::Fail(_, m)| m)?;
@@ -3514,9 +3519,7 @@ impl App {
             answer = Some(Answer::Cancel);
         }
         let what = match then {
-            Then::Open(_) | Then::Demo(_) | Then::Collection(_) => {
-                "before opening another song"
-            }
+            Then::Open(_) | Then::Demo(_) | Then::Collection(_) => "before opening another song",
             Then::New => "before starting a new song",
             Then::Quit => "before closing",
         };
@@ -4060,7 +4063,10 @@ impl App {
                 ui.close();
             }
             let mut dw = self.panel.dw303;
-            if ui.checkbox(&mut dw, "DW-303 Circuit Engine (303)").clicked() {
+            if ui
+                .checkbox(&mut dw, "DW-303 Circuit Engine (303)")
+                .clicked()
+            {
                 *cmd = Some(Cmd::ToggleDw303);
                 ui.close();
             }

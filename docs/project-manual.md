@@ -169,7 +169,10 @@ the kit list (they still resolve for a song that names them) and mods
 from a subfolder of the mods folder list at the end of the queue. A
 non-recrypted variant of the same
 name never takes the recrypted one's place. Choosing the same kit again retries
-a failed load or download. Every playable mod kit is **voice-mastered**: playable mods were
+a failed load or download. Switching from a loaded kit to an absent one
+applies the new kit as soon as its download lands, on both machines if
+both chose it; if the collection index fails, the queue is freed and
+choosing the kit again retries the download instead of staying stuck. Every playable mod kit is **voice-mastered**: playable mods were
 extracted and measured voice by voice (763 kits of 845 mods; 81 non-playable out), and the `drum-kits/index.json` index in
 the samples repository carries gain/high-pass/drive per 808/909 voice; the
 selector loads the mastered kit (processed in memory, original file intact,

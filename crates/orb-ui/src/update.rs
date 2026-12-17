@@ -104,12 +104,7 @@ struct Update {
 }
 
 fn notes_of(v: &serde_json::Value) -> (String, String) {
-    let get = |k: &str| {
-        v.get(k)
-            .and_then(|n| n.as_str())
-            .unwrap_or("")
-            .to_string()
-    };
+    let get = |k: &str| v.get(k).and_then(|n| n.as_str()).unwrap_or("").to_string();
     let plain = get("notes");
     let pt = get("notes_pt");
     let en = get("notes_en");
@@ -274,7 +269,11 @@ pub fn update_ui(ctx: &egui::Context) {
                 update.version_name
             ),
         });
-        let notes = if pt { &update.notes_pt } else { &update.notes_en };
+        let notes = if pt {
+            &update.notes_pt
+        } else {
+            &update.notes_en
+        };
         if !notes.is_empty() {
             ui.label(notes);
         }
@@ -349,9 +348,8 @@ mod tests {
 
     #[test]
     fn desktop_manifest_picks_this_platform_only_when_newer() {
-        let up =
-            parse_desktop_manifest(MANIFEST.as_bytes(), "linux-x86_64", "2026.1215.1200 (x)")
-                .unwrap();
+        let up = parse_desktop_manifest(MANIFEST.as_bytes(), "linux-x86_64", "2026.1215.1200 (x)")
+            .unwrap();
         assert_eq!(up.version_name, "2026.1216.0900");
         assert!(up.url.ends_with("-x86_64.AppImage"));
         assert_eq!(up.notes_pt, "notas em português");
@@ -430,6 +428,9 @@ mod tests {
             assert!(key.starts_with(std::env::consts::OS));
         }
         // the embedded stamp always parses (build.rs writes it)
-        assert!(parse_version(CURRENT_VERSION).is_some(), "{CURRENT_VERSION}");
+        assert!(
+            parse_version(CURRENT_VERSION).is_some(),
+            "{CURRENT_VERSION}"
+        );
     }
 }
