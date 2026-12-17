@@ -171,6 +171,7 @@ pattern2.shuffle	pattern2	toggle	toggle_shuffle_on	20.5	374.7	15	15
 pattern2.steps	pattern2	display	lcd303_0..9,lcd303_blank	52	375	19	16
 pattern2.steps_up	pattern2	repeat	arrow_inc_rest	72	374	11	9
 pattern2.steps_down	pattern2	repeat	arrow_dec_rest	72	383	11	9
+pattern3.ext	pattern3	plateext	-	16	395	70	18	color=2e3438
 pattern3.on	pattern3	toggle	power_pat_on	21	417	13	13.6
 pattern3.pattern1	pattern3	grid	pat808_1_on	20.3	436.6	14.6	14.6
 pattern3.pattern2	pattern3	grid	pat808_2_off	35.9	436.6	14.6	14.6
@@ -188,6 +189,7 @@ pattern3.shuffle	pattern3	toggle	toggle_shuffle_off	20.5	507.7	15	15
 pattern3.steps	pattern3	display	lcd808_0..9,lcd808_blank	52	508	19	16
 pattern3.steps_up	pattern3	repeat	arrow_inc_rest	72	507	11	9
 pattern3.steps_down	pattern3	repeat	arrow_dec_rest	72	516	11	9
+pattern4.ext	pattern4	plateext	-	16	528	70	18	color=2e3438
 pattern4.on	pattern4	toggle	power_pat_on	21	550	13	13.6
 pattern4.pattern1	pattern4	grid	pat909_1_off	20.3	569.6	14.6	14.6
 pattern4.pattern2	pattern4	grid	pat909_2_on	35.9	569.6	14.6	14.6
@@ -752,6 +754,7 @@ mix909.pcf_b_label	mix909	label	mixlbl909_pcf	569.5	630	20	4
 mix909.pcf_b	mix909	knob	knob_small	572.5	615	14	14	span=64
 mix909.comp_b_label	mix909	label	mixlbl909_comp	569.5	652	20	4
 mix909.comp_b	mix909	knob	knob_small	572.5	637	14	14	span=64
+pattern_s3m.ext	pattern_s3m	plateext	-	16	643	70	18	color=2e3438
 pattern_s3m.on	pattern_s3m	toggle	power_pat_on	21	665	13	13.6
 pattern_s3m.pattern1	pattern_s3m	grid	pat707_1_on	20.3	684.6	14.6	14.6
 pattern_s3m.pattern2	pattern_s3m	grid	pat707_2_off	35.9	684.6	14.6	14.6
