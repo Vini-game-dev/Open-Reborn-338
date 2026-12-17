@@ -462,6 +462,8 @@ pub(crate) struct DrumKitApply {
     token: u64,
     /// The assignment before this choice, restored if the load fails.
     prev_names: [String; 2],
+    /// The assignment being loaded (the LCD's "…" while it resolves).
+    pub(crate) names: [String; 2],
     rx: Receiver<DrumKitApplyDone>,
 }
 
@@ -2417,6 +2419,7 @@ impl App {
         self.drum_kit_apply = Some(DrumKitApply {
             token,
             prev_names,
+            names: names.clone(),
             rx,
         });
         // the choice is the document's at once (a save during the load
