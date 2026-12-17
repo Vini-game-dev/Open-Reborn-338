@@ -36,8 +36,8 @@ pub struct ConfiguredHalfBand2x {
 #[derive(Clone, Copy)]
 pub struct HalfBandIirDesign;
 impl HalfBandIirDesign {
-    pub fn from_attenuation(_a: f64, _b: f64) -> Result<Self, ()> {
-        Ok(Self)
+    pub fn from_attenuation(_a: f64, _b: f64) -> Self {
+        Self
     }
 }
 
@@ -257,8 +257,7 @@ pub struct Voice {
 impl Voice {
     pub fn new() -> Self {
         // 4x: each stage passes the audio band with >100 dB stopband.
-        let design =
-            HalfBandIirDesign::from_attenuation(0.1, 110.0).expect("valid half-band design");
+        let design = HalfBandIirDesign::from_attenuation(0.1, 110.0);
         Self {
             pitch: PitchCv::new(super::osc::Components::NOMINAL),
             vco: Vco::new(super::osc::Components::NOMINAL),

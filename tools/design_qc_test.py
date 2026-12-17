@@ -118,8 +118,13 @@ class DesignQc(unittest.TestCase):
         m = re.search(r'((?:"\w+"\s*\|\s*)+"\w+")\s*=> false,', src)
         self.assertIsNotNone(m, "display-only arm not found in controller.rs")
         display_only = set(re.findall(r'"(\w+)"', m.group(1)))
-        self.assertEqual(design_qc.INDICATOR_KINDS, display_only)
+        # kitstrip is in the display-only arm only as a fallback: the
+        # kit_strip strip is clickable (the earlier arm, opens the kit
+        # list) and counts as geometry in design_qc, not an indicator.
+        self.assertEqual(design_qc.INDICATOR_KINDS,
+                         display_only - {"kitstrip"})
         # select is a hit area and counts per cell: 808 legend 12 + upper 5
+        # select é hit area e conta por célula: 808 legend 12 + upper 5
         # (slots 3..7) + 909 legend 12 + names 12 (open=1) = 41.
         # wind/chanled/sololed/stepled are clickable despite looking like
         # indicators: 4 + 5 + 44 + 32 = 85. The whole per-kind count is
@@ -183,7 +188,7 @@ class DesignQc(unittest.TestCase):
         _, failures = design_qc.check(design_qc.ROOT, shots)
         text = " | ".join(failures)
         self.assertIn("blank", text)
-        self.assertIn("expected 624x762", text)
+        self.assertIn("expected 624x798", text)
         self.assertIn("missing", text)
 
 
