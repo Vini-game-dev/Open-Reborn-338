@@ -795,8 +795,16 @@ impl crate::app::App {
             .as_ref()
             .is_some_and(|a| &a.names[machine] == name);
         let downloading = self.mod_downloads.song_mods.iter().any(|n| n == name)
-            || self.mod_downloads.song_mods_queued.iter().any(|n| n == name)
-            || self.mod_downloads.standard_pending.iter().any(|n| n == name)
+            || self
+                .mod_downloads
+                .song_mods_queued
+                .iter()
+                .any(|n| n == name)
+            || self
+                .mod_downloads
+                .standard_pending
+                .iter()
+                .any(|n| n == name)
             || self.mod_downloads.style_pending.iter().any(|n| n == name);
         applying || downloading
     }

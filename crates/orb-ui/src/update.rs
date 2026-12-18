@@ -4,19 +4,15 @@
 //! prompt (PT/EN by device language) whose button opens the
 //! download. Nothing installs silently.
 //!
-//! - Android: `android/update.json`, compared by `versionCode`
-//!   (stamped by android/build-native-apk.sh); the button opens the
-//!   APK and the system installer confirms — the signing key is the
-//!   same for every build, so it installs over the old one.
-//! - Desktop standalone + Live PA (macOS/Windows/Linux):
-//!   `update.json` at the repo root, compared by the build version
-//!   stamp (`YYYY.MMDD.HHMM`, scripts/version.sh, embedded by
-//!   build.rs as `ORB_UI_VERSION`); the button opens this
-//!   platform's release asset (Mac DMG, Windows setup.exe, Linux
-//!   AppImage). `scripts/update-manifest.sh` regenerates the
-//!   manifest for a release tag.
-//! - Web: no prompt (always the served build; this module is not
-//!   compiled for wasm32). Plugin: the caller never shows it.
+//! - Android: `android/update.json`, compared by `versionCode` (stamped by
+//!   android/build-native-apk.sh); the button opens the APK and the system installer confirms — the
+//!   signing key is the same for every build, so it installs over the old one.
+//! - Desktop standalone + Live PA (macOS/Windows/Linux): `update.json` at the repo root, compared
+//!   by the build version stamp (`YYYY.MMDD.HHMM`, scripts/version.sh, embedded by build.rs as
+//!   `ORB_UI_VERSION`); the button opens this platform's release asset (Mac DMG, Windows setup.exe,
+//!   Linux AppImage). `scripts/update-manifest.sh` regenerates the manifest for a release tag.
+//! - Web: no prompt (always the served build; this module is not compiled for wasm32). Plugin: the
+//!   caller never shows it.
 
 use std::sync::Mutex;
 
@@ -179,7 +175,7 @@ fn start_check() {
     // Android first (its own manifest/versionCode); desktop next.
     // Anywhere else (unknown platform) there is no check at all.
     type Parse = Box<dyn Fn(&[u8]) -> Option<Update> + Send>;
-    let job: Option<(&str, Parse)> = if VERSION_CODE > 0 {
+    let job: Option<(&str, Parse)> = if VERSION_CODE != 0 {
         Some((
             ANDROID_MANIFEST_URL,
             Box::new(|b| parse_android_manifest(b, VERSION_CODE)),
@@ -226,7 +222,7 @@ pub fn update_ui(ctx: &egui::Context) {
     };
     let screen = ctx.content_rect();
     let pt = crate::locale::device_language() == crate::locale::Language::Portuguese;
-    let android = VERSION_CODE > 0;
+    let android = VERSION_CODE != 0;
     let current = CURRENT_VERSION.split_whitespace().next().unwrap_or("");
     let mut open = true;
     let mut act: Option<bool> = None; // Some(true) = update now

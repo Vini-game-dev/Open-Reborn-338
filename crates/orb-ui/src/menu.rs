@@ -29,8 +29,8 @@
 //!   original) and the keyboard mode (Ctrl/Cmd+F, Ctrl/Cmd+G; docs/ui_spec.md section 10).
 //! - **Master Rack**: the Master Rack's window and its factory presets, in the bar itself
 //!   (deenbee's layout; Elton, 16/12/2026 — buried in Options he never found it).
-//! - **Live PA** (never in a plugin's editor): opens the internal Live PA
-//!   natively, the `live/` page on the web.
+//! - **Live PA** (never in a plugin's editor): opens the internal Live PA natively, the `live/`
+//!   page on the web.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -330,7 +330,7 @@ impl ModEntry {
         let pick = self
             .variants
             .iter()
-            .find(|v| Some(v.file_name().as_str()) == preferred && mods::playable(&v.path))
+            .find(|v| Some(v.file_name().as_str()) == preferred)
             .or_else(|| self.variants.iter().find(|v| mods::playable(&v.path)))
             .or(self.variants.first());
         if let Some(v) = pick {
@@ -468,7 +468,11 @@ pub(crate) struct DrumKitApply {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-#[cfg_attr(not(target_os = "android"), allow(dead_code))] // Android-only callers
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+// Android-only callers
+// One channel message per kit load, never in a hot path: boxing the
+// Ready payload would only add an allocation to that load.
+#[allow(clippy::large_enum_variant)]
 enum DrumKitApplyDone {
     Ready {
         token: u64,
@@ -930,9 +934,7 @@ impl App {
             let paths = e.paths();
             let pick = paths
                 .iter()
-                .find(|p| {
-                    pref.is_some_and(|f| p.file_name().is_some_and(|n| n == f)) && mods::playable(p)
-                })
+                .find(|p| p.exists() && pref.is_some_and(|f| p.file_name().is_some_and(|n| n == f)))
                 .or_else(|| paths.iter().find(|p| mods::playable(p)))
                 .or(paths.first());
             if let Some(p) = pick
@@ -3791,7 +3793,11 @@ impl App {
             if item_if(
                 ui,
                 plugin || self.link.is_some(),
-                if pt { "Info da música..." } else { "Song Info..." },
+                if pt {
+                    "Info da música..."
+                } else {
+                    "Song Info..."
+                },
                 key(&shortcuts::INFO),
             )
             .clicked()
