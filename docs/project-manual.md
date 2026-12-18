@@ -22,7 +22,11 @@ credit in About; `docs/dw303.md`). The ReBirth engine stays selectable
 --rebirth-303`): on it, exporting a song's loop produces the same bytes
 as the original's "Export Loop as Audio File", verified by a golden
 corpus over thousands of songs and mods. The engine choice is session
-state, never written to the .rbs.
+state, never written to the .rbs. Realtime DW oversampling is 4x on
+macOS/Linux and capped at 2x on Windows/web/Android; sustained callback
+load steps it down (2x, 1x, then the ReBirth fallback), faster after a
+missed deadline, and Play retries one step up. Plugin bounce/export
+never use the adaptive guard and keep deterministic 4x.
 
 ## 2. The machines and skins
 
@@ -109,6 +113,13 @@ phase regenerates the manifest with `scripts/update-manifest.sh
 v<version>` and commits it; with no published release, no prompt appears.
 The web app has no prompt (it is always the served version) and neither
 does the plugin (the host/standalone updates it).
+**Windows:** the executable needs no Visual C++ Redistributable
+(static CRT) and reserves a 32 MiB main-thread stack; audio opens only
+after the window is created, so a slow or failing driver shows the
+window and a warning instead of closing silently (fixed 2026-12-18,
+when installed and portable builds died with a stack overflow before
+opening and only `--demo` opened). A radio download error no longer
+closes the app either: it becomes a banner warning.
 
 ### Live PA
 Opens from inside Reborn: **Live PA > Open Live PA** in the top bar
@@ -425,7 +436,7 @@ the scrolled page — a tap on a row chooses. The choice applies in the
 same frame (status "Loading/Downloading kit..." at once), the downloaded
 kit applies over the kit already playing, and the sound swaps when it
 lands; parity standalone/web/Live/plugin/APK.
-DW-303 on the web runs at 2x oversampling (desktop keeps 4x) with
+DW-303 on the web runs at 2x oversampling (macOS/Linux realtime and plugin/export keep 4x; Windows realtime is capped at 2x) with
 256-frame worklet calls, so the web app does not stutter, with or without
 DW checked.
 In **Live PA**, the top drawer carries the desk texture and **1 Master
