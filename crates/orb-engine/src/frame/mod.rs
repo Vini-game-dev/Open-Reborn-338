@@ -692,6 +692,42 @@ impl Devices {
         d
     }
 
+    /// One machine's own engine (Elton 2026-12-15, the VST singles): only
+    /// `channel`'s device is built (0/1 a TB-303, 2 the TR-808, 3 the
+    /// TR-909; `None` the 707 sampler, whose voices live in the Studio, so
+    /// every frame channel stays silent). The other channels are [`Silent`]
+    /// placeholders: never constructed, never stepped into sound, no
+    /// patterns held. The insert/send effects are real: they are the
+    /// single's dedicated FX and master chain. Loading a song into this
+    /// engine therefore loads one machine's motor, not the whole rack's.
+    pub fn single_with(
+        channel: Option<usize>,
+        samples: Option<Arc<SampleSet>>,
+        process: ProcessState,
+    ) -> Self {
+        let mut d = Self::placeholders();
+        d.process = process;
+        d.dist = Box::new(crate::dist::Distortion::new());
+        d.pcf = Box::new(crate::pcf::Pcf::new());
+        d.comp = Box::new(crate::comp::Compressor::new());
+        d.delay = Box::new(crate::delay::Delay::new(d.process.clone()));
+        match channel {
+            Some(c @ (0 | 1)) => d.channels[c] = Box::new(crate::tb303::Tb303::new()),
+            Some(2) => {
+                if let Some(s) = samples {
+                    d.channels[2] = Box::new(crate::tr808::Tr808::new(s, d.process.clone()));
+                }
+            }
+            Some(3) => {
+                if let Some(s) = samples {
+                    d.channels[3] = Box::new(crate::tr909::Tr909::new(s, d.process.clone()));
+                }
+            }
+            _ => {}
+        }
+        d
+    }
+
     /// The device with id `d` (`sub_10011E60`, `sub_10012B40`: the device list searched by id).
     pub fn device_mut(&mut self, d: song::Device) -> &mut dyn SongDevice {
         use song::Device as D;
@@ -1737,10 +1773,44 @@ impl Frame {
     }
 
     /// The master bus's audio latency in samples (the limiter's lookahead
-    /// plus the true-peak detector's group delay, 0 when the bus or the
-    /// limiter is off).
+    /// delay, 65; 0 when the bus or the limiter is off).
     pub fn mastering_latency(&self) -> usize {
         self.master_bus.latency_samples(&self.master_bus_settings)
+    }
+
+    /// The longest audio path's delay inside the engine, in engine
+    /// samples (fractional: the DW decimator's group delay is 22.5 at
+    /// the desktop/plugin 4x): the DW-303 decimator on the 303 path
+    /// (only that path — the drums are not delayed to match, a declared
+    /// skew of 22.5 samples / 0.51 ms at 44.1 kHz, so the plugin
+    /// declares it and the 303 lands on the host grid), plus the Master
+    /// Rack vinyl wet delay when it can sound (an old `MRCK` chunk or
+    /// `mr16`/`mr17` can switch it on although the GUI hides it), plus
+    /// the mastering limiter's lookahead. Everything else in the fixed
+    /// chain is zero-latency. The plugin adds its block/resampler delay
+    /// and reports the sum to the host, re-reporting on change.
+    pub fn path_latency_samples(&self) -> f64 {
+        self.dw_latency_samples() + self.master_path_latency_samples()
+    }
+
+    /// The DW-303 decimator's part of [`Frame::path_latency_samples`]
+    /// (0 with the ReBirth engine selected). Split out because a
+    /// drum/sampler single-machine plugin has no 303 sounding, so it
+    /// must not declare a delay its output does not carry.
+    pub fn dw_latency_samples(&self) -> f64 {
+        if self.dw303 {
+            crate::dw303::decimator_latency_samples(self.dw_factor)
+        } else {
+            0.0
+        }
+    }
+
+    /// The master path's part of [`Frame::path_latency_samples`]: the
+    /// vinyl wet delay plus the mastering limiter, which every
+    /// instrument in the Mix passes.
+    pub fn master_path_latency_samples(&self) -> f64 {
+        crate::master_rack::latency_samples(&self.master_rack_settings) as f64
+            + self.mastering_latency() as f64
     }
 
     /// The Master Rack's peak-meter readings of the last block (best-of-three
