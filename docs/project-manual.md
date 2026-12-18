@@ -419,9 +419,27 @@ GPL-3.0, adapted): a front layer Trim → Sub Clean → 6-band stereo/mid/side
 EQ → width/mono bass, before the BCSH bitcrusher and the bus
 (saturation/comp/limiter/meter are the bus's, not duplicated). His factory
 presets (Console Glue, Acid Club Punch, 90s Warehouse Rave, Wide & Loud,
-Clean & Transparent, Warm Analog Tape) apply rack+bus; EQ presets (12)
-swap only that unit. They add to the 71 by style:
-his are character, ours are calibrated genre. Off = bit-identical original
+Clean & Transparent, Warm Analog Tape) and the famous-suite concepts are
+the **character** axis; our style presets are the **genre** axis; the
+front rack is the third axis. The three are independent and simultaneous
+in any order (2026-12-18): choosing a character after a style keeps the
+style's EQ/multiband/clip/imager/ceilings and overlays only the
+character's glue+saturation (one limiter only, the lower ceiling wins);
+switching style reapplies the character stored in the `MRCK` chunk over
+the new style; rack bypass does not erase the style. Tweaking the Master
+and saving the song saves everything in the `.rbs` (`MRCK` + `MBUS` +
+`MSTR`/`VSTR` strips + `BCSH`; stock ReBirth ignores the chunks).
+Transparent/Warm/Loud variants derive from each embedded style without
+raising the style ceiling (Transparent may lower it). EQ presets (12)
+swap only that unit. Strips carry named presets: 12 for each 303 (Clean,
+Chicago 86, Acid Bite, Warehouse, Hard Acid, Dub/Deep, Liquid, Neuro,
+Trance/Psy, Lo-Fi Tape, Sub Bass, Cutting Lead), per voice BD/SD/CP/hats
+of the 808/909 and for the whole 707 in the Master window, under
+"Machine channels"/"Voice channels" — they apply to the chosen strip and
+save with the song; 808/909 kits already carry per-sample mastering and
+707 kits are tuned per lane. Toms/cymbals/707 lanes still have no strip
+of their own in the current format (role presets exist in the library,
+without a selector). Off = bit-identical original
 sound; on saves in the song (`MRCK` chunk, stock ReBirth ignores it).
 In the window the rack is complete: band-by-band 6-band EQ (freq/gain/Q/
 stereo-mid-side target, cuts), a correlation meter and **24-bit WAV**
