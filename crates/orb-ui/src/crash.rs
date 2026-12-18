@@ -251,7 +251,7 @@ pub fn catch_recoverable<T>(f: impl FnOnce() -> T) -> Result<T, String> {
         } else if let Some(s) = payload.downcast_ref::<String>() {
             s.clone()
         } else {
-            "erro interno sem mensagem".to_string()
+            "internal error without a message".to_string()
         }
     })
 }
@@ -520,8 +520,8 @@ mod tests {
     #[test]
     fn a_recoverable_panic_comes_back_as_an_error() {
         assert_eq!(catch_recoverable(|| 7), Ok(7));
-        let e = catch_recoverable(|| panic!("download quebrou")).unwrap_err();
-        assert_eq!(e, "download quebrou");
+        let e = catch_recoverable(|| panic!("download broke")).unwrap_err();
+        assert_eq!(e, "download broke");
         // the flag is cleared: the next panic is fatal again (the hook sees it)
         assert!(!RECOVERABLE.with(|c| c.get()));
     }
