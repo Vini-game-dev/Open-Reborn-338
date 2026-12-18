@@ -109,6 +109,13 @@ phase regenerates the manifest with `scripts/update-manifest.sh
 v<version>` and commits it; with no published release, no prompt appears.
 The web app has no prompt (it is always the served version) and neither
 does the plugin (the host/standalone updates it).
+**Windows:** the executable needs no Visual C++ Redistributable
+(static CRT) and reserves a 32 MiB main-thread stack; audio opens only
+after the window is created, so a slow or failing driver shows the
+window and a warning instead of closing silently (fixed 2026-12-18,
+when installed and portable builds died with a stack overflow before
+opening and only `--demo` opened). A radio download error no longer
+closes the app either: it becomes a banner warning.
 
 ### Live PA
 Opens from inside Reborn: **Live PA > Open Live PA** in the top bar
